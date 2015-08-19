@@ -1,0 +1,76 @@
+#!/bin/bash
+#
+# Copyright (C) 1998-2009 Yves Renard
+#
+# This file is a part of GetFEM++
+#
+# GetFEM++  is  free software;  you  can  redistribute  it  and/or modify it
+# under  the  terms  of the  GNU  Lesser General Public License as published
+# by  the  Free Software Foundation;  either version 2.1 of the License,  or
+# (at your option) any later version.
+# This program  is  distributed  in  the  hope  that it will be useful,  but
+# WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+# or  FITNESS  FOR  A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+# License for more details.
+# You  should  have received a copy of the GNU Lesser General Public License
+# along  with  this program;  if not, write to the Free Software Foundation,
+# Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301, USA.
+
+while (test $# -gt 0); do
+
+export gg=`basename "$1" .fig`
+export ff=`dirname "$1"`/${gg}
+
+if !(test -f ${ff}.fig); then
+  echo "Usage : fig2eps filename or fig2eps filename.fig"
+  exit
+fi
+
+echo processing ${gg}.fig
+# echo "xfig figure + latex formula --> eps. "
+
+rm -f ${gg}.ps_0954236 ${gg}.tex_0954236 ${gg}_0954236.tex ${gg}_0954236.log
+rm -f ${gg}_0954236.input ${gg}_0954236.aux  ${gg}_0954236.dvi missfont.log
+
+# anciennement les rapports etaient -m0.9976 et -m1.04794
+fig2dev -L pstex -m1.0 ${ff}.fig > ${gg}.ps_0954236
+fig2dev -L pstex_t -m1.0 -p ${gg}.ps_0954236 ${ff}.fig > ${gg}.tex_0954236
+
+echo "\\documentclass[a4paper,12pt,twoside]{article}" > ${gg}_0954236.tex
+echo "\\usepackage{amsmath,amssymb}" >> ${gg}_0954236.tex
+echo "\\usepackage[dvips]{color}" >> ${gg}_0954236.tex
+echo "\\usepackage{amsfonts}" >> ${gg}_0954236.tex
+echo "\\usepackage[dvips]{graphicx}" >> ${gg}_0954236.tex
+echo "\\newfont{\\emtwelv}{cmr10 scaled 4}" >> ${gg}_0954236.tex
+echo "\\pagestyle{empty}"  >> ${gg}_0954236.tex
+echo "\\oddsidemargin -2.6cm"  >> ${gg}_0954236.tex
+echo "\\evensidemargin -2.6cm"  >> ${gg}_0954236.tex
+echo "\\topmargin -1cm"  >> ${gg}_0954236.tex
+echo "\\textheight 29.7cm"  >> ${gg}_0954236.tex
+echo "\\textwidth 21cm"  >> ${gg}_0954236.tex
+echo "\\headheight 0cm"  >> ${gg}_0954236.tex
+echo "\\newfont{\\msbmtwelve} {msbm10 scaled \\magstep1}" >> ${gg}_0954236.tex
+echo "\\begin{document} \\noindent" >> ${gg}_0954236.tex
+echo "{\\emtwelv \\textcolor{white}{.}}\\\\" >> ${gg}_0954236.tex
+echo "\\mbox{\\input{"${gg}".tex_0954236}}" >> ${gg}_0954236.tex
+echo "{\\emtwelv \\textcolor{white}{.}}" >> ${gg}_0954236.tex
+echo "\\end{document}" >> ${gg}_0954236.tex
+echo R > ${gg}_0954236.input
+
+# rm -f ${gg}.log
+latex ${gg}_0954236.tex < ${gg}_0954236.input > /dev/null
+dvips -E ${gg}_0954236 -o ${gg}_0954236.ps >& /dev/null
+
+mv -f ${gg}_0954236.ps ${gg}.eps
+
+# la suite est pour quand l'inclusion de fichier compactes marchera en Latex ..
+# rm -f ${gg}.eps.bb ${gg}.eps.gz
+# grep %%BoundingBox ${gg}.eps > ${gg}.eps.bb
+# gzip ${gg}.eps
+
+rm -f ${gg}.ps_0954236 ${gg}.tex_0954236 ${gg}_0954236.tex ${gg}_0954236.log
+rm -f ${gg}_0954236.input ${gg}_0954236.aux  ${gg}_0954236.dvi missfont.log
+
+
+ shift 1
+done

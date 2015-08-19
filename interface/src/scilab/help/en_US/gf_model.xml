@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<refentry version="5.0-subset Scilab" xml:id="gf_model" xml:lang="en"
+          xmlns="http://docbook.org/ns/docbook"
+          xmlns:xlink="http://www.w3.org/1999/xlink"
+          xmlns:xi="http://www.w3.org/2001/XInclude"
+          xmlns:svg="http://www.w3.org/2000/svg"
+          xmlns:mml="http://www.w3.org/1998/Math/MathML"
+          xmlns:html="http://www.w3.org/1999/xhtml"
+          xmlns:db="http://docbook.org/ns/docbook">
+  <refnamediv>
+    <refname>gf_model</refname>
+    <refpurpose>  model variables store the variables and the state data and the
+  description of a model. This includes the global tangent matrix, the right
+  hand side and the constraints. There are two kinds of models, the <literal>real</literal>
+  and the <literal>complex</literal> models.
+
+  model object is the evolution for getfem++ 4.0 of the mdstate object.
+</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <title>Calling Sequence</title>
+
+    <synopsis>MD = gf_model('real')</synopsis>
+    <synopsis>MD = gf_model('complex')</synopsis>
+  </refsynopsisdiv>
+
+  <refsection>
+    <title>Description</title>
+    <para>General constructor for model objects.</para>
+
+    <para>  model variables store the variables and the state data and the
+  description of a model. This includes the global tangent matrix, the right
+  hand side and the constraints. There are two kinds of models, the <literal>real</literal>
+  and the <literal>complex</literal> models.
+
+  model object is the evolution for getfem++ 4.0 of the mdstate object.
+</para>
+  </refsection>
+
+  <refsection>
+    <title>Command list</title>
+
+    <itemizedlist>
+    <listitem>
+    <para><literal>MD = gf_model('real')</literal></para>
+
+    <para>         Build a model for real unknowns.
+    </para>
+    </listitem>
+
+    <listitem>
+    <para><literal>MD = gf_model('complex')</literal></para>
+
+    <para>         Build a model for complex unknowns.
+    </para>
+    </listitem>
+
+    </itemizedlist>
+  </refsection>
+
+  <refsection>
+    <title>See Also</title>
+    <simplelist type="inline">
+      <member><link linkend="getfem_types">getfem types</link></member>
+    </simplelist>
+  </refsection>
+
+  <refsection>
+    <title>Authors</title>
+    <para>Y. Collette</para>
+  </refsection>
+
+</refentry>

@@ -1,0 +1,62 @@
+#!/usr/bin/perl
+# Copyright (C) 1998-2009 Yves Renard
+#
+# This file is a part of GetFEM++
+#
+# GetFEM++  is  free software;  you  can  redistribute  it  and/or modify it
+# under  the  terms  of the  GNU  Lesser General Public License as published
+# by  the  Free Software Foundation;  either version 2.1 of the License,  or
+# (at your option) any later version.
+# This program  is  distributed  in  the  hope  that it will be useful,  but
+# WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+# or  FITNESS  FOR  A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+# License for more details.
+# You  should  have received a copy of the GNU Lesser General Public License
+# along  with  this program;  if not, write to the Free Software Foundation,
+# Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301, USA.
+
+#
+# Transformation d'un maillage de la pde toolbox en maillage GETFEM
+#
+# 0) Faire le maillage avec PDETOOL et l'exporter dans les variables p,e et t
+# 1) Sauvegarde du maillage avec les comandes :
+#    fid = fopen('mesh_nodes', 'w');
+#    fprintf(fid, '%f %f\n', p);
+#    fclose(fid);
+#    fid = fopen('mesh_triangles', 'w');
+#    fprintf(fid, '%d %d %d %d\n', t);
+#    fclose(fid);
+# 2) utiliser ce shell
+#    bin/mesh_matlab_to_getfem mesh_nodes mesh_triangles
+#
+
+
+
+open(F1, $ARGV[0]) or die "Open file impossible : $!\n";
+open(F2, $ARGV[1]) or die "Open file impossible : $!\n";
+
+print '% GETFEM MESH FILE', "\n\n";
+print "BEGIN POINTS LIST \n\n";
+$i = 0;
+while ($ligne = <F1>)
+{
+  print "POINT $i ", $ligne;
+  $i++;
+}
+print "\nEND POINTS LIST \n\n";
+
+
+
+print "BEGIN MESH STRUCTURE DESCRIPTION\n\n";
+$i = 0;
+while ($ligne = <F2>)
+{
+  ($j, $k, $l, $m) = split(' ', $ligne, 4);
+  print "CONVEX $i GT_PK(3,1) ", $j - 1,' ', $k - 1,' ', $l - 1, "\n";
+  $i++;
+}
+
+print "END MESH STRUCTURE DESCRIPTION\n\n";
+
+close(F1);
+close(F2);

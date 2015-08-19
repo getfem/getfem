@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<refentry version="5.0-subset Scilab" xml:id="gf_levelset" xml:lang="en"
+          xmlns="http://docbook.org/ns/docbook"
+          xmlns:xlink="http://www.w3.org/1999/xlink"
+          xmlns:xi="http://www.w3.org/2001/XInclude"
+          xmlns:svg="http://www.w3.org/2000/svg"
+          xmlns:mml="http://www.w3.org/1998/Math/MathML"
+          xmlns:html="http://www.w3.org/1999/xhtml"
+          xmlns:db="http://docbook.org/ns/docbook">
+  <refnamediv>
+    <refname>gf_levelset</refname>
+    <refpurpose>
+   The level-set object is represented by a primary level-set and optionally
+   a secondary level-set used to represent fractures (if p(x) is the primary
+   level-set function and s(x) is the secondary level-set, the crack is
+   defined by <latex style="text"><![CDATA[p(x)=0]]></latex> and <latex style="text"><![CDATA[s(x)\leq0]]></latex> : the role of the secondary is to determine
+   the crack front/tip).
+
+   note:
+
+      All tools listed below need the package qhull installed on your
+      system. This package is widely available. It computes convex hull and
+      delaunay triangulations in arbitrary dimension.
+
+</refpurpose>
+  </refnamediv>
+
+  <refsynopsisdiv>
+    <title>Calling Sequence</title>
+
+    <synopsis>LS = gf_levelset(mesh m, int d[, string 'ws'| string f1[, string f2 | string 'ws']])</synopsis>
+  </refsynopsisdiv>
+
+  <refsection>
+    <title>Description</title>
+    <para>General constructor for levelset objects.</para>
+
+    <para>
+   The level-set object is represented by a primary level-set and optionally
+   a secondary level-set used to represent fractures (if p(x) is the primary
+   level-set function and s(x) is the secondary level-set, the crack is
+   defined by <latex style="text"><![CDATA[p(x)=0]]></latex> and <latex style="text"><![CDATA[s(x)\leq0]]></latex> : the role of the secondary is to determine
+   the crack front/tip).
+
+   note:
+
+      All tools listed below need the package qhull installed on your
+      system. This package is widely available. It computes convex hull and
+      delaunay triangulations in arbitrary dimension.
+
+</para>
+  </refsection>
+
+  <refsection>
+    <title>Command list</title>
+
+    <itemizedlist>
+    <listitem>
+    <para><literal>LS = gf_levelset(mesh m, int d[, string 'ws'| string f1[, string f2 | string 'ws']])</literal></para>
+
+    <para>         Create a levelset object on a mesh represented by a primary function
+      (and optional secondary function, both) defined on a lagrange mesh_fem of
+      degree <literal>d</literal>.
+
+      If <literal>ws</literal> (with secondary) is set; this levelset is represented by a
+      primary function and a secondary function. If <literal>f1</literal> is set; the primary
+      function is defined by that expression. If <literal>f2</literal> is set; this levelset
+      is represented by a primary function and a secondary function defined
+      by these expressions. 
+    </para>
+    </listitem>
+
+    </itemizedlist>
+  </refsection>
+
+  <refsection>
+    <title>See Also</title>
+    <simplelist type="inline">
+      <member><link linkend="getfem_types">getfem types</link></member>
+    </simplelist>
+  </refsection>
+
+  <refsection>
+    <title>Authors</title>
+    <para>Y. Collette</para>
+  </refsection>
+
+</refentry>
