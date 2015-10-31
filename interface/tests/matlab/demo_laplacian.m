@@ -53,9 +53,9 @@ end
 border = gf_mesh_get(m,'outer faces');
 % Mark it as boundary GAMMAD=1
 GAMMAD=1;
-gf_mesh_set(m, 'boundary', 1, border);
+gf_mesh_set(m, 'boundary', GAMMAD, border);
 if (draw)
-  gf_plot_mesh(m, 'regions', [1]); % the boundary edges appears in red
+  gf_plot_mesh(m, 'regions', [GAMMAD]); % the boundary edges appear in red
   pause(1);
 end
 
