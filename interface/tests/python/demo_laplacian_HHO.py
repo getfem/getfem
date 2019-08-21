@@ -31,7 +31,7 @@ import getfem as gf
 import numpy as np
 
 ## Parameters
-NX = 40                            # Mesh parameter.
+NX = 10                            # Mesh parameter.
 Dirichlet_with_multipliers = True  # Dirichlet condition with multipliers
                                    # or penalization
 dirichlet_coefficient = 1e10       # Penalization coefficient
@@ -135,59 +135,41 @@ md.add_normal_source_term_brick(mim, 'u', 'NeumannData',
                                 NEUMANN_BOUNDARY_NUM)
 
 # Dirichlet condition on the left.
-md.add_initialized_fem_data("DirichletData", mfur, Ue)
+md.add_initialized_fem_data("Ue", mfur, Ue)
 
 if (Dirichlet_with_multipliers):
   md.add_Dirichlet_condition_with_multipliers(mim, 'u', mfu,
-                                              DIRICHLET_BOUNDARY_NUM1,
-                                              'DirichletData')
+                                              DIRICHLET_BOUNDARY_NUM1, 'Ue')
 else:
   md.add_Dirichlet_condition_with_penalization(mim, 'u', dirichlet_coefficient,
-                                               DIRICHLET_BOUNDARY_NUM1,
-                                               'DirichletData')
+                                               DIRICHLET_BOUNDARY_NUM1, 'Ue')
 
 # Dirichlet condition on the top.
 # Two Dirichlet brick in order to test the multiplier
 # selection in the intersection.
 if (Dirichlet_with_multipliers):
   md.add_Dirichlet_condition_with_multipliers(mim, 'u', mfu,
-                                              DIRICHLET_BOUNDARY_NUM2,
-                                              'DirichletData')
+                                              DIRICHLET_BOUNDARY_NUM2, 'Ue')
 else:
   md.add_Dirichlet_condition_with_penalization(mim, 'u', dirichlet_coefficient,
-                                               DIRICHLET_BOUNDARY_NUM2,
-                                               'DirichletData')
-# gf.memstats()
-# md.listvar()
-# md.listbricks()
+                                               DIRICHLET_BOUNDARY_NUM2, 'Ue')
 
 # Assembly of the linear system and solve.
 md.solve()
 
-# Main unknown
+# Error computation
 U = md.variable('u')
+L2error = gf.asm('generic', mim, 0, 'sqr(u-Ue)', -1, md)
+H1error = gf.asm('generic', mim, 0, 'Norm_sqr(Grad_u-Grad_Ue)', -1, md)
+H1error = np.sqrt(L2error + H1error); L2error = np.sqrt(L2error)
+print('Error in L2 norm (without reconstruction): %g' % L2error)
+print('Error in H1 norm (without reconstruction): %g' % H1error)
 if (using_HHO):
-  L2error = gf.asm('generic', mim, 0, 'sqr(u-Ue)',
-                   -1, md, 'Ue', 0, mfur, Ue)
-  H1error = gf.asm('generic', mim, 0, 'Norm_sqr(Grad_u-Grad_Ue)',
-                   -1, md, 'Ue', 0, mfur, Ue)
-  H1error = np.sqrt(L2error + H1error)
-  L2error = np.sqrt(L2error)
-  print('Error in L2 norm (without reconstruction): %g' % L2error)
-  print('Error in H1 norm (without reconstruction): %g' % H1error)
-  L2error = gf.asm('generic', mim, 0, 'sqr(HHO_Val_u-Ue)',
-                   -1, md, 'Ue', 0, mfur, Ue)
-  H1error = gf.asm('generic', mim, 0, 'Norm_sqr(HHO_Grad_u-Grad_Ue)',
-                   -1, md, 'Ue', 0, mfur, Ue)
-  H1error = np.sqrt(L2error + H1error)
-  L2error = np.sqrt(L2error)
+  L2error = gf.asm('generic', mim, 0, 'sqr(HHO_Val_u-Ue)', -1, md)
+  H1error = gf.asm('generic', mim, 0, 'Norm_sqr(HHO_Grad_u-Grad_Ue)', -1, md)
+  H1error = np.sqrt(L2error + H1error); L2error = np.sqrt(L2error)
   print('Error in L2 norm (with reconstruction): %g' % L2error)
   print('Error in H1 norm (with reconstruction): %g' % H1error)
-else :
-  L2error = gf.compute(mfu, U-Ue, 'L2 norm', mim)
-  H1error = gf.compute(mfu, U-Ue, 'H1 norm', mim)
-  print('Error in L2 norm : %g' % L2error)
-  print('Error in H1 norm : %g' % H1error)
 
 
 # Export data
