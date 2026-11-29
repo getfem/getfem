@@ -20,6 +20,7 @@ optpy = check_levelset.py                               \
         check_mesher_extrusion.py                       \
         check_mesher_placed.py                          \
         check_mesher_polygon.py                         \
+        check_mesher_3d.py                              \
         check_mesher_ellipse.py                         \
         check_mesher_ellipsoid.py                       \
         check_mesher_sizes.py                           \
@@ -41,6 +42,7 @@ EXTRA_DIST=                                       \
     check_mesher_extrusion.py                     \
     check_mesher_placed.py                        \
     check_mesher_polygon.py                       \
+    check_mesher_3d.py                            \
     check_mesher_ellipse.py                       \
     check_mesher_ellipsoid.py                     \
     check_mesher_sizes.py                         \
