@@ -697,7 +697,7 @@ namespace getfem {
       bool ok = (d < SEPS);
       for (size_type k = 1; k < dists.size(); ++k) {
 	vd[k] = (*(dists[k]))(P); if (vd[k] >= SEPS) ok = false;
-	d = std::min(d,vd[k]);
+	d = std::max(d,vd[k]);
       }
       for (size_type k = 0; ok && k < dists.size(); ++k) {
 	if (vd[k] > -SEPS) (*(dists[k]))(P, bv);
