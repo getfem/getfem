@@ -498,11 +498,28 @@ namespace getfem {
         cout << ", best element: " << sqrt(best_element)
              << " worst element: " << sqrt(worst_element) << endl;      
       }  
+      base_vector X0(X);
+      scalar_type cost0 = fbcond_cost_function(X);
       gmm::iteration iter; iter.set_noisy(noisy-1); iter.set_maxiter(1000);
       iter.set_resmax(5E-2*sqrt(scalar_type(nbt)));
       gmm::bfgs(fbcond_cost_function_object(*this), 
                 fbcond_cost_function_derivative_object(*this),
                 X, 10, iter, 0, 0.001, float(gmm::mat_ncols(t)));
+
+      // The optimization can diverge (an almost flat element gives an
+      // almost infinite gradient): its result is kept only if it improves
+      // the cost and moves no point by more than h0.
+      bool ok = (fbcond_cost_function(X) <= cost0);
+      for (unsigned i=0; ok && i < pts.size(); ++i) {
+        scalar_type d2 = 0;
+        for (size_type k=0; k < N; ++k)
+          d2 += gmm::sqr(X[i*N+k] - X0[i*N+k]);
+        if (!(d2 <= h0*h0)) ok = false;
+      }
+      if (!ok) {
+        if (noisy > 0) cout << "Quality post-optimization rejected\n";
+        gmm::copy(X0, X);
+      }
 
       if (noisy > 0) cout << "Final quality: "
                           << fbcond_cost_function(X)/scalar_type(nbt)
@@ -590,8 +607,14 @@ namespace getfem {
                 if (noisy > 1) cout << flatness << " ";
               }
           }
+          // an element having a vertex inside the domain is kept: its
+          // removal would leave a hole
+          bool inner_vertex = false;
+          for (short_type k = 0; k <= N; ++k)
+            if (pts_attr[m.ind_points_of_convex(ic)[k]]->constraints.card()
+                == 0) inner_vertex = true;
           if (max_flatness < boundary_threshold_flatness
-              && max_flatness!=-2.0) {
+              && max_flatness!=-2.0 && !inner_vertex) {
             flat_bound_elemnts.add(ic); 
             if (noisy > 1) cout << " -> deleting";
           }
@@ -792,10 +815,22 @@ namespace getfem {
         h0 = std::min(h0, bounding_box_max[i] - bounding_box_min[i]);
       GMM_ASSERT1(h0 >= 1E-10, "h0 = " << h0 << " too small, aborting.");
 
+      // In 3D, the cubic grid is the worst starting point for Delaunay: the
+      // eight vertices of each cell are on a sphere, the triangulation is
+      // degenerate and the flat tetrahedra which are removed leave cracks
+      // (non conforming faces) where the points do not move. A body
+      // centered cubic grid (the centers of the cells are added) has a
+      // unique Delaunay triangulation, with well shaped tetrahedra. The
+      // spacing 2^(1/3)*h0 keeps the density of points of the cubic grid.
+      bool bcc = (N == 3);
       for (size_type i=0; i < N; ++i) {
         scalar_type h = h0;
         if (N == 2 && i == 1) h = sqrt(3.)/2. * h0;
-        gridnx[i]=1+(size_type)((bounding_box_max[i]-bounding_box_min[i])/h);
+        if (bcc) h = cbrt(2.) * h0;
+        scalar_type nx = (bounding_box_max[i]-bounding_box_min[i])/h;
+        // the grid is coarser in 3D: rounded rather than truncated
+        gridnx[i] = 1 + (bcc ? std::max(size_type(1), size_type(nx + 0.5))
+                             : size_type(nx));
         nbpt *= gridnx[i];
       }
 
@@ -864,14 +899,20 @@ namespace getfem {
                                     / scalar_type(gridnx[k]-1) : h0;
       size_type nmax = (N <= 2) ? 64 : 24;
       base_node P(N), R(N);
-      for (size_type i=0; i < nbpt; ++i) {
-        for (size_type k=0, r = i; k < N; ++k) {
+      for (size_type i=0; i < (bcc ? 2*nbpt : nbpt); ++i) {
+        bool center = (i >= nbpt), skip = false;
+        for (size_type k=0, r = (center ? i - nbpt : i); k < N; ++k) {
           unsigned p =  unsigned(r % gridnx[k]);
           P[k] = p * (bounding_box_max[k] - bounding_box_min[k]) /
             scalar_type((gridnx[k]-1)) + bounding_box_min[k];
           if (N==2 && k==0 && ((r/gridnx[0])&1)==1) P[k] += h0/2;
+          if (center) {
+            P[k] += cell[k] / scalar_type(2);
+            if (p+1 == gridnx[k]) skip = true;
+          }
           r /= gridnx[k];
         }
+        if (skip) continue;
         scalar_type f = uniform_size ? scalar_type(1) : edge_len(P);
         if (f >= scalar_type(0.999)) { add_candidate(P, h0); continue; }
         if ((*dist)(P) > h0 * scalar_type(N)) continue;   // far out of the domain
@@ -911,8 +952,10 @@ namespace getfem {
               P += V * (dist_point_hull*h0/d);
               if ((*dist)(P)*sqrt(scalar_type(N)) > dist_point_hull*h0) {
                 Q = P;
-                projection(Q);
-                if (gmm::vect_dist2(P, Q) > dist_point_hull*h0/scalar_type(2))
+                // (the projection may fail far from the object, for a
+                // signed distance which is only approximate there)
+                if (getfem::try_projection(*dist, Q)
+                    && gmm::vect_dist2(P, Q) > dist_point_hull*h0/scalar_type(2))
                   { pts.push_back(P); ++nbadd; }
               }
             }
@@ -994,8 +1037,159 @@ namespace getfem {
     scalar_type worst_q;
     base_node worst_q_P;
 
+    // radius of the inscribed ball of the simplex i: N |volume| / (measure
+    // of its boundary)
+    scalar_type inradius_of_element(size_type i) {
+      if (N < 2) return gmm::vect_dist2(pts[t(0,i)], pts[t(1,i)]) / 2.;
+      base_matrix E(N, N), F(N, N-1), FF(N-1, N-1);
+      for (size_type k = 0; k < N; ++k)
+        for (size_type d = 0; d < N; ++d)
+          E(d, k) = pts[t(k+1,i)][d] - pts[t(0,i)][d];
+      scalar_type fact = 1; // (N-1)!
+      for (size_type k = 2; k < N; ++k) fact *= scalar_type(k);
+      scalar_type vol = gmm::abs(gmm::lu_det(E)) / (fact*scalar_type(N));
+      scalar_type bnd = 0;
+      for (size_type f = 0; f <= N; ++f) {
+        size_type o = (f == 0) ? 1 : 0, c = 0;
+        for (size_type k = 0; k <= N; ++k)
+          if (k != f && k != o) {
+            for (size_type d = 0; d < N; ++d)
+              F(d, c) = pts[t(k,i)][d] - pts[t(o,i)][d];
+            ++c;
+          }
+        gmm::mult(gmm::transposed(F), F, FF);
+        bnd += sqrt(gmm::abs(gmm::lu_det(FF))) / fact;
+      }
+      return (bnd > 0) ? scalar_type(N) * vol / bnd : scalar_type(0);
+    }
+
+    // Points of the boundary to be added to recover it where the Delaunay
+    // triangulation does not follow it (see select_elements).
+    std::vector<base_node> recovery_pts;
+    std::vector<dal::bit_vector> recovery_cts;
+    // flat simplices inside the domain: removing them leaves a crack
+    size_type nb_flat_inside;
+    // inner points connected to the hull
+    dal::bit_vector hull_connected;
+
+    // the point of the boundary nearest to G, far enough from the vertices
+    // of the simplex i
+    void add_recovery_point(const base_node &G, size_type i) {
+      base_node Q = G;
+      if (!getfem::try_projection(*dist, Q, true)) return;
+      dal::bit_vector bv;
+      (*dist)(Q, bv);
+      if (gmm::abs((*dist)(Q)) > 1e-8*h0 || !bv.card()) return;
+      for (size_type k=0; k <= N; ++k)
+        if (gmm::vect_dist2(Q, pts[t(k,i)]) < h0/4) return;
+      recovery_pts.push_back(Q); recovery_cts.push_back(bv);
+    }
+
+    // the point of the boundary nearest to the middle of the edge (ia, ib)
+    // (on the intersection of the constraints of ia and ib when possible)
+    void add_recovery_point(size_type ia, size_type ib) {
+      base_node Q = 0.5*(pts[ia] + pts[ib]);
+      dal::bit_vector cts = pts_attr[ia]->constraints
+        | pts_attr[ib]->constraints;
+      if (cts.card() > N || !pure_multi_constraint_projection(Q, cts)) {
+        Q = 0.5*(pts[ia] + pts[ib]);
+        if (!getfem::try_projection(*dist, Q, true)) return;
+      }
+      dal::bit_vector bv;
+      if (gmm::abs((*dist)(Q, bv)) > 1e-8*h0 || !bv.card()) return;
+      if (gmm::vect_dist2(Q, pts[ia]) < h0/4
+          || gmm::vect_dist2(Q, pts[ib]) < h0/4) return;
+      recovery_pts.push_back(Q); recovery_cts.push_back(bv);
+    }
+
+    // The last triangulations: the boundary is recovered where the
+    // triangulation does not follow it (points added on the edges of the
+    // boundary crossed by the mesh, inner points too near the boundary
+    // moved on it) and the flat simplices inside are broken by moving the
+    // points a little. The triangulation is made again, at most three times.
+    void final_triangulation() {
+      for (size_type round = 0; ; ++round) {
+        size_type nbpt = pts.size();
+        add_point_hull();
+        bgeot::qhull_delaunay(pts, t);
+        pts.resize(nbpt);
+        select_elements((prefind == 3) ? 0 : 1);
+        suppress_flat_boundary_elements();
+        if (prefind == 3 || round >= 3) break;
+        bool changed = recover_boundary_near_inner_points();
+        if (insert_recovery_points()) changed = true;
+        if (nb_flat_inside) { jiggle_points(1e-2); changed = true; }
+        if (!changed) break;
+      }
+    }
+
+    // add the recovery points far enough from the existing ones
+    size_type insert_recovery_points() {
+      size_type nb = 0;
+      for (size_type j = 0; j < recovery_pts.size(); ++j) {
+        bool far = true;
+        for (size_type i = 0; far && i < pts.size(); ++i)
+          if (gmm::vect_dist2(pts[i], recovery_pts[j]) < h0/4) far = false;
+        if (far) {
+          pts.push_back(recovery_pts[j]);
+          pts_attr.push_back(get_attr(false, recovery_cts[j]));
+          ++nb;
+        }
+      }
+      if (noisy > 0 && nb) cout << nb << " points added on the boundary\n";
+      return nb;
+    }
+
+    // An inner point connected to a point of the hull (outside) is too
+    // near the boundary for the triangulation to follow it: it is moved
+    // on the boundary when it is near it, otherwise its projection on
+    // the boundary is added. Return true if a point was moved or added.
+    bool recover_boundary_near_inner_points() {
+      bool changed = false;
+      for (dal::bv_visitor ip(hull_connected); !ip.finished(); ++ip) {
+        base_node Q = pts[ip];
+        scalar_type d = (*dist)(Q);
+        if (d > 0 || !getfem::try_projection(*dist, Q, true)) continue;
+        dal::bit_vector bv;
+        if (gmm::abs((*dist)(Q, bv)) > 1e-8*h0 || !bv.card()) continue;
+        if (-d < h0/3) {
+          pts[ip] = Q; pts_attr[ip] = get_attr(false, bv); changed = true;
+        } else {
+          recovery_pts.push_back(Q); recovery_cts.push_back(bv);
+        }
+      }
+      return changed;
+    }
+
+    // A symmetric set of points (a symmetric domain meshed from a regular
+    // grid) can have flat simplices in its Delaunay triangulation. The
+    // points are moved by a small pseudo random vector (the points on the
+    // boundary are projected back on their constraints) to break them.
+    void jiggle_points(scalar_type amp) {
+      unsigned long rnd = 987654321;
+      auto uniform = [&rnd]() {
+        rnd = (rnd * 6364136223846793005UL + 1442695040888963407UL);
+        return scalar_type((rnd >> 11) & ((1UL << 52) - 1))
+          / scalar_type(1UL << 52);
+      };
+      base_node P(N);
+      for (size_type i = 0; i < pts.size(); ++i) {
+        if (pts_attr[i]->fixed) continue;
+        P = pts[i];
+        for (size_type k = 0; k < N; ++k)
+          P[k] += amp * h0 * (scalar_type(2)*uniform() - scalar_type(1));
+        const dal::bit_vector &cts = pts_attr[i]->constraints;
+        if (cts.card() && (!pure_multi_constraint_projection(P, cts)
+                           || gmm::abs((*dist)(P)) > 1e-8*h0)) continue;
+        if (!cts.card() && (*dist)(P) > -amp*h0) continue;
+        pts[i] = P;
+      }
+    }
+
     void select_elements(int version) {
       size_type nbpt = pts.size();
+      recovery_pts.resize(0); recovery_cts.resize(0); nb_flat_inside = 0;
+      hull_connected.clear();
 
       worst_q = 1.;
       base_node weights(N+1);
@@ -1004,11 +1198,19 @@ namespace getfem {
         // bool boundary_simplex = true;
         bool on_boundary_simplex = false;
         bool is_bridge_simplex = false;
+        size_type bridge_k = 0, bridge_l = 0;
         scalar_type q(0), dG(0);
         base_node G;
         
         for (size_type k=0; k <= N; ++k)
           if (t(k, i) >= nbpt) ext_simplex = true;
+        // an inner point connected to a point of the hull: the boundary is
+        // not recovered by the triangulation there
+        if (ext_simplex && version == 1)
+          for (size_type k=0; k <= N; ++k)
+            if (t(k, i) < nbpt && !pts_attr[t(k,i)]->fixed
+                && pts_attr[t(k,i)]->constraints.card() == 0)
+              hull_connected.add(t(k, i));
 
         if (!ext_simplex) {
           G = pts[t(0,i)];
@@ -1033,22 +1235,60 @@ namespace getfem {
                 const dal::bit_vector &ctl = pts_attr[t(l,i)]->constraints;
                 dal::bit_vector all_cts = ctk | ctl;
                 if (ctk.contains(all_cts) || ctl.contains(all_cts)) continue;
-                // An edge whose ends are on a common constraint is a chord
-                // of that face: its middle is outside by the sag of the
-                // chord (a curved face, or a rounding error on a plane
-                // face, the points being projected up to about 1e-10)
-                // which is small compared to the edge length, whereas a
-                // bridge over a part of the complementary set leaves the
-                // domain by a distance comparable to its length.
+                // An edge whose middle is outside, but near a single face on
+                // which one of its ends is (or on which both are) is a chord
+                // of that face: its middle is outside by the sag of the chord
+                // (a curved face, or a rounding error on a plane face, the
+                // points being projected up to about 1e-10), which is small
+                // compared to the edge length. A bridge over a part of the
+                // complementary set (a reentrant corner) leaves the domain
+                // by a distance comparable to its length.
                 scalar_type dmid = (*dist)(0.5*(pts[t(k,i)] + pts[t(l,i)]));
                 scalar_type tol = 1e-6*h0;
-                if ((ctk & ctl).card())
-                  tol = std::max(tol, 0.1*gmm::vect_dist2(pts[t(k,i)],
-                                                          pts[t(l,i)]));
+                if (dmid > tol) {
+                  bool chord = (ctk & ctl).card() > 0;
+                  if (!chord) {
+                    base_node Q = 0.5*(pts[t(k,i)] + pts[t(l,i)]);
+                    dal::bit_vector bv;
+                    if (getfem::try_projection(*dist, Q, true)) {
+                      (*dist)(Q, bv);
+                      chord = (bv.card() == 1 && all_cts.contains(bv));
+                    }
+                  }
+                  if (chord)
+                    tol = std::max(tol, 0.1*gmm::vect_dist2(pts[t(k,i)],
+                                                            pts[t(l,i)]));
+                }
                 if (dmid > tol)
-                  is_bridge_simplex = true;
+                  { is_bridge_simplex = true; bridge_k = k; bridge_l = l; }
               }
         }
+        // A simplex having a face on a curved part of the boundary can have
+        // its center of gravity slightly outside, by the sag of that face:
+        // it is kept if its center is outside by less than a fraction of its
+        // inscribed radius and of h0, unless all its vertices are on a same
+        // face (it is then on the wrong side of it). Otherwise, if it has a
+        // vertex inside the domain, its removal leaves a hole: the
+        // projection of its center on the boundary is kept to be added.
+        if (!ext_simplex && dG > 0) {
+          dal::bit_vector common = pts_attr[t(0,i)]->constraints;
+          bool inner_vertex = (common.card() == 0);
+          for (size_type k=1; k <= N; ++k) {
+            common &= pts_attr[t(k,i)]->constraints;
+            if (pts_attr[t(k,i)]->constraints.card() == 0) inner_vertex = true;
+          }
+          if (common.card() == 0 && dG < 1e-3*h0
+              && dG < 0.2*inradius_of_element(i)) dG = 0;
+          else if (inner_vertex && version == 1) add_recovery_point(G, i);
+        }
+        // A bridge simplex which is mostly inside crosses an edge (a
+        // reentrant corner) of the boundary between two of its points:
+        // removing it leaves a hole. The point of that edge nearest to the
+        // middle of the bridge is kept to be added to the mesh.
+        if (!ext_simplex && is_bridge_simplex && dG <= 0)
+          add_recovery_point(t(bridge_k,i), t(bridge_l,i));
+        if (!ext_simplex && !is_bridge_simplex && dG <= 0 && q < 1e-14)
+          ++nb_flat_inside;
         if (ext_simplex || dG > 0 || is_bridge_simplex || q < 1e-14) {
           delete_element(i);
         } else {
@@ -1096,6 +1336,9 @@ namespace getfem {
         //m.optimize_structure();
         getfem::mesh_region border_faces;
         getfem::outer_faces_of_mesh(m, border_faces);
+        std::vector<base_node> straight(m.points_index().last_true()+1);
+        for (dal::bv_visitor ip(m.points_index()); !ip.finished(); ++ip)
+          straight[ip] = m.points()[ip];
         dal::bit_vector ptdone; ptdone.sup(0,m.points_index().last_true());
         for (getfem::mr_visitor it(border_faces); !it.finished(); ++it) {
           mesh::ind_pt_face_ct fpts_
@@ -1106,6 +1349,107 @@ namespace getfem {
                            m.trans_of_convex(it.cv())->structure()
                            ->faces_structure()[it.f()]);
         }
+        dal::bit_vector on_border;
+        for (getfem::mr_visitor it(border_faces); !it.finished(); ++it) {
+          mesh::ind_pt_face_ct fp = m.ind_points_of_face_of_convex(it.cv(),
+                                                                   it.f());
+          for (size_type k = 0; k < fp.size(); ++k) on_border.add(fp[k]);
+        }
+        untangle_curved_elements(m, straight, on_border);
+      }
+    }
+
+    // A face of the boundary of the mesh having a vertex which is not on
+    // the boundary of the domain is inside the domain: a hole or a crack
+    // (non conforming faces) of the mesh.
+    void check_boundary_faces(const mesh &m) {
+      getfem::mesh_region border_faces;
+      getfem::outer_faces_of_mesh(m, border_faces);
+      size_type nb = 0;
+      for (getfem::mr_visitor it(border_faces); !it.finished(); ++it) {
+        mesh::ind_pt_face_ct fpts
+          = m.ind_points_of_face_of_convex(it.cv(), it.f());
+        for (size_type k = 0; k < fpts.size(); ++k)
+          if (fpts[k] < pts.size()
+              && pts_attr[fpts[k]]->constraints.card() == 0)
+            { ++nb; break; }
+      }
+      if (nb)
+        GMM_WARNING1("mesher: " << nb << " faces of the boundary of the mesh "
+                     "are inside the domain (holes or cracks in the mesh)");
+    }
+
+    // The projection of the nodes of the boundary faces can fold an element
+    // (a tetrahedron with two faces on a saddle shaped part of the boundary,
+    // or with a face on a part of the boundary too curved for the size of
+    // the element): its Jacobian determinant changes of sign. The element
+    // is folded when its determinant at a geometric node is less than 3%
+    // of the straight one. Its inner nodes of high degree (on no face of
+    // the boundary) are first moved by the mean displacement of its nodes
+    // on the boundary, in three steps. If it is still folded, its nodes on
+    // the boundary are pulled back towards their position on the straight
+    // element. The nodes are shared, so the mesh stays conforming; it is
+    // only less curved there.
+    void untangle_curved_elements(mesh &m,
+                                  const std::vector<base_node> &straight,
+                                  const dal::bit_vector &on_border) {
+      std::vector<unsigned> tries(m.convex_index().last_true()+1, 0);
+      bgeot::pgeometric_trans pgt_old = 0;
+      bgeot::pgeotrans_precomp pgp = 0;
+      base_matrix G, K(N, N);
+      for (size_type pass = 0; pass < 40; ++pass) {
+        bool changed = false;
+        for (dal::bv_visitor cv(m.convex_index()); !cv.finished(); ++cv) {
+          bgeot::pgeometric_trans pgt = m.trans_of_convex(cv);
+          if (pgt->is_linear() || pgt->dim() != N) continue;
+          if (pgt != pgt_old) {
+            pgt_old = pgt;
+            pgp = bgeot::geotrans_precomp(pgt, pgt->pgeometric_nodes(), 0);
+          }
+          const auto &ipts = m.ind_points_of_convex(cv);
+          size_type nbp = pgt->nb_points();
+          G.resize(N, nbp);
+          for (size_type k = 0; k < nbp; ++k)
+            gmm::copy(straight[ipts[k]], gmm::mat_col(G, k));
+          gmm::mult(G, pgp->grad(0), K);
+          scalar_type det0 = gmm::lu_det(K);
+          if (det0 == scalar_type(0)) continue;
+          for (size_type k = 0; k < nbp; ++k)
+            gmm::copy(m.points()[ipts[k]], gmm::mat_col(G, k));
+          bool folded = false;
+          for (size_type ip = 0; ip < nbp && !folded; ++ip) {
+            gmm::mult(G, pgp->grad(ip), K);
+            if (gmm::lu_det(K) / det0 < scalar_type(0.03)) folded = true;
+          }
+          if (!folded) continue;
+          if (tries[cv] < 3) {
+            base_node dm(N); size_type nm = 0;
+            for (size_type k = 0; k < nbp; ++k)
+              if (on_border.is_in(ipts[k]))
+                { dm += m.points()[ipts[k]]; dm -= straight[ipts[k]]; ++nm; }
+            bool inner = false;
+            if (nm) {
+              dm *= scalar_type(tries[cv]+1) / scalar_type(3*nm);
+              for (size_type k = 0; k < nbp; ++k)
+                if (ipts[k] >= pts.size() && !on_border.is_in(ipts[k])) {
+                  m.points()[ipts[k]] = straight[ipts[k]] + dm;
+                  inner = true;
+                }
+            }
+            ++tries[cv];
+            if (inner) { changed = true; continue; }
+          }
+          for (size_type k = 0; k < nbp; ++k) {
+            base_node &P = m.points()[ipts[k]];
+            const base_node &P0 = straight[ipts[k]];
+            scalar_type d = gmm::vect_dist2(P, P0);
+            if (d == scalar_type(0)) continue;
+            if (d < 1e-3*h0) gmm::copy(P0, P);
+            else { P -= P0; P *= scalar_type(0.5); P += P0; }
+            changed = true;
+          }
+        }
+        if (!changed) break;
       }
     }
 
@@ -1378,29 +1722,14 @@ namespace getfem {
 //           }
 
           control_mesh_surface();
-          size_type nbpt = pts.size();
-          add_point_hull();
-          bgeot::qhull_delaunay(pts, t);
-          pts.resize(nbpt);
-          select_elements((prefind == 3) ? 0 : 1);
-          suppress_flat_boundary_elements();
-
-//           {
-//             m.clear();
-//             adapt_mesh(m,K);
-//             m.optimize_structure();
-//             getfem::vtk_export exp("toto2.vtk");
-//             exp.exporting(m);
-//             exp.write_mesh_quality(m);
-//           }
+          final_triangulation();
 
           if (prefind != 3) optimize_quality();
-          
-          // ajout d'un point au barycentre des elements trop plats : 
-          
+
+          // ajout d'un point au barycentre des elements trop plats :
+          size_type nbpt = pts.size();
           if (prefind != 3)
              for (unsigned cv = 0; cv < gmm::mat_ncols(t); ++cv) {
-              
               if (quality_of_element(cv) < 0.05) {
                 base_node G = pts[t(0,cv)];
                 for (size_type k=1; k <= N; ++k) G += pts[t(k,cv)];
@@ -1409,25 +1738,10 @@ namespace getfem {
                 pts_attr.push_back(get_attr(false, dal::bit_vector()));
               }
             }
-          
+
           if (pts.size() != nbpt) {
             control_mesh_surface();
-            nbpt = pts.size();
-            add_point_hull();
-            bgeot::qhull_delaunay(pts, t);
-            pts.resize(nbpt);
-            select_elements((prefind == 3) ? 0 : 1);
-            suppress_flat_boundary_elements();
-
-//             {
-//               m.clear();
-//               adapt_mesh(m,K);
-//               m.optimize_structure();
-//               getfem::vtk_export exp("toto3.vtk");
-//               exp.exporting(m);
-//               exp.write_mesh_quality(m);
-//             }
-            
+            final_triangulation();
             if (prefind != 3) optimize_quality();
           }
           break;
@@ -1438,6 +1752,7 @@ namespace getfem {
 
       m.clear();
       adapt_mesh(m,K);
+      check_boundary_faces(m);
       // m.write_to_file("toto.mesh");
       m.optimize_structure();
 
