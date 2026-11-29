@@ -1029,12 +1029,23 @@ namespace getfem {
           if (version == 1 && on_boundary_simplex) 
             for (size_type k=1; k < N+1; ++k) 
               for (size_type l=0; l < k; ++l) {
-                dal::bit_vector all_cts = pts_attr[t(k,i)]->constraints
-                  | pts_attr[t(l,i)]->constraints;
-                if (/* gmm::vect_dist2(pts[t(k,i)], pts[t(l,i)]) > h0 && */
-                    !(pts_attr[t(k,i)]->constraints.contains(all_cts))
-                    && !(pts_attr[t(l,i)]->constraints.contains(all_cts))
-                    && (*dist)(0.5*(pts[t(k,i)] + pts[t(l,i)])) > 0.)
+                const dal::bit_vector &ctk = pts_attr[t(k,i)]->constraints;
+                const dal::bit_vector &ctl = pts_attr[t(l,i)]->constraints;
+                dal::bit_vector all_cts = ctk | ctl;
+                if (ctk.contains(all_cts) || ctl.contains(all_cts)) continue;
+                // An edge whose ends are on a common constraint is a chord
+                // of that face: its middle is outside by the sag of the
+                // chord (a curved face, or a rounding error on a plane
+                // face, the points being projected up to about 1e-10)
+                // which is small compared to the edge length, whereas a
+                // bridge over a part of the complementary set leaves the
+                // domain by a distance comparable to its length.
+                scalar_type dmid = (*dist)(0.5*(pts[t(k,i)] + pts[t(l,i)]));
+                scalar_type tol = 1e-6*h0;
+                if ((ctk & ctl).card())
+                  tol = std::max(tol, 0.1*gmm::vect_dist2(pts[t(k,i)],
+                                                          pts[t(l,i)]));
+                if (dmid > tol)
                   is_bridge_simplex = true;
               }
         }
