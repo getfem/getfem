@@ -19,6 +19,8 @@
 ===========================================================================*/
 
 #include "getfem/getfem_mesher.h"
+#include <functional>
+#include <map>
 
 namespace getfem {
 
@@ -798,11 +800,39 @@ namespace getfem {
       pts_attr[ip] = get_attr(pts_attr[ip]->fixed, new_cts);
     }
 
+    bool frozen = false; // the constraints of the points do not change
+    bool features_sampled = false;
+
     void project_and_update_constraints(size_type ip) {
       const dal::bit_vector& cts = pts_attr[ip]->constraints;
+      if (frozen) {
+        if (cts.card()) {
+          base_node P = pts[ip];
+          if (pure_multi_constraint_projection(P, cts)) pts[ip] = P;
+        }
+        return;
+      }
       dal::bit_vector new_cts;
       multi_constraint_projection(pts[ip], cts);
       (*dist)(pts[ip], new_cts);
+      // the edges and corners are sampled: a point stays on at most one
+      // constraint, except on a seam of tangent constraints (which is not
+      // a sharp edge)
+      if (features_sampled && new_cts.card() > 1 && !cts.contains(new_cts)
+          && independent_normals(pts[ip], new_cts)) {
+        if (cts.card()) {
+          base_node P = pts[ip];
+          if (pure_multi_constraint_projection(P, cts)) pts[ip] = P;
+          return;
+        }
+        // an inner point which went out near an edge is put back inside
+        base_small_vector g(N);
+        dist->grad(pts[ip], g);
+        scalar_type ng = gmm::vect_norm2(g);
+        if (ng > 1e-12)
+          pts[ip] -= (scalar_type(0.3) * local_h(pts[ip]) / ng) * g;
+        return;
+      }
       if (noisy > 1 && !new_cts.contains(cts)) {
         cout << "Point #" << ip << " has been downgraded from "
              << cts << " to " << new_cts << endl;
@@ -827,10 +857,40 @@ namespace getfem {
 //         gmm::add(gmm::scaled(grad, -gmm::vect_sp(V, grad) / r), V);
 //       }
       scalar_type norm = gmm::vect_norm2(V);
-      if (norm <= h0/scalar_type(4))
-        gmm::add(V, pts[ip]);
-      else
-        gmm::add(gmm::scaled(V, h0 / (scalar_type(4) * norm)), pts[ip]);
+      if (norm > h0/scalar_type(4)) V *= h0 / (scalar_type(4) * norm);
+      if (frozen && pts_attr[ip]->constraints.card() == 0) {
+        // an inner point stays inside, at h0/20 at least from the boundary
+        base_node P(N);
+        for (size_type j = 0; j < 6; ++j, V /= scalar_type(2)) {
+          P = pts[ip] + V;
+          if ((*dist)(P) < -h0/20) { pts[ip] = P; break; }
+        }
+        return;
+      }
+      if (features_sampled && pts_attr[ip]->constraints.card() == 1) {
+        // a point of a face does not come nearer than 0.3 h to an edge
+        size_type c = pts_attr[ip]->constraints.first_true();
+        scalar_type r = 0.3 * local_h(pts[ip]);
+        base_node P(N), P0 = pts[ip];
+        for (size_type j = 0; j < 4; ++j, V /= scalar_type(2)) {
+          pts[ip] = P0 + V;
+          project_and_update_constraints(ip);
+          bool near = false;
+          for (size_type k = 0; k < constraints.size() && !near; ++k) {
+            if (k == c) continue;
+            scalar_type dk = gmm::abs((*(constraints[k]))(pts[ip]));
+            if (dk >= r || dk >= gmm::abs((*(constraints[k]))(P0))) continue;
+            P = pts[ip];
+            dal::bit_vector ck; ck.add(c); ck.add(k);
+            if (on_feature(P, ck) && gmm::vect_dist2(P, pts[ip]) < r)
+              near = true;
+          }
+          if (!near) return;
+        }
+        pts[ip] = P0;
+        return;
+      }
+      gmm::add(V, pts[ip]);
       project_and_update_constraints(ip);
     }
 
@@ -1753,10 +1813,349 @@ namespace getfem {
       }
     }
 
+
+    // ------------------------------------------------------------------
+    // Sharp features of the boundary, sampled before the meshing: the
+    // corners (points on N constraints) and, in 3D, the edges (curves on
+    // two constraints). They are added as fixed points, so that the
+    // iterations do not have to find them.
+    // ------------------------------------------------------------------
+
+    scalar_type local_h(const base_node &P) {
+      return h0 * (uniform_size ? scalar_type(1)
+                   : std::max(edge_len(P), scalar_type(1e-3)));
+    }
+
+    // whether the normals of the constraints cts at P are independent
+    bool independent_normals(const base_node &P, const dal::bit_vector &cts) {
+      size_type nc = cts.card(), i = 0;
+      base_matrix G(N, nc), GG(nc, nc);
+      base_small_vector g(N);
+      for (dal::bv_visitor ic(cts); !ic.finished(); ++ic, ++i) {
+        constraints[ic]->grad(P, g);
+        scalar_type ng = gmm::vect_norm2(g);
+        if (ng < 1e-12) return false;
+        for (size_type k = 0; k < N; ++k) G(k, i) = g[k] / ng;
+      }
+      gmm::mult(gmm::transposed(G), G, GG);
+      return gmm::abs(gmm::lu_det(GG)) > 1e-4;
+    }
+
+    // Q on the constraints cts and on the boundary of the domain, the
+    // normals of the constraints being independent (two constraints can
+    // be on a same plane, for a union of boxes for instance)
+    bool on_feature(base_node &Q, const dal::bit_vector &cts) {
+      if (!pure_multi_constraint_projection(Q, cts)) return false;
+      dal::bit_vector bv;
+      (*dist)(Q, bv);
+      if (gmm::abs((*dist)(Q)) >= 1e-8*h0 || !bv.contains(cts)) return false;
+      if (!independent_normals(Q, cts)) return false;
+      size_type nc = cts.card(), i = 0;
+      base_matrix G(N, nc);
+      base_small_vector g(N);
+      for (dal::bv_visitor ic(cts); !ic.finished(); ++ic, ++i) {
+        constraints[ic]->grad(Q, g);
+        gmm::copy(g / gmm::vect_norm2(g), gmm::mat_col(G, i));
+      }
+      // each constraint has to be a part of the boundary near Q (and not
+      // only a surface crossing it there, inside an other object of a
+      // union for instance): some points of it near Q are on the boundary,
+      // but not on the other constraints
+      scalar_type delta = local_h(Q) / scalar_type(20);
+      i = 0;
+      for (dal::bv_visitor ic(cts); !ic.finished(); ++ic, ++i) {
+        // an orthonormal basis of the tangent space of the constraint ic
+        std::vector<base_small_vector> T;
+        for (size_type k = 0; k < N && T.size() + 1 < N; ++k) {
+          base_small_vector e(N); e[k] = 1;
+          gmm::add(gmm::scaled(gmm::mat_col(G, i),
+                               -gmm::vect_sp(gmm::mat_col(G, i), e)), e);
+          for (const auto &f : T)
+            gmm::add(gmm::scaled(f, -gmm::vect_sp(f, e)), e);
+          scalar_type ne = gmm::vect_norm2(e);
+          if (ne > 1e-6) T.push_back(e / ne);
+        }
+        bool found = false;
+        size_type ndir = (N == 2) ? 2 : 12;
+        for (size_type j = 0; j < ndir && !found; ++j) {
+          scalar_type th = 2*M_PI*scalar_type(j)/scalar_type(ndir);
+          base_node P = Q;
+          if (N == 2) P += (j ? -delta : delta) * T[0];
+          else { P += delta*cos(th) * T[0]; P += delta*sin(th) * T[1]; }
+          { // projection on the constraint ic (at most 50 iterations)
+            base_small_vector gp(N);
+            scalar_type d = constraints[ic]->grad(P, gp);
+            for (size_type it = 0; gmm::abs(d) > 1e-10 && it < 50; ++it) {
+              gmm::add(gmm::scaled(gp, -d / gmm::vect_norm2_sqr(gp)), P);
+              d = constraints[ic]->grad(P, gp);
+            }
+            if (gmm::abs(d) > 1e-10) continue;
+          }
+          if (gmm::abs((*dist)(P)) > 1e-8*h0) continue;
+          bool other = false;
+          for (dal::bv_visitor jc(cts); !jc.finished(); ++jc)
+            if (jc != ic && gmm::abs((*(constraints[jc]))(P)) < 1e-3*delta)
+              other = true;
+          if (!other) found = true;
+        }
+        if (!found) return false;
+      }
+      return true;
+    }
+
+    // the constraints near P (at a distance less than r)
+    dal::bit_vector near_constraints(const base_node &P, scalar_type r) {
+      dal::bit_vector bv;
+      for (size_type k = 0; k < constraints.size(); ++k)
+        if (gmm::abs((*(constraints[k]))(P)) < r) bv.add(k);
+      return bv;
+    }
+
+    struct feature_pt { base_node P; dal::bit_vector cts; };
+
+    void add_feature(std::vector<feature_pt> &F, const base_node &P,
+                     scalar_type tol) {
+      for (const auto &f : F) if (gmm::vect_dist2(f.P, P) < tol) return;
+      feature_pt f; f.P = P; (*dist)(P, f.cts);
+      F.push_back(f);
+    }
+
+    // tangent of the curve on the constraints a and b (3D)
+    base_small_vector edge_tangent(const base_node &P, size_type a,
+                                   size_type b) {
+      base_small_vector ga(N), gb(N), t(N);
+      constraints[a]->grad(P, ga); constraints[b]->grad(P, gb);
+      t[0] = ga[1]*gb[2] - ga[2]*gb[1];
+      t[1] = ga[2]*gb[0] - ga[0]*gb[2];
+      t[2] = ga[0]*gb[1] - ga[1]*gb[0];
+      scalar_type n = gmm::vect_norm2(t);
+      if (n > 1e-12) t /= n;
+      return t;
+    }
+
+    // Trace the edge on a and b from P in the direction dir: the points of
+    // the polyline (P excluded) and whether it ended on a corner (its last
+    // point) or by closing the loop (closed).
+    std::vector<base_node>
+    trace_edge(const base_node &P, size_type a, size_type b,
+               base_small_vector dir, const std::vector<feature_pt> &corners,
+               bool &closed, bool &at_corner) {
+      std::vector<base_node> line;
+      dal::bit_vector ab; ab.add(a); ab.add(b);
+      base_node X = P, Y(N);
+      closed = at_corner = false;
+      scalar_type length = 0;
+      for (size_type it = 0; it < 100000; ++it) {
+        scalar_type s = local_h(X) / scalar_type(8);
+        base_small_vector t = edge_tangent(X, a, b);
+        if (gmm::vect_sp(t, dir) < 0) t *= scalar_type(-1);
+        // a corner within the step ends the edge
+        for (const auto &c : corners)
+          if (c.cts.contains(ab) && gmm::vect_dist2(c.P, X) < 1.5*s
+              && gmm::vect_sp(c.P - X, t) > 0)
+            { line.push_back(c.P); at_corner = true; return line; }
+        bool ok = false;
+        for (scalar_type ss = s; ss > s / scalar_type(64); ss /= 2) {
+          Y = X + ss * t;
+          if (on_feature(Y, ab) && gmm::vect_dist2(Y, X) < 2*ss) {
+            ok = true; s = ss; break;
+          }
+        }
+        if (!ok) return line;   // the edge ends (on a corner not found)
+        length += gmm::vect_dist2(X, Y);
+        if (length > 4*s && gmm::vect_dist2(Y, P) < 1.5*s)
+          { closed = true; return line; }
+        line.push_back(Y);
+        dir = Y - X; X = Y;
+      }
+      return line;
+    }
+
+    // points at the spacing given by the size function on a polyline, its
+    // ends excluded (they are corners) or, if it is closed, all around
+    std::vector<base_node> resample(const std::vector<base_node> &L,
+                                    bool closed) {
+      std::vector<base_node> res;
+      size_type n = L.size();
+      if (n < 2) return res;
+      std::vector<scalar_type> w(1, 0);
+      size_type nseg = closed ? n : n - 1;
+      for (size_type i = 0; i < nseg; ++i) {
+        const base_node &A = L[i], &B = L[(i+1) % n];
+        // (the mean length of the edges of the boundary of the meshes is
+        // about 1.25 h), and at most 40 degrees of turn of the curve
+        // between two points, for a curve of small radius
+        scalar_type turn = 0;
+        if (closed || i+1 < nseg) {
+          const base_node &C = L[(i+2) % n];
+          base_small_vector u = B - A, v = C - B;
+          scalar_type nu = gmm::vect_norm2(u), nv = gmm::vect_norm2(v);
+          if (nu > 0 && nv > 0)
+            turn = acos(std::max(scalar_type(-1), std::min(scalar_type(1),
+                        gmm::vect_sp(u, v) / (nu*nv))));
+        }
+        w.push_back(w.back()
+                    + std::max(gmm::vect_dist2(A, B)
+                               / (scalar_type(1.25) * local_h(0.5*(A+B))),
+                               turn / (scalar_type(40) * M_PI / 180)));
+      }
+      scalar_type W = w.back();
+      size_type m = std::max(size_type(closed ? 3 : 1),
+                             size_type(W + scalar_type(0.5)));
+      size_type kmin = closed ? 0 : 1;
+      for (size_type k = kmin; k < m; ++k) {
+        scalar_type target = W * scalar_type(k) / scalar_type(m);
+        size_type i = 0;
+        while (i+1 < w.size() && w[i+1] < target) ++i;
+        scalar_type lambda = (w[i+1] > w[i])
+          ? (target - w[i]) / (w[i+1] - w[i]) : scalar_type(0);
+        res.push_back(L[i] + lambda * (L[(i+1) % n] - L[i]));
+      }
+      return res;
+    }
+
+    void add_boundary_features() {
+      size_type nbpt = pts.size();
+      std::vector<feature_pt> corners, edges;
+      std::vector<base_node> edge_lines; // the traced polylines
+      // corners: projections of the points near several constraints on N
+      // of them
+      for (size_type ip = 0; ip < nbpt; ++ip) {
+        if ((*dist)(pts[ip]) < -local_h(pts[ip])) continue;
+        dal::bit_vector nc = near_constraints(pts[ip], local_h(pts[ip]));
+        if (nc.card() < N) continue;
+        std::vector<size_type> v;
+        for (dal::bv_visitor k(nc); !k.finished(); ++k) v.push_back(k);
+        if (v.size() > 8) v.resize(8);
+        std::vector<size_type> sel(N);
+        // all the subsets of N constraints of v
+        std::function<void(size_type, size_type)> rec
+          = [&](size_type start, size_type depth) {
+          if (depth == N) {
+            dal::bit_vector cts;
+            for (size_type k = 0; k < N; ++k) cts.add(sel[k]);
+            base_node Q = pts[ip];
+            if (on_feature(Q, cts)
+                && gmm::vect_dist2(Q, pts[ip]) < 1.5*local_h(pts[ip]))
+              add_feature(corners, Q, 1e-6*h0);
+            return;
+          }
+          for (size_type j = start; j < v.size(); ++j)
+            { sel[depth] = v[j]; rec(j+1, depth+1); }
+        };
+        rec(0, 0);
+      }
+      // edges, in 3D: from the projections of the points near two
+      // constraints on them, traced in both directions
+      if (N == 3) {
+        std::map<std::pair<size_type, size_type>, std::vector<base_node> >
+          seeds, done;
+        for (size_type ip = 0; ip < nbpt; ++ip) {
+          if ((*dist)(pts[ip]) < -local_h(pts[ip])) continue;
+          dal::bit_vector nc = near_constraints(pts[ip], local_h(pts[ip]));
+          std::vector<size_type> v;
+          for (dal::bv_visitor k(nc); !k.finished(); ++k) v.push_back(k);
+          for (size_type i = 0; i < v.size(); ++i)
+            for (size_type j = i+1; j < v.size(); ++j) {
+              dal::bit_vector ab; ab.add(v[i]); ab.add(v[j]);
+              base_node Q = pts[ip];
+              if (on_feature(Q, ab)
+                  && gmm::vect_dist2(Q, pts[ip]) < 1.5*local_h(pts[ip]))
+                seeds[std::make_pair(v[i], v[j])].push_back(Q);
+            }
+        }
+        for (auto &sd : seeds) {
+          size_type a = sd.first.first, b = sd.first.second;
+          std::vector<base_node> &traced = done[sd.first];
+          for (const base_node &P : sd.second) {
+            bool covered = false;
+            for (const base_node &T : traced)
+              if (gmm::vect_dist2(T, P) < local_h(P) / scalar_type(2))
+                { covered = true; break; }
+            if (covered) continue;
+            base_small_vector t = edge_tangent(P, a, b);
+            bool closed1, corner1, closed2, corner2;
+            std::vector<base_node> L1 = trace_edge(P, a, b, t, corners,
+                                                   closed1, corner1);
+            std::vector<base_node> L;
+            if (closed1) {
+              L.push_back(P); L.insert(L.end(), L1.begin(), L1.end());
+            } else {
+              t *= scalar_type(-1);
+              std::vector<base_node> L2 = trace_edge(P, a, b, t, corners,
+                                                     closed2, corner2);
+              L.assign(L2.rbegin(), L2.rend());
+              L.push_back(P);
+              L.insert(L.end(), L1.begin(), L1.end());
+            }
+            traced.insert(traced.end(), L.begin(), L.end());
+            edge_lines.insert(edge_lines.end(), L.begin(), L.end());
+            dal::bit_vector ab; ab.add(a); ab.add(b);
+            for (base_node Q : resample(L, closed1)) {
+              // (the resampled points are on the chords of the polyline)
+              if (!on_feature(Q, ab)) continue;
+              bool near_corner = false;
+              for (const auto &c : corners)
+                if (gmm::vect_dist2(c.P, Q) < local_h(Q) / scalar_type(2))
+                  near_corner = true;
+              if (!near_corner)
+                add_feature(edges, Q, local_h(Q) / scalar_type(2));
+            }
+          }
+        }
+      }
+      if (noisy > 0)
+        cout << "Boundary features: " << corners.size() << " corners, "
+             << edges.size() << " points on edges\n";
+      // the points of the grid too near the features are removed
+      std::vector<feature_pt> F(corners);
+      F.insert(F.end(), edges.begin(), edges.end());
+      if (F.empty()) return;
+      features_sampled = true;
+      bgeot::kdtree tree;
+      for (size_type i = 0; i < F.size(); ++i)
+        tree.add_point_with_id(F[i].P, i);
+      bgeot::kdtree ltree;
+      for (size_type i = 0; i < edge_lines.size(); ++i)
+        ltree.add_point_with_id(edge_lines[i], i);
+      bgeot::kdtree_tab_type nb;
+      std::vector<base_node> pts2;
+      std::vector<const pt_attribute*> attr2;
+      for (size_type ip = 0; ip < nbpt; ++ip) {
+        if (pts_attr[ip]->fixed) { pts2.push_back(pts[ip]);
+          attr2.push_back(pts_attr[ip]); continue; }
+        scalar_type r = local_h(pts[ip]) / scalar_type(2);
+        base_node bmin = pts[ip], bmax = pts[ip];
+        for (size_type k = 0; k < N; ++k) { bmin[k] -= r; bmax[k] += r; }
+        tree.points_in_box(nb, bmin, bmax);
+        bool near = false;
+        for (const auto &n : nb)
+          if (gmm::vect_dist2(F[n.i].P, pts[ip]) < r) near = true;
+        // nor too near an edge
+        if (!near) {
+          ltree.points_in_box(nb, bmin, bmax);
+          for (const auto &n : nb)
+            if (gmm::vect_dist2(edge_lines[n.i], pts[ip]) < 0.6*r) near = true;
+        }
+        if (!near) { pts2.push_back(pts[ip]); attr2.push_back(pts_attr[ip]); }
+      }
+      for (const auto &f : F)
+        { pts2.push_back(f.P); attr2.push_back(get_attr(true, f.cts)); }
+      pts.swap(pts2); pts_attr.swap(attr2);
+    }
+
     void do_build_mesh(mesh &m,
                        const std::vector<base_node> &fixed_points) {
 
       distribute_points_regularly(fixed_points);
+      // In 3D, the boundary is built first: its edges and corners are
+      // sampled, the constraints of the points are frozen after 50
+      // iterations and the springs are stopped after 100 iterations, the
+      // optimal Delaunay triangulation smoothing doing the rest. The
+      // springs alone take hundreds or thousands of iterations, mainly to
+      // find the edges and corners of the boundary.
+      bool boundary_first = (N == 3 && prefind != 3);
+      if (boundary_first) add_boundary_features();
       std::vector<base_node> pts2(pts.size(),base_node(N));
       size_type count = 0, count_id = 0, count_ct = 0;
       bool pt_changed = false;
@@ -1778,7 +2177,7 @@ namespace getfem {
           cleanup_points(); /* and copy pts to pts_prev */
           if (noisy == 1) cout << "Iter " << count << " ";
           bool mct = false;
-          if (count_ct >= 20 || pt_changed) {
+          if (!frozen && (count_ct >= 20 || pt_changed)) {
             mct = true;
             count_ct = 0;
           }
@@ -1822,6 +2221,11 @@ namespace getfem {
           cout << ", maxdp = " << maxdp << ", ptol = "
                << ptol << " CV=" << sqrt(maxdp)*deltat/h0 << "\n";
         ++count; ++iter_wtcc;
+        if (boundary_first && !frozen && count == 50) {
+          frozen = true; iter_wtcc = 0;
+          attracted_points.resize(0); attractor_points.resize(0);
+          if (noisy > 0) cout << "Constraints frozen\n";
+        }
 
         if (iter_wtcc == 100) control_mesh_surface();
 
@@ -1833,7 +2237,8 @@ namespace getfem {
         // m.write_to_file(s);
 
         if ( (count > 40 && sqrt(maxdp)*deltat < ptol * h0)
-             || iter_wtcc>iter_max || count > 10000) {
+             || iter_wtcc>iter_max || count > 10000
+             || (boundary_first && count >= 100)) {
 
 //           {
 //             m.clear();
@@ -1846,7 +2251,7 @@ namespace getfem {
 
           if (noisy > 0) cout << "Mesher: " << count << " iterations\n";
           control_mesh_surface();
-          if (N >= 3 && prefind != 3) odt_smoothing(10);
+          if (N >= 3 && prefind != 3) odt_smoothing(boundary_first ? 30 : 10);
           final_triangulation();
 
           if (prefind != 3) optimize_quality();
