@@ -438,12 +438,31 @@ namespace getfem {
           }
         }
       }
-       for (unsigned i=0; i < pts.size(); ++i) {
-           if (pts_attr[i]->constraints.card() || pts_attr[i]->fixed) 
-              for (size_type k=0; k < N; ++k) {
-                grad[i*N+k] = 0;
-              }
-       }
+      for (unsigned i=0; i < pts.size(); ++i) {
+        const dal::bit_vector &cts = pts_attr[i]->constraints;
+        if (pts_attr[i]->fixed || cts.card() >= N
+            || (cts.card() && !slide)) {
+          for (size_type k=0; k < N; ++k) grad[i*N+k] = 0;
+        } else if (cts.card()) {
+          // a point on the boundary slides on its constraints: the gradient
+          // is projected on their tangent space (Gram-Schmidt on the normals)
+          std::vector<base_small_vector> nn;
+          base_small_vector n(N), g(N);
+          base_node P(N);
+          for (size_type k=0; k < N; ++k) P[k] = c[i*N+k];
+          for (dal::bv_visitor ic(cts); !ic.finished(); ++ic) {
+            constraints[ic]->grad(P, n);
+            for (const auto &e : nn)
+              gmm::add(gmm::scaled(e, -gmm::vect_sp(n, e)), n);
+            scalar_type no = gmm::vect_norm2(n);
+            if (no > 1e-12) { n /= no; nn.push_back(n); }
+          }
+          for (size_type k=0; k < N; ++k) g[k] = grad[i*N+k];
+          for (const auto &e : nn)
+            gmm::add(gmm::scaled(e, -gmm::vect_sp(g, e)), g);
+          for (size_type k=0; k < N; ++k) grad[i*N+k] = g[k];
+        }
+      }
       gmm::scale(grad, scalar_type(1) / scalar_type(N * N));
       
     }
@@ -462,7 +481,11 @@ namespace getfem {
       { m.fbcond_cost_function_derivative(c, grad); }
     };
 
+    // in optimize_quality, the points on the boundary slide on it (in 3D)
+    bool slide = false;
+
     void optimize_quality() {
+      slide = (N >= 3);
 
       size_type nbt = gmm::mat_ncols(t);
 
@@ -505,6 +528,28 @@ namespace getfem {
       gmm::bfgs(fbcond_cost_function_object(*this), 
                 fbcond_cost_function_derivative_object(*this),
                 X, 10, iter, 0, 0.001, float(gmm::mat_ncols(t)));
+
+      // the points on the boundary are put back on their constraints (a
+      // point which cannot is not moved)
+      for (unsigned i=0; slide && i < pts.size(); ++i) {
+        const dal::bit_vector &cts = pts_attr[i]->constraints;
+        if (pts_attr[i]->fixed || cts.card() == 0 || cts.card() >= N)
+          continue;
+        base_node P(N), P0(N);
+        for (size_type k=0; k < N; ++k) { P[k] = X[i*N+k]; P0[k] = X0[i*N+k]; }
+        bool ok_pt = pure_multi_constraint_projection(P, cts)
+          && gmm::abs((*dist)(P)) <= 1e-8*h0;
+        // nor nearer to another constraint (an edge of the boundary) than
+        // h0/10, when it was not
+        for (size_type ic = 0; ok_pt && ic < constraints.size(); ++ic)
+          if (!cts.is_in(ic)) {
+            scalar_type dn = gmm::abs((*(constraints[ic]))(P));
+            if (dn < h0/10 && dn < gmm::abs((*(constraints[ic]))(P0)))
+              ok_pt = false;
+          }
+        if (!ok_pt) P = P0;
+        for (size_type k=0; k < N; ++k) X[i*N+k] = P[k];
+      }
 
       // The optimization can diverge (an almost flat element gives an
       // almost infinite gradient): its result is kept only if it improves
@@ -1236,24 +1281,23 @@ namespace getfem {
                 dal::bit_vector all_cts = ctk | ctl;
                 if (ctk.contains(all_cts) || ctl.contains(all_cts)) continue;
                 // An edge whose middle is outside, but near a single face on
-                // which one of its ends is (or on which both are) is a chord
-                // of that face: its middle is outside by the sag of the chord
-                // (a curved face, or a rounding error on a plane face, the
-                // points being projected up to about 1e-10), which is small
-                // compared to the edge length. A bridge over a part of the
-                // complementary set (a reentrant corner) leaves the domain
-                // by a distance comparable to its length.
+                // which one of its ends is, is a chord of that face: its
+                // middle is outside by the sag of the chord (a curved face,
+                // or a rounding error on a plane face, the points being
+                // projected up to about 1e-10), which is small compared to
+                // the edge length. A bridge over a part of the complementary
+                // set (a reentrant edge, even between two points of a same
+                // plane face) leaves the domain by a distance comparable to
+                // its length, its middle being near that edge.
                 scalar_type dmid = (*dist)(0.5*(pts[t(k,i)] + pts[t(l,i)]));
                 scalar_type tol = 1e-6*h0;
                 if (dmid > tol) {
-                  bool chord = (ctk & ctl).card() > 0;
-                  if (!chord) {
-                    base_node Q = 0.5*(pts[t(k,i)] + pts[t(l,i)]);
-                    dal::bit_vector bv;
-                    if (getfem::try_projection(*dist, Q, true)) {
-                      (*dist)(Q, bv);
-                      chord = (bv.card() == 1 && all_cts.contains(bv));
-                    }
+                  bool chord = false;
+                  base_node Q = 0.5*(pts[t(k,i)] + pts[t(l,i)]);
+                  dal::bit_vector bv;
+                  if (getfem::try_projection(*dist, Q, true)) {
+                    (*dist)(Q, bv);
+                    chord = (bv.card() == 1 && all_cts.contains(bv));
                   }
                   if (chord)
                     tol = std::max(tol, 0.1*gmm::vect_dist2(pts[t(k,i)],
@@ -1630,6 +1674,85 @@ namespace getfem {
       }
     }
 
+    // Optimal Delaunay triangulation (L. Chen, J. Xu; P. Alliez et al.):
+    // each inner point goes to the mean of the circumcenters of its
+    // simplices, weighted by their volume (and by the density of points
+    // given by the size function). X is the displacement of the inner
+    // points (it is not changed for the other ones).
+    void odt_move_strategy(base_vector &X) {
+      size_type npt = pts.size();
+      std::vector<scalar_type> wsum(npt, scalar_type(0));
+      base_vector acc(npt*N);
+      base_matrix A(N, N); base_vector b(N), c(N);
+      for (size_type i = 0; i < gmm::mat_ncols(t); ++i) {
+        const base_node &P0 = pts[t(0,i)];
+        for (size_type k = 0; k < N; ++k) {
+          const base_node &Pk = pts[t(k+1,i)];
+          b[k] = 0;
+          for (size_type d = 0; d < N; ++d) {
+            A(k, d) = 2*(Pk[d] - P0[d]);
+            b[k] += gmm::sqr(Pk[d] - P0[d]);
+          }
+        }
+        scalar_type vol = gmm::abs(gmm::lu_det(A));
+        if (vol < 1e-12 * pow(h0, scalar_type(N))) continue;
+        gmm::lu_solve(A, c, b);
+        base_node G = P0;
+        for (size_type k = 1; k <= N; ++k) G += pts[t(k,i)];
+        G /= scalar_type(N+1);
+        scalar_type w = vol;
+        if (!uniform_size) w /= pow(std::max(edge_len(G), 1e-12),
+                                    scalar_type(N));
+        for (size_type k = 0; k <= N; ++k) {
+          size_type ip = t(k,i);
+          wsum[ip] += w;
+          for (size_type d = 0; d < N; ++d)
+            acc[ip*N+d] += w * (P0[d] + c[d]);
+        }
+      }
+      for (size_type ip = 0; ip < npt; ++ip)
+        if (wsum[ip] > 0 && !pts_attr[ip]->fixed
+            && pts_attr[ip]->constraints.card() == 0)
+          for (size_type d = 0; d < N; ++d)
+            X[ip*N+d] = acc[ip*N+d] / wsum[ip] - pts[ip][d];
+    }
+
+    // A few sweeps of optimal Delaunay triangulation smoothing of the inner
+    // points, each one after a new triangulation, once the points are in
+    // equilibrium. A point is not moved outside the domain, nor nearer to
+    // the boundary than h0/4 when it was farther.
+    void odt_smoothing(size_type nsweeps) {
+      base_vector X(pts.size() * N);
+      for (size_type sweep = 0; sweep < nsweeps; ++sweep) {
+        size_type nbpt = pts.size();
+        add_point_hull();
+        bgeot::qhull_delaunay(pts, t);
+        pts.resize(nbpt);
+        select_elements(1);
+        X.resize(nbpt * N); gmm::clear(X);
+        odt_move_strategy(X);
+        scalar_type maxd = 0;
+        base_node P(N);
+        for (size_type ip = 0; ip < nbpt; ++ip) {
+          if (pts_attr[ip]->fixed || pts_attr[ip]->constraints.card())
+            continue;
+          scalar_type d0 = (*dist)(pts[ip]);
+          for (scalar_type lambda = 1; lambda > 0.1; lambda /= 2) {
+            for (size_type d = 0; d < N; ++d)
+              P[d] = pts[ip][d] + lambda * X[ip*N+d];
+            scalar_type dd = (*dist)(P);
+            if (dd < 0 && (dd < -h0/4 || dd < d0)) {
+              maxd = std::max(maxd, gmm::vect_dist2(P, pts[ip]));
+              pts[ip] = P; break;
+            }
+          }
+        }
+        if (noisy > 0) cout << "ODT sweep " << sweep << ", max displacement "
+                            << maxd << endl;
+        if (maxd < 1e-3 * h0) break;
+      }
+    }
+
     void do_build_mesh(mesh &m,
                        const std::vector<base_node> &fixed_points) {
 
@@ -1721,7 +1844,9 @@ namespace getfem {
 //             exp.write_mesh_quality(m);
 //           }
 
+          if (noisy > 0) cout << "Mesher: " << count << " iterations\n";
           control_mesh_surface();
+          if (N >= 3 && prefind != 3) odt_smoothing(10);
           final_triangulation();
 
           if (prefind != 3) optimize_quality();
