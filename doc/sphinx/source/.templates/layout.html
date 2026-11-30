@@ -29,10 +29,8 @@
     </div>
 {%- endblock %}
 
+{#- The logo of the sidebar is drawn by the theme (alabaster: its "logo"
+    option, conf.py), not by this block too (with older versions of Sphinx,
+    it drew html_logo: a second logo). #}
 {%- block sidebarlogo %}
-{%- if logo %}
-  <p class="logo"><a href="{{ pathto('index') }}">
-    <img class="logo" src="{{ pathto('_static/' + logo, 1) }}" alt="Logo"/>
-  </a></p>
-{%- endif %}
 {%- endblock %}
