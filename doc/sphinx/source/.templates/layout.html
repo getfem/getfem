@@ -1,38 +1,93 @@
 {% extends "!layout.html" %}
-{% set customsidebar = 'indexsidebar.html' %}
-
-{% block rootrellink %}
-        <li><a href="https://savannah.nongnu.org/projects/getfem" <img src="{{ pathto('_static/icon.png', 1) }}" alt=""
-                 style="vertical-align: middle; margin-top: -1px"/></li></a>
-        <li><a href="{{ pathto('index') }}">{{ shorttitle }}</a>{{ reldelim1 }}</li>
-{% endblock %}
+{#- The pages of the site: a top bar (the logo, the main parts, the search),
+    the tree of the documentation on the left (gf_nav.html, html_sidebars in
+    conf.py), the page with its breadcrumb and its previous / next links, the
+    sections of the page on the right ("On this page"), the footer. The home
+    page (indexcontent.html) has no left column. The styles: getfem.css. #}
 
 {% block extrahead %}
     <link rel="shortcut icon" type="image/png" href="{{ pathto('_static/icon.png', 1) }}" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
 {{ super() }}
 {% endblock %}
 
-
-{%- block footer %}
-    <div class="footer">
-    {%- if hasdoc('copyright') %}
-      {% trans path=pathto('copyright'), copyright=copyright|e %}&copy; <a href="{{ path }}">Copyright</a> {{ copyright }}.{% endtrans %}
-    {%- else %}
-      {% trans copyright=copyright|e %}&copy; Copyright {{ copyright }}.{% endtrans %}
-    {%- endif %}
-    {%- if last_updated %}
-      {% trans last_updated=last_updated|e %}Last updated on {{ last_updated }}.{% endtrans %}
-    {%- endif %}
-    {%- if show_sphinx %}
-      {% trans sphinx_version=sphinx_version|e %}Created using <a href="http://sphinx.pocoo.org/">Sphinx</a> {{ sphinx_version }}.{% endtrans %}
-    {%- endif %}
-    </div>
+{%- block header %}
+<header class="gf-topbar">
+  <div class="gf-topbar-inner">
+    <a class="gf-brand" href="{{ pathto('index') }}"><img src="{{ pathto('_static/logo_getfem_small.png', 1) }}" alt="GetFEM home" /></a>
+    <nav class="gf-mainnav" aria-label="Main">
+      <a href="{{ pathto('contents') }}">{%trans%}Documentation{%endtrans%}</a>
+      <a href="{{ pathto('tutorial/index') }}">{%trans%}Tutorial{%endtrans%}</a>
+      <a href="{{ pathto('python/index') }}">{%trans%}Python{%endtrans%}</a>
+      <a href="{{ pathto('lab/index') }}">{%trans%}GetFEM Lab{%endtrans%}</a>
+      <a href="{{ pathto('whatsnew/index') }}">{%trans%}What's new{%endtrans%}</a>
+      <a href="{{ pathto('download') }}">{%trans%}Download{%endtrans%}</a>
+    </nav>
+    <form class="gf-search" action="{{ pathto('search') }}" method="get" role="search">
+      <label class="gf-hidden" for="gf-q">{%trans%}Search the documentation{%endtrans%}</label>
+      <input id="gf-q" type="search" name="q" placeholder="{{ _('Search the documentation') }}" />
+    </form>
+  </div>
+</header>
 {%- endblock %}
 
+{#- no bars of related links: the top bar, the breadcrumb and the previous /
+    next links of the page replace them #}
+{%- block relbar1 %}{% endblock %}
+{%- block relbar2 %}{% endblock %}
+
+{%- block document %}
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="gf-page">
+            <div class="body" role="main">
+              {%- if parents %}
+              <nav class="gf-breadcrumb" aria-label="Breadcrumb">
+                <a href="{{ pathto('index') }}">GetFEM</a>
+                {%- for parent in parents %} <span aria-hidden="true">›</span> <a href="{{ parent.link|e }}">{{ parent.title }}</a>{% endfor %}
+              </nav>
+              {%- endif %}
+              {% block body %} {% endblock %}
+              {%- if prev or next %}
+              <nav class="gf-prevnext" aria-label="Previous and next pages">
+                {%- if prev %}<a class="gf-prev" href="{{ prev.link|e }}">‹ {{ prev.title }}</a>{% else %}<span></span>{% endif %}
+                {%- if next %}<a class="gf-next" href="{{ next.link|e }}">{{ next.title }} ›</a>{% endif %}
+              </nav>
+              {%- endif %}
+            </div>
+            {%- if display_toc and toc and toc.count('<li') > 1 %}
+            <aside class="gf-onthispage" aria-label="On this page">
+              <p class="gf-aside-title">{%trans%}On this page{%endtrans%}</p>
+              {{ toc }}
+            </aside>
+            {%- endif %}
+          </div>
+        </div>
+      </div>
+{%- endblock %}
+
+{#- The logo is in the top bar: none in the sidebar (with older versions of
+    Sphinx, this block drew html_logo there). #}
 {%- block sidebarlogo %}
-{%- if logo %}
-  <p class="logo"><a href="{{ pathto('index') }}">
-    <img class="logo" src="{{ pathto('_static/' + logo, 1) }}" alt="Logo"/>
-  </a></p>
-{%- endif %}
+{%- endblock %}
+
+{%- block footer %}
+<footer class="gf-footer">
+  <nav class="gf-footer-links" aria-label="More">
+    <a href="{{ pathto('genindex') }}">{%trans%}General index{%endtrans%}</a>
+    <a href="{{ pathto('glossary') }}">{%trans%}Glossary{%endtrans%}</a>
+    <a href="{{ pathto('contents') }}">{%trans%}Complete table of contents{%endtrans%}</a>
+    <a href="{{ pathto('bugs') }}">{%trans%}Reporting bugs{%endtrans%}</a>
+    <a href="{{ pathto('lists') }}">{%trans%}Mailing lists{%endtrans%}</a>
+    <a href="{{ pathto('license') }}">{%trans%}History and license{%endtrans%}</a>
+    <a href="{{ pathto('copyright') }}">{%trans%}Legal information{%endtrans%}</a>
+    <a href="https://savannah.nongnu.org/projects/getfem">{%trans%}Hosted by Savannah{%endtrans%}</a>
+  </nav>
+  <p class="gf-copyright">
+    {%- if hasdoc('copyright') %}{% trans path=pathto('copyright'), copyright=copyright|e %}&copy; <a href="{{ path }}">Copyright</a> {{ copyright }}.{% endtrans %}
+    {%- else %}{% trans copyright=copyright|e %}&copy; Copyright {{ copyright }}.{% endtrans %}{%- endif %}
+    {%- if last_updated %} {% trans last_updated=last_updated|e %}Last updated on {{ last_updated }}.{% endtrans %}{%- endif %}
+    {%- if show_sphinx %} {% trans sphinx_version=sphinx_version|e %}Created using <a href="https://www.sphinx-doc.org/">Sphinx</a> {{ sphinx_version }}.{% endtrans %}{%- endif %}
+  </p>
+</footer>
 {%- endblock %}

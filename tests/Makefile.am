@@ -43,6 +43,7 @@ check_PROGRAMS =             \
   test_assembly_assignment   \
   test_interpolated_fem      \
   test_internal_variables    \
+  test_element_curvature     \
   test_condensation          \
   test_range_basis           \
   laplacian                  \
@@ -61,7 +62,8 @@ check_PROGRAMS =             \
   wave_equation              \
   cyl_slicer                 \
   test_continuation          \
-  test_gmm_matrix_functions
+  test_gmm_matrix_functions  \
+  test_gmm_arpack
 
 CLEANFILES = \
   laplacian.res laplacian.mesh laplacian.dataelt                      \
@@ -99,6 +101,7 @@ geo_trans_inv_SOURCES = geo_trans_inv.cc
 test_int_set_SOURCES = test_int_set.cc
 test_interpolated_fem_SOURCES = test_interpolated_fem.cc
 test_internal_variables_SOURCES = test_internal_variables.cc
+test_element_curvature_SOURCES = test_element_curvature.cc
 test_condensation_SOURCES = test_condensation.cc
 test_mat_elem_SOURCES = test_mat_elem.cc
 test_slice_SOURCES = test_slice.cc
@@ -117,6 +120,7 @@ wave_equation_SOURCES = wave_equation.cc
 cyl_slicer_SOURCES = cyl_slicer.cc
 test_continuation_SOURCES = test_continuation.cc
 test_gmm_matrix_functions_SOURCES = test_gmm_matrix_functions.cc
+test_gmm_arpack_SOURCES = test_gmm_arpack.cc
 
 AM_CPPFLAGS = -I$(top_srcdir)/src -I../src
 LDADD    = ../src/libgetfem.la -lm @SUPLDFLAGS@ -lstdc++
@@ -139,6 +143,7 @@ TESTS =                         \
   test_assembly_assignment.pl   \
   test_interpolated_fem.pl      \
   test_internal_variables.pl    \
+  test_element_curvature.pl     \
   test_condensation.pl          \
   test_range_basis.pl           \
   laplacian.pl                  \
@@ -157,6 +162,7 @@ TESTS =                         \
   heat_equation.pl              \
   wave_equation.pl              \
   test_gmm_matrix_functions.pl  \
+  test_gmm_arpack.pl            \
   cyl_slicer.pl                 \
   make_gmm_test.pl
 
@@ -181,6 +187,7 @@ EXTRA_DIST =                                         \
   test_int_set.pl                                    \
   test_interpolated_fem.pl                           \
   test_internal_variables.pl                         \
+  test_element_curvature.pl                          \
   test_condensation.pl                               \
   test_slice.pl                                      \
   test_mesh_im_level_set.pl                          \
@@ -210,6 +217,7 @@ EXTRA_DIST =                                         \
   nonlinear_elastostatic.param                       \
   test_interpolated_fem.param                        \
   test_gmm_matrix_functions.pl                       \
+  test_gmm_arpack.pl                                 \
   geo_trans_inv.param                                \
   heat_equation.pl                                   \
   heat_equation.param                                \
