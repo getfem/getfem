@@ -385,6 +385,8 @@ tests/test_element_curvature
 /tests/test_range_basis.mesh
 /tests/test_rtree
 /tests/test_slice
+/tests/test_gmm_arpack
+/tests/test_slice
 /tests/test_condensation
 /tests/test_slice.sl
 /tests/test_slice2.sl
