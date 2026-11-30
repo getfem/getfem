@@ -1763,10 +1763,11 @@ def fields(model: dict, path: Path) -> list[Field]:
                                  (("simplex", "triangles" if dim == 2 else "prisms" if layered
                                    else "tetrahedra"),
                                   ("quad", "quadrangles" if dim == 2 else "hexahedra")),
-                                 help="Quadrangles: each triangle of the GetFEM mesher split into three "
-                                      "quadrangles (by its center of gravity and the middles of its "
-                                      "sides); hexahedra: each tetrahedron split into four (in layers: "
-                                      "the quadrangles of the profile extruded)"))
+                                 help="Quadrangles: the triangles of the GetFEM mesher (of twice the "
+                                      "element size) recombined in pairs, then each quadrangle split "
+                                      "into four, each triangle left into three, smoothed; hexahedra: "
+                                      "each tetrahedron split into four (in layers: the quadrangles of "
+                                      "the profile extruded or turned)"))
             elif mesher != "getfem" and (dim == 2 or stype == "surface" or (swept and mesh.get("layers"))):
                 out.append(Field(path + ("element",), "Elements", "choice",
                                  (("simplex", "triangles" + (" (prisms)" if dim == 3 else "")),

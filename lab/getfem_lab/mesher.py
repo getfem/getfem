@@ -45,7 +45,7 @@ import numpy as np
 from . import geometry2d as G, geometry3d as G3, model as M, parameters as P, transforms as T
 
 # To be incremented whenever the generated script changes, to invalidate caches.
-SCRIPT_VERSION = 17
+SCRIPT_VERSION = 18
 
 # Subdirectory of the working directory where meshes are stored.
 MESH_DIR = "meshes"
@@ -655,10 +655,11 @@ def _build_layered(model, geom, mesh, w, basename):
     g2 = {"name": geom["name"], "source": {"type": "csg", "dim": 2, "shape": profile}, "selections": {}}
     m2 = {k: v for k, v in mesh.items() if k != "layers"}
     w("# The profile (2D)")
-    if mesh["mesher"] == "getfem":
+    if mesh["mesher"] == "getfem" and mesh.get("element") == "quad":
+        _build_getfem(model, g2, _doubled(m2), w)
+        _recombine(w, int(mesh.get("order", 1)))
+    elif mesh["mesher"] == "getfem":
         _build_getfem(model, g2, m2, w)
-        if mesh.get("element") == "quad":
-            _split_into_quads(w, 2)
     elif mesh["mesher"] == "gmsh":
         _build_gmsh(model, g2, m2, w, f"{basename}_profile.msh")
     else:
@@ -697,15 +698,37 @@ def _build_layered(model, geom, mesh, w, basename):
     place()
 
 
-def _split_into_quads(w, dim):
-    """The simplices of the mesh m split into quadrangles or hexahedra."""
-    if dim == 2:
-        w("# Quadrangles: each triangle split into three, by its center of gravity and the")
-        w("# middles of its sides (curved like it)")
-    else:
-        w("# Hexahedra: each tetrahedron split into four, by its center of gravity and those of")
-        w("# its faces and edges (curved like it)")
+def _split_into_hexahedra(w):
+    """The tetrahedra of the mesh m split into hexahedra."""
+    w("# Hexahedra: each tetrahedron split into four, by its center of gravity and those of")
+    w("# its faces and edges (curved like it)")
     w("m = gf.Mesh('parallelepipeds', m)   # (the regions follow)")
+
+
+def _doubled(mesh):
+    """The parameters of a GetFEM mesh of triangles to be recombined into
+    quadrangles (of half their size): the sizes doubled."""
+    out = dict(mesh, h=2 * float(mesh["h"]))
+    if mesh.get("sizes"):
+        out["sizes"] = [dict(r, size=2 * float(r["size"])) if isinstance(r, dict) and "size" in r else r
+                        for r in mesh["sizes"]]
+    return out
+
+
+def _recombine(w, K):
+    """The triangles of the mesh m (of twice the element size) recombined
+    into quadrangles."""
+    w("# Quadrangles: the triangles (of twice the element size) recombined in pairs, the")
+    w("# best first, then each quadrangle split into four and each triangle left into")
+    w("# three, the inner vertices smoothed (curved like the triangles)")
+    w("m = gf.Mesh('quadrangles', m)   # (the regions follow)")
+    top = getattr(w, "top", None)
+    if K == 1 and top is not None:
+        w("# The new nodes of the boundary on the geometry (they are on the chords of its curves)")
+        w("_B = m.pid_in_faces(m.outer_faces())")
+        w("_P = m.pts()")
+        w(f"_P[:, _B] = {top}.project(_P[:, _B])")
+        w("m.set_pts(_P)")
 
 
 def _build_curve(model, geom, mesh, w):
@@ -1491,11 +1514,16 @@ def mesh_script(model: dict, mesh: dict, basename: str, raw_key: str | None = No
         if stype == "boundary":
             _build_boundary(model, geom, mesh, w, basename)
         else:
-            _build_mesh(model, geom, mesh, table, w, basename)
-            _refinements(model, geom, mesh, table, w)
-            if mesh["mesher"] == "getfem" and mesh.get("element") == "quad" and not mesh.get("layers") \
-                    and stype in ("box", "csg"):
-                _split_into_quads(w, M.geometry_dim(model, geom))
+            quad = mesh["mesher"] == "getfem" and mesh.get("element") == "quad" and not mesh.get("layers") \
+                and stype in ("box", "csg")
+            dim = M.geometry_dim(model, geom)
+            used = _doubled(mesh) if quad and dim == 2 else mesh
+            _build_mesh(model, geom, used, table, w, basename)
+            _refinements(model, geom, used, table, w)
+            if quad and dim == 2:
+                _recombine(w, int(mesh.get("order", 1)))
+            elif quad:
+                _split_into_hexahedra(w)
         if raw_key is not None:
             w("# Kept to evaluate other selections without meshing again")
             w(f"m.save({raw!r})")

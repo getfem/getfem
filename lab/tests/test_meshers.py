@@ -145,17 +145,24 @@ def test_scripts():
 
 
 def test_getfem_quadrangles():
-    """The GetFEM mesher, its simplices split: quadrangles (curved, a local
-    refinement before), hexahedra, hexahedra in layers; the volume, the
-    area, a linear solution exact."""
+    """The GetFEM mesher: quadrangles (its triangles, of twice the size,
+    recombined; curved, a local refinement before), hexahedra (its
+    tetrahedra split), hexahedra in layers (of recombined quadrangles); the
+    volume, the area, a linear solution exact."""
     code = script(model_with(PLATE, 2, {"mesher": "getfem", "h": 0.1, "element": "quad"}))
-    assert "m = gf.Mesh('parallelepipeds', m)" in code
+    assert "m = gf.Mesh('generate', o3, 0.2, 1)" in code                  # twice the size
+    assert "m = gf.Mesh('quadrangles', m)" in code and "parallelepipeds" not in code
+    assert "_P[:, _B] = " in code                                         # (projected on the hole)
     compile(code, "mesh.py", "exec")
+    code = script(model_with(EXTRUDED, 3, {"mesher": "getfem", "h": 0.1, "element": "quad"}))
+    assert "m = gf.Mesh('parallelepipeds', m)" in code and "'quadrangles'" not in code
+    code = script(model_with(EXTRUDED, 3, {"mesher": "getfem", "h": 0.1, "layers": 4, "element": "quad"}))
+    assert "m = gf.Mesh('quadrangles', m)" in code and "gf.Mesh('prismatic', m, 4, 1)" in code
     q, res = _solve(model_with(PLATE, 2, {"mesher": "getfem", "h": 0.1, "element": "quad",
                                           "refine": [{"selection": "boundary", "times": 1}]}))
     assert abs(q["volume"] - (2 - math.pi / 16)) < 5e-3 and q["err2"] < 1e-20     # (straight sides)
     q, _ = _solve(model_with(PLATE, 2, {"mesher": "getfem", "h": 0.1, "order": 2, "element": "quad"}))
-    assert abs(q["volume"] - (2 - math.pi / 16)) < 1e-4
+    assert abs(q["volume"] - (2 - math.pi / 16)) < 1e-3                  # (curved)
     q, _ = _solve(model_with(EXTRUDED, 3, {"mesher": "getfem", "h": 0.15, "element": "quad"}))
     assert abs(q["volume"] - 0.86 * 0.4) < 1e-12 and abs(q["area"] - (2 * 0.86 + 0.4 * 5.4)) < 1e-12
     assert q["err2"] < 1e-16                                              # (rounding errors)
