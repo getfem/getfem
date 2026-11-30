@@ -166,9 +166,9 @@ add_module_names = False
 #html_theme = 'default'
 
 # A dictionary of options that influence the look and feel of the selected
-# theme. These are theme-specific. The default theme (alabaster) shows its
-# own logo option in the sidebar, not html_logo.
-html_theme_options = {'logo': 'logo_getfem_small.png'}
+# theme. These are theme-specific. (The logo is in the top bar of
+# layout.html, the sidebar is gf_nav.html.)
+#html_theme_options = {}
 
 # A list of paths that contain custom themes, either as subdirectories or
 # as zip files, relative to this directory.
@@ -209,10 +209,16 @@ html_static_path = ['.static']
 # typographically correct entities.
 #html_use_smartypants = True
 
-# Custom sidebar templates, maps document names to template names.
-#html_sidebars = {
-#    'index': 'indexsidebar.html',
-#}
+# Custom sidebar templates, maps document names to template names: the tree
+# of the documentation (layout.html), none on the home page and the pages
+# made of a template.
+html_sidebars = {
+    '**': ['gf_nav.html'],
+    'index': [],
+    'download': [],
+    'gmm': [],
+    'search': [],
+}
 
 # Additional templates that should be rendered to pages, maps page names to
 # template names.
