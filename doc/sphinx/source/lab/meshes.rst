@@ -121,15 +121,21 @@ recombination then a subdivision: quadrangles only) or Netgen (quad
 dominated), as well as for the flat domains of surfaces.
 
 With the |gf| mesher (a box or a constructive geometry), it gives
-quadrangles in 2D and hexahedra in 3D, in any domain: each triangle is
-split into three quadrangles, each tetrahedron into four hexahedra, by its
-center of gravity and those of its faces and edges
-(``gf.Mesh('parallelepipeds')``, after the refinements, local ones
-included; a curved mesh stays curved). The elements are of fair shape,
-not optimal (angles of about 120 degrees at the centers of gravity), and
-four times as many as the tetrahedra (three times as many as the
-triangles), so that a larger element size can be taken. In layers, the
-quadrangles of the profile give hexahedra.
+quadrangles in 2D and hexahedra in 3D, in any domain, after the
+refinements (local ones included; a curved mesh stays curved):
+
+* in 2D, the triangles, meshed with twice the element size, are
+  recombined in pairs (the best shaped quadrangles first), then each
+  quadrangle is split into four and each triangle left into three, and
+  the inner vertices are smoothed (``gf.Mesh('quadrangles')``): the
+  angles deviate from the right angle by about 20 degrees on average;
+* in 3D, each tetrahedron is split into four hexahedra, by its center of
+  gravity and those of its faces and edges
+  (``gf.Mesh('parallelepipeds')``): fair, not optimal, hexahedra (angles of
+  about 120 degrees at the centers of gravity), four times as many as the
+  tetrahedra, so that a larger element size can be taken;
+* in layers (an extrusion or a revolution), the quadrangles of the
+  profile, recombined as in 2D, give hexahedra of good shape.
 
 .. _lab-meshes-layers:
 
