@@ -49,8 +49,8 @@ gfassert('max(abs((X-X'')))<1e-15');
 X=gf_asm('generic', mim, 2, '(Grad_Test_u(1)+Grad_Test_u(2))*(Test2_w(1)+Test2_w(2)+Test2_w(3))', -1, 'u', 1, mf, zeros(nbd,1), 'w', 1, mf3, zeros(nbd3,1), 'select_output', 'u', 'w');
 gfassert('size(X)==[4 27]');
 
-X=gf_asm('generic', mim, 1, 'Norm_sqr(Hess_Test_u)', -1, 'u', 1, mf, zeros(nbd,1));
-gfassert('X==0');
+X=gf_asm('generic', mim, 2, 'Hess_Test_u:Hess_Test2_u', -1, 'u', 1, mf, zeros(nbd,1));
+gfassert('max(max(abs(X)))==0');
 
 H = [0.1 0.1 0 0; 
      0   0   0 0; 
