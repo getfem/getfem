@@ -20,9 +20,11 @@
 #
 ############################################################################
 """  Meshes of quadrilaterals and hexahedra made by splitting the simplices
-     of a mesh (MESH:INIT('parallelepipeds')): conforming (the boundary of
-     the mesh is that of the domain), positively oriented, curved like the
-     simplices, the regions transferred; a Poisson problem in Q2 on them.
+     of a mesh (MESH:INIT('parallelepipeds')), and of quadrilaterals made
+     by recombining triangles (MESH:INIT('quadrangles')): conforming (the
+     boundary of the mesh is that of the domain), positively oriented,
+     curved like the simplices, the regions transferred; a Poisson problem
+     in Q2 on them.
 """
 import numpy as np
 
@@ -104,3 +106,75 @@ for h in [0.4, 0.2]:
 print('Poisson, Q2: L2 errors %.3e, %.3e (ratio %.1f)'
       % (errors[0], errors[1], errors[0] / errors[1]))
 assert errors[1] < 1e-4 and errors[0] / errors[1] > 6
+
+
+def angle_deviation(q):
+  """The largest deviation of the angles of each quadrilateral from the
+  right angle, in degrees."""
+  P, out = q.pts(), []
+  for cv in range(q.nbcvs()):
+    pid = q.pid_from_cvid(cv)[0]
+    K = int(round(np.sqrt(len(pid)))) - 1
+    X = P[:, [pid[0], pid[K], pid[-1], pid[-1-K]]]   # counterclockwise
+    dev = 0.
+    for j in range(4):
+      u, v = X[:, (j+1) % 4] - X[:, j], X[:, (j+3) % 4] - X[:, j]
+      c = u @ v / np.linalg.norm(u) / np.linalg.norm(v)
+      dev = max(dev, abs(np.degrees(np.arccos(c)) - 90))
+    out.append(dev)
+  return np.array(out)
+
+
+# Quadrilaterals by recombination: a disk (curved) and a plate with a hole
+for name, mo, h, area, length in [
+    ('disk', MO('ball', [0, 0], 1.), 0.2, pi, 2*pi),
+    ('plate', MO('set minus', MO('rectangle', [0, 0], [2, 1]),
+                 MO('ball', [1, 0.5], 0.25)), 0.1, 2 - pi/16, 6 + pi/2)]:
+  m = gf.Mesh('generate', mo, h, 2)
+  q = gf.Mesh('quadrangles', m)
+  q.set_region(3, q.outer_faces())
+  dev = angle_deviation(q)
+  print('%s: %d triangles, %d quadrilaterals, area %.8g (exact %.8g), '
+        'perimeter %.8g (exact %.8g), Jacobian ratio %.3f, deviation of '
+        'the angles: max %.0f, mean %.0f degrees'
+        % (name, m.nbcvs(), q.nbcvs(), measure(q), area, measure(q, 3),
+           length, jacobians(q), dev.max(), dev.mean()))
+  assert 2*m.nbcvs() < q.nbcvs() <= 3*m.nbcvs()   # 4 per pair, 3 per triangle
+  assert q.outer_faces().shape[1] == 2 * m.outer_faces().shape[1]  # conforming
+  assert abs(measure(q)/area - 1) < 1e-3 and abs(measure(q, 3)/length - 1) < 1e-3
+  assert jacobians(q) > 0.1 and dev.max() < 70 and dev.mean() < 25
+
+# The regions: no recombination across an interface, the regions followed
+m = gf.Mesh('generate', MO('rectangle', [0, 0], [1, 1]), 0.1, 1)
+P = m.pts()
+left = [cv for cv in range(m.nbcvs())
+        if P[0, m.pid_from_cvid(cv)[0]].mean() < 0.5]
+m.set_region(2, left)
+m.set_region(3, m.outer_faces(left))
+q = gf.Mesh('quadrangles', m)
+assert abs(measure(q, 2) - measure(m, 2)) < 1e-12
+assert abs(measure(q, 3) - measure(m, 3)) < 1e-12
+q.set_region(4, q.outer_faces(q.region(2)[0]))   # the sides of the left cells
+assert abs(measure(q, 4) - measure(m, 3)) < 1e-12
+print('regions: area %.6g, length of the sides %.6g' % (measure(q, 2),
+                                                        measure(q, 3)))
+
+# A Poisson problem in Q2 on the recombined quadrilaterals of a disk
+errors = []
+for h in [0.4, 0.2]:
+  q = gf.Mesh('quadrangles', gf.Mesh('generate', MO('ball', [0, 0], 1.), 2*h, 2))
+  q.set_region(1, q.outer_faces())
+  mf = gf.MeshFem(q, 1)
+  mf.set_fem(gf.Fem('FEM_QK(2,2)'))
+  mim = gf.MeshIm(q, gf.Integ('IM_GAUSS_PARALLELEPIPED(2,7)'))
+  md = gf.Model('real')
+  md.add_fem_variable('u', mf)
+  md.add_linear_term(mim, 'Grad(u).Grad(Test_u)')
+  md.add_initialized_fem_data('g', mf, mf.eval('np.sin(x)*np.exp(y)', globals()))
+  md.add_Dirichlet_condition_with_multipliers(mim, 'u', mf, 1, 'g')
+  md.solve('lsolver', 'superlu')
+  errors.append(np.sqrt(gf.asm('generic', mim, 0,
+                               'sqr(u - sin(X(1))*exp(X(2)))', -1, md)))
+print('Poisson, Q2, recombined: L2 errors %.3e, %.3e (ratio %.1f)'
+      % (errors[0], errors[1], errors[0] / errors[1]))
+assert errors[0] / errors[1] > 6
