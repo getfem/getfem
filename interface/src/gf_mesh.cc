@@ -710,6 +710,27 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      getfem::split_simplices_into_parallelepipeds(*m2, *pmesh);
      );
 
+
+  /*@INIT M = ('quadrangles', @tmesh m2[, @scalar qmin = 0.4])
+    Create a mesh of quadrilaterals from a mesh `m2` of triangles (possibly
+    curved): the pairs of adjacent triangles making a convex quadrilateral
+    of quality at least `qmin` (1 - the largest deviation of its angles
+    from the right angle, relative to it) are recombined, the best first,
+    then each quadrilateral is split into four and each remaining triangle
+    into three. The quadrilaterals are about half the size of the triangles
+    (mesh with twice the size wanted); they follow a curved boundary of
+    `m2`, but the new nodes on a straight boundary of a curved domain are
+    on the chords (project them on the domain). The regions of `m2` are
+    transferred (two triangles are recombined only if they are in the same
+    regions and their common edge is in no region).@*/
+  sub_command
+    ("quadrangles", 1, 2, 0, 1,
+     const getfem::mesh *m2 = extract_mesh_object(in.pop());
+     double qmin = 0.4;
+     if (in.remaining()) qmin = in.pop().to_scalar();
+     getfem::quadrangulate_triangle_mesh(*m2, *pmesh, qmin);
+     );
+
   /*@INIT M = ('generate', @tmo mo, @scalar h[, @int K = 1[, @mat vertices[, @mat size_points, @vec sizes[, @scalar growth = 1.3]]]])
     Call the experimental mesher of GetFEM on the geometry represented
     by `mo`. Please control the conformity of the produced mesh. You can

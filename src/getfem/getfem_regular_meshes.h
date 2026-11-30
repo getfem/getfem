@@ -208,6 +208,27 @@ namespace getfem
   */
   void split_simplices_into_parallelepipeds(const mesh &m, mesh &out);
 
+  /**
+     A mesh of quadrilaterals from a mesh of triangles (GT_PK(2,k)): the
+     pairs of adjacent triangles making a convex quadrilateral of quality
+     at least qmin (1 - the largest deviation of its angles from the right
+     angle, relative to it) are recombined, the best first (greedy
+     matching), then each quadrilateral is split into four and each
+     remaining triangle into three (as split_simplices_into_parallelepipeds
+     does): quadrilaterals only (GT_QK(2,k)), about half the size of the
+     triangles. The nodes are mapped by the geometric transformations of
+     the triangles (a Coons patch of the four sides of a recombined pair),
+     so that a curved boundary is followed. Two triangles are recombined
+     only if they are in the same regions and their common edge is in no
+     region; the regions are transferred.
+
+     @param m the mesh of triangles.
+     @param out the mesh of quadrilaterals (may be m).
+     @param qmin the smallest quality of a recombined pair.
+  */
+  void quadrangulate_triangle_mesh(const mesh &m, mesh &out,
+                                   scalar_type qmin = 0.4);
+
 }  /* end of namespace getfem.                                             */
 
 

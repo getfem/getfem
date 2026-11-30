@@ -19,6 +19,8 @@
 ===========================================================================*/
 
 
+#include <array>
+#include <functional>
 #include "getfem/getfem_regular_meshes.h"
 
 namespace getfem
@@ -761,6 +763,355 @@ namespace getfem
     }
     out.clear();
     out.copy_from(res);
+  }
+
+  namespace {
+    // the face x_k = 0 of the reference parallelepiped of dimension d
+    short_type parallelepiped_face(dim_type d, size_type k) {
+      bgeot::pgeometric_trans pq = bgeot::parallelepiped_geotrans(d, 1);
+      bgeot::pconvex_structure cvs = pq->structure();
+      for (short_type fq = 0; fq < cvs->nb_faces(); ++fq) {
+        bool on = true;
+        for (size_type l = 0; l < cvs->nb_points_of_face(fq); ++l)
+          if (pq->convex_ref()->points()[cvs->ind_points_of_face(fq)[l]][k]
+              != scalar_type(0)) on = false;
+        if (on) return fq;
+      }
+      GMM_ASSERT1(false, "internal error");
+    }
+
+    // Smoothing of a plane mesh of quadrilaterals (GT_QK(2,K), numbered
+    // from 0): its vertices not on its boundary nor on a face of a region
+    // are moved to the mean of their neighbors, a move being kept only if
+    // the quadrilaterals around stay convex and positively oriented; then
+    // the other nodes are computed again: a side on the boundary (or on a
+    // face of a region) keeps its nodes, the other sides are straight, the
+    // inner nodes are given by the Coons patch of the sides. The result is
+    // in out.
+    void smooth_quadrilaterals(const mesh &m, mesh &out, size_type iters) {
+      size_type nbcv = m.nb_convex();
+      if (nbcv == 0) { out.copy_from(m); return; }
+      bgeot::pgeometric_trans pgt = m.trans_of_convex(0);
+      short_type K = short_type(sqrt(scalar_type(pgt->nb_points())) - 0.5);
+      size_type n1 = K + 1;               // nodes on a side
+      // the node (i, j) of a cell: i + j (K+1) (lexicographic, x first)
+      auto node = [&](size_type cv, size_type i, size_type j) {
+        return m.ind_points_of_convex(cv)[i + j * n1];
+      };
+      // corners of a cell, counterclockwise: (0,0) (K,0) (K,K) (0,K)
+      size_type ci[4] = {0, K, K, 0}, cj[4] = {0, 0, K, K};
+      std::map<size_type, size_type> vid;   // point -> vertex number
+      std::vector<std::array<size_type, 4> > cells(nbcv);
+      std::vector<base_node> X;
+      for (size_type cv = 0; cv < nbcv; ++cv)
+        for (size_type c = 0; c < 4; ++c) {
+          size_type ip = node(cv, ci[c], cj[c]);
+          auto it = vid.find(ip);
+          if (it == vid.end()) {
+            it = vid.emplace(ip, X.size()).first;
+            X.push_back(m.points()[ip]);
+          }
+          cells[cv][c] = it->second;
+        }
+      // the fixed vertices, and the sides kept (on the boundary or on a
+      // face of a region): side c from the corner c to the corner c+1
+      std::vector<bool> fixed(X.size(), false);
+      std::vector<std::array<bool, 4> > kept(nbcv, {false, false, false, false});
+      std::map<std::pair<size_type, size_type>, size_type> nb_side;
+      for (size_type cv = 0; cv < nbcv; ++cv)
+        for (size_type c = 0; c < 4; ++c) {
+          size_type a = cells[cv][c], b = cells[cv][(c+1)%4];
+          ++nb_side[std::make_pair(std::min(a, b), std::max(a, b))];
+        }
+      std::set<std::pair<size_type, size_type> > face_sides;
+      for (dal::bv_visitor r(m.regions_index()); !r.finished(); ++r)
+        for (getfem::mr_visitor it(m.region(r)); !it.finished(); ++it)
+          if (it.is_face()) {
+            mesh::ind_pt_face_ct fp = m.ind_points_of_face_of_convex(it.cv(),
+                                                                     it.f());
+            std::vector<size_type> v;
+            for (size_type ip : fp) if (vid.count(ip)) v.push_back(vid[ip]);
+            if (v.size() == 2)
+              face_sides.insert(std::make_pair(std::min(v[0], v[1]),
+                                               std::max(v[0], v[1])));
+          }
+      for (size_type cv = 0; cv < nbcv; ++cv)
+        for (size_type c = 0; c < 4; ++c) {
+          size_type a = cells[cv][c], b = cells[cv][(c+1)%4];
+          auto e = std::make_pair(std::min(a, b), std::max(a, b));
+          if (nb_side[e] == 1 || face_sides.count(e)) {
+            kept[cv][c] = true; fixed[a] = fixed[b] = true;
+          }
+        }
+      std::vector<std::vector<size_type> > nbrs(X.size()), around(X.size());
+      for (size_type cv = 0; cv < nbcv; ++cv)
+        for (size_type c = 0; c < 4; ++c) {
+          size_type a = cells[cv][c], b = cells[cv][(c+1)%4];
+          nbrs[a].push_back(b); nbrs[b].push_back(a);
+          around[a].push_back(cv);
+        }
+      auto valid = [&](size_type cv) {     // convex, counterclockwise
+        for (size_type c = 0; c < 4; ++c) {
+          const base_node &P = X[cells[cv][c]], &A = X[cells[cv][(c+1)%4]],
+            &B = X[cells[cv][(c+3)%4]];
+          if ((A[0]-P[0])*(B[1]-P[1]) - (A[1]-P[1])*(B[0]-P[0]) <= 0)
+            return false;
+        }
+        return true;
+      };
+      for (size_type it = 0; it < iters; ++it)
+        for (size_type v = 0; v < X.size(); ++v) {
+          if (fixed[v] || nbrs[v].empty()) continue;
+          base_node G(2);
+          for (size_type w : nbrs[v]) G += X[w];   // (each neighbor twice)
+          G /= scalar_type(nbrs[v].size());
+          base_node P0 = X[v];
+          for (scalar_type lambda = 1; lambda > 0.1; lambda /= 2) {
+            X[v] = P0 + lambda * (G - P0);
+            bool ok = true;
+            for (size_type cv : around[v]) if (!valid(cv)) ok = false;
+            if (ok) break;
+            X[v] = P0;
+          }
+        }
+      // the nodes again
+      mesh res;
+      std::vector<base_node> nodes(pgt->nb_points());
+      for (size_type cv = 0; cv < nbcv; ++cv) {
+        // the side c at t in [0, 1], from its corner c
+        auto side = [&](size_type c, scalar_type t) {
+          const base_node &A = X[cells[cv][c]], &B = X[cells[cv][(c+1)%4]];
+          if (!kept[cv][c] || K == 1) return base_node((1-t)*A + t*B);
+          base_node r(A.size());        // Lagrange interpolation of its nodes
+          for (size_type k = 0; k <= K; ++k) {
+            scalar_type l = 1;
+            for (size_type q = 0; q <= K; ++q)
+              if (q != k) l *= (t*K - scalar_type(q)) / (scalar_type(k) - scalar_type(q));
+            size_type i = 0, j = 0;      // the node k of the side c
+            switch (c) {
+            case 0: i = k; j = 0; break;
+            case 1: i = K; j = k; break;
+            case 2: i = K - k; j = K; break;
+            default: i = 0; j = K - k;
+            }
+            r += l * m.points()[node(cv, i, j)];
+          }
+          return r;
+        };
+        for (size_type j = 0; j <= K; ++j)
+          for (size_type i = 0; i <= K; ++i) {
+            scalar_type u = scalar_type(i) / K, v = scalar_type(j) / K;
+            base_node P = (1-v) * side(0, u) + v * side(2, 1-u)
+              + (1-u) * side(3, 1-v) + u * side(1, v);
+            P -= (1-u)*(1-v)*X[cells[cv][0]] + u*(1-v)*X[cells[cv][1]]
+              + u*v*X[cells[cv][2]] + (1-u)*v*X[cells[cv][3]];
+            nodes[i + j * n1] = P;
+          }
+        res.add_convex_by_points(m.trans_of_convex(cv), nodes.begin());
+      }
+      for (dal::bv_visitor r(m.regions_index()); !r.finished(); ++r)
+        res.region(r) = m.region(r);
+      out.clear();
+      out.copy_from(res);
+    }
+  }
+
+  void quadrangulate_triangle_mesh(const mesh &m, mesh &out,
+                                   scalar_type qmin) {
+    const scalar_type pi = 4 * atan(scalar_type(1));
+    std::vector<size_type> tris;
+    for (dal::bv_visitor cv(m.convex_index()); !cv.finished(); ++cv) {
+      bgeot::pgeometric_trans pgt = m.trans_of_convex(cv);
+      GMM_ASSERT1(pgt->dim() == 2 && pgt->basic_structure()
+                  == bgeot::simplex_structure(2), "quadrangulation: "
+                  "triangles only (convex " << cv << ")");
+      tris.push_back(cv);
+    }
+    size_type nmax = m.convex_index().last_true() + 1;
+    auto vertex = [&](size_type cv, size_type i) {      // its point number
+      return m.ind_points_of_convex(cv)[m.trans_of_convex(cv)->vertices()[i]];
+    };
+    // the convex regions of each triangle, the faces in a region
+    std::vector<std::vector<size_type> > cv_regions(nmax);
+    std::set<std::pair<size_type, short_type> > region_faces;
+    for (dal::bv_visitor r(m.regions_index()); !r.finished(); ++r)
+      for (getfem::mr_visitor it(m.region(r)); !it.finished(); ++it)
+        if (it.is_face()) region_faces.insert(std::make_pair(it.cv(), it.f()));
+        else cv_regions[it.cv()].push_back(r);
+
+    // the candidate quadrangles: two triangles sharing an edge, the same
+    // convex regions, their common edge in no region, convex
+    std::map<std::pair<size_type, size_type>,
+             std::vector<std::pair<size_type, short_type> > > edges;
+    for (size_type cv : tris)
+      for (short_type f = 0; f < 3; ++f) {
+        size_type a = vertex(cv, (f+1)%3), b = vertex(cv, (f+2)%3);
+        edges[std::make_pair(std::min(a, b), std::max(a, b))]
+          .push_back(std::make_pair(cv, f));
+      }
+    struct candidate { scalar_type q; size_type t1, t2; short_type f1, f2; };
+    std::vector<candidate> cands;
+    for (const auto &e : edges) {
+      if (e.second.size() != 2) continue;
+      size_type t1 = e.second[0].first, t2 = e.second[1].first;
+      short_type f1 = e.second[0].second, f2 = e.second[1].second;
+      if (cv_regions[t1] != cv_regions[t2]
+          || region_faces.count(e.second[0]) || region_faces.count(e.second[1]))
+        continue;
+      // the cycle c, a, d, b (a b: the common edge)
+      size_type C[4] = { vertex(t1, f1), vertex(t1, (f1+1)%3),
+                         vertex(t2, f2), vertex(t1, (f1+2)%3) };
+      scalar_type sum = 0, dev = 0;
+      for (size_type j = 0; j < 4; ++j) {
+        base_node u = m.points()[C[(j+1)%4]] - m.points()[C[j]];
+        base_node v = m.points()[C[(j+3)%4]] - m.points()[C[j]];
+        scalar_type c = gmm::vect_sp(u, v)
+          / (gmm::vect_norm2(u) * gmm::vect_norm2(v));
+        scalar_type th = acos(std::max(scalar_type(-1),
+                                       std::min(scalar_type(1), c)));
+        sum += th; dev = std::max(dev, gmm::abs(th - pi/2));
+      }
+      if (sum < 2*pi*(1 - 1e-6)) continue;          // not convex
+      scalar_type q = 1 - dev / (pi/2);
+      if (q >= qmin) cands.push_back(candidate{q, t1, t2, f1, f2});
+    }
+    std::sort(cands.begin(), cands.end(),
+              [](const candidate &x, const candidate &y) { return x.q > y.q; });
+    std::vector<size_type> paired(nmax, size_type(-1));
+    std::vector<candidate> quads;
+    for (const candidate &c : cands)          // greedy matching, the best first
+      if (paired[c.t1] == size_type(-1) && paired[c.t2] == size_type(-1)) {
+        paired[c.t1] = c.t2; paired[c.t2] = c.t1;
+        quads.push_back(c);
+      }
+
+    // the cells: each quadrangle split into four, each triangle left into
+    // three (the parallelepipeds of its vertices), their nodes mapped
+    mesh res;
+    short_type face_k[2] = { parallelepiped_face(2, 0),
+                             parallelepiped_face(2, 1) };
+    // the faces of the region faces: (triangle, face) -> (cell, face)
+    std::map<std::pair<size_type, short_type>,
+             std::vector<std::pair<size_type, short_type> > > new_faces;
+    std::vector<std::vector<size_type> > cells_of(nmax);
+    std::vector<base_node> nodes;
+    std::vector<base_node> S(3, base_node(2));          // reference vertices
+    S[1][0] = S[2][1] = scalar_type(1);
+    auto bilinear = [](const base_node *corner, const base_node &x) {
+      return (1-x[0])*(1-x[1])*corner[0] + x[0]*(1-x[1])*corner[1]
+        + (1-x[0])*x[1]*corner[2] + x[0]*x[1]*corner[3];
+    };
+    // adds the parallelepiped of corners Q (Q1 order, in the reference
+    // space of the map) of degree K, its nodes mapped by map, positively
+    // oriented (the axes swapped otherwise, swapped then true)
+    auto add_cell = [&](base_node *Q, short_type K,
+                        const std::function<base_node(const base_node&)> &map,
+                        bool &swapped) {
+      bgeot::pgeometric_trans pgtq = bgeot::parallelepiped_geotrans(2, K);
+      const bgeot::stored_point_tab &R = pgtq->convex_ref()->points();
+      swapped = false;
+      if (m.dim() == 2) {
+        base_node P0 = map(Q[0]), P1 = map(Q[1]), P2 = map(Q[2]);
+        if ((P1[0]-P0[0])*(P2[1]-P0[1]) - (P1[1]-P0[1])*(P2[0]-P0[0]) < 0)
+          { std::swap(Q[1], Q[2]); swapped = true; }
+      }
+      nodes.resize(R.size());
+      for (size_type r = 0; r < R.size(); ++r)
+        nodes[r] = map(bilinear(Q, R[r]));
+      return res.add_convex_by_points(pgtq, nodes.begin());
+    };
+
+    for (const candidate &c : quads) {
+      size_type t1 = c.t1, t2 = c.t2;
+      short_type K = short_type(m.trans_of_convex(t1)->complexity());
+      // the corners c, a, d, b: (triangle, local vertex) of each, the
+      // triangle and its face of each side (j, j+1)
+      size_type li1[3], li2[3];                 // local vertices
+      li1[0] = c.f1; li1[1] = (c.f1+1)%3; li1[2] = (c.f1+2)%3;
+      size_type a = vertex(t1, li1[1]), b = vertex(t1, li1[2]);
+      li2[0] = c.f2;
+      li2[1] = (vertex(t2, (c.f2+1)%3) == a) ? (c.f2+1)%3 : (c.f2+2)%3;
+      li2[2] = 3 - li2[0] - li2[1];
+      GMM_ASSERT1(vertex(t2, li2[2]) == b, "internal error");
+      size_type side_t[4] = { t1, t2, t2, t1 };
+      size_type side_p[4] = { li1[0], li2[1], li2[0], li2[2] }; // from
+      size_type side_q[4] = { li1[1], li2[0], li2[2], li1[0] }; // to
+      // (side 3: from b to c, b local li1[2] in t1)
+      side_p[3] = li1[2];
+      short_type side_f[4];   // the face of the triangle on the side
+      for (size_type j = 0; j < 4; ++j)
+        side_f[j] = short_type(3 - side_p[j] - side_q[j]);
+      auto edge = [&](size_type j, scalar_type s) {
+        size_type t = side_t[j];
+        return m.trans_of_convex(t)->transform
+          ((1-s) * S[side_p[j]] + s * S[side_q[j]], m.points_of_convex(t));
+      };
+      // the Coons patch of the four sides: corners 0 c, 1 a, 2 d, 3 b in
+      // the order (0,0), (1,0), (1,1), (0,1)
+      base_node P00 = edge(0, 0), P10 = edge(1, 0), P11 = edge(2, 0),
+        P01 = edge(3, 0);
+      std::function<base_node(const base_node&)> coons
+        = [&](const base_node &x) {
+        scalar_type u = x[0], v = x[1];
+        base_node r = (1-v) * edge(0, u) + v * edge(2, 1-u)
+          + (1-u) * edge(3, 1-v) + u * edge(1, v);
+        r -= (1-u)*(1-v)*P00 + u*(1-v)*P10 + u*v*P11 + (1-u)*v*P01;
+        return r;
+      };
+      base_node Rc[4] = { base_node(2), base_node(2), base_node(2),
+                          base_node(2) };
+      Rc[1][0] = 1; Rc[2][0] = Rc[2][1] = 1; Rc[3][1] = 1;
+      base_node center(2); center[0] = center[1] = 0.5;
+      for (size_type j = 0; j < 4; ++j) {
+        base_node Q[4] = { Rc[j], 0.5*(Rc[j] + Rc[(j+1)%4]),
+                           0.5*(Rc[j] + Rc[(j+3)%4]), center };
+        bool swapped;
+        size_type ic = add_cell(Q, K, coons, swapped);
+        cells_of[t1].push_back(ic); cells_of[t2].push_back(ic);
+        // its faces on the sides j (x_1 = 0) and j-1 (x_0 = 0)
+        size_type jp = (j+3)%4;
+        new_faces[std::make_pair(side_t[j], side_f[j])]
+          .push_back(std::make_pair(ic, face_k[swapped ? 0 : 1]));
+        new_faces[std::make_pair(side_t[jp], side_f[jp])]
+          .push_back(std::make_pair(ic, face_k[swapped ? 1 : 0]));
+      }
+    }
+    for (size_type cv : tris) {
+      if (paired[cv] != size_type(-1)) continue;
+      bgeot::pgeometric_trans pgt = m.trans_of_convex(cv);
+      short_type K = short_type(pgt->complexity());
+      std::function<base_node(const base_node&)> map
+        = [&](const base_node &x) {
+        return pgt->transform(x, m.points_of_convex(cv));
+      };
+      for (size_type i = 0; i < 3; ++i) {
+        size_type o[2] = { (i+1)%3, (i+2)%3 };
+        base_node Q[4] = { S[i], 0.5*(S[i] + S[o[0]]), 0.5*(S[i] + S[o[1]]),
+                           (S[0] + S[1] + S[2]) / scalar_type(3) };
+        bool swapped;
+        size_type ic = add_cell(Q, K, map, swapped);
+        if (swapped) std::swap(o[0], o[1]);
+        cells_of[cv].push_back(ic);
+        // its face x_k = 0: on the edge (i, o[1-k]), the face o[k] of the
+        // triangle
+        for (size_type k = 0; k < 2; ++k)
+          new_faces[std::make_pair(cv, short_type(o[k]))]
+            .push_back(std::make_pair(ic, face_k[k]));
+      }
+    }
+    // the regions
+    for (dal::bv_visitor r(m.regions_index()); !r.finished(); ++r)
+      for (getfem::mr_visitor it(m.region(r)); !it.finished(); ++it) {
+        if (!it.is_face()) {
+          for (size_type ic : cells_of[it.cv()]) res.region(r).add(ic);
+          continue;
+        }
+        auto nf = new_faces.find(std::make_pair(it.cv(), it.f()));
+        if (nf != new_faces.end())
+          for (const auto &p : nf->second) res.region(r).add(p.first, p.second);
+      }
+    if (m.dim() == 2) smooth_quadrilaterals(res, out, 20);
+    else { out.clear(); out.copy_from(res); }
   }
 
 }  /* end of namespace getfem.                                             */
