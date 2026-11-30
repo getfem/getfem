@@ -272,10 +272,6 @@ bool elastoplasticity_problem::solve(plain_vector &U) {
   model.add_fem_data("Previous_xi", mf_xi);
   model.add_im_data("Previous_Ep", mim_data);
 
-  /* choose the projection type */
-  getfem::pconstraints_projection
-    proj = std::make_shared<getfem::VM_projection>(0);
-
   std::vector<std::string> plastic_variables = {"u", "xi", "Previous_Ep"};
   std::vector<std::string> plastic_data = {"lambda", "mu", "sigma_y"};
 
