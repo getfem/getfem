@@ -149,8 +149,9 @@ add_module_names = False
 #html_theme = 'default'
 
 # A dictionary of options that influence the look and feel of the selected
-# theme. These are theme-specific.
-#html_theme_options = {}
+# theme. These are theme-specific. The default theme (alabaster) shows its
+# own logo option in the sidebar, not html_logo.
+html_theme_options = {'logo': 'logo_getfem_small.png'}
 
 # A list of paths that contain custom themes, either as subdirectories or
 # as zip files, relative to this directory.
@@ -257,7 +258,9 @@ latex_documents = [
     ('scilab/index', 'scilab_interface.tex',
      'Scilab Interface', 'Yann Colette, ' + _stdauthor, 'manual', False),
     ('userdoc/index', 'getfem_userdoc.tex',
-     'User Documentation', _stdauthor, 'manual', False),
+     'User documentation of the library', _stdauthor, 'manual', False),
+    ('lab/index', 'getfem_lab.tex',
+     'User documentation of GetFEM Lab', _stdauthor, 'manual', False),
     ('project/index', 'getfem_project.tex',
      'Description of the Project', _stdauthor, 'manual', False),
     ('gmm/index', 'gmm_userdoc.tex',

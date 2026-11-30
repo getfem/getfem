@@ -7,6 +7,7 @@
 
 
    userdoc/index.rst
+   lab/index.rst
    tutorial/index.rst
    project/index.rst
    gmm/index.rst
