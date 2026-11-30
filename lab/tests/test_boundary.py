@@ -146,17 +146,26 @@ def script(m):
 
 
 def test_scripts():
-    """The solid meshed by each mesher, its selections located, its faces
-    taken; the scripts compile."""
-    for mesh in ({"mesher": "getfem", "h": 0.2}, {"mesher": "gmsh", "size": 0.2, "order": 2},
-                 {"mesher": "netgen", "size": 0.2}):
+    """The solid meshed by Gmsh and Netgen, its selections located, its
+    faces taken; by the GetFEM mesher, its boundary meshed directly, the
+    selections located on a tetrahedron under each triangle; the scripts
+    compile."""
+    for mesh in ({"mesher": "gmsh", "size": 0.2, "order": 2}, {"mesher": "netgen", "size": 0.2}):
         text = script(model_with(mesh, "top"))
         compile(text, "boundary.py", "exec")
         assert "# The volume 'solid'" in text and "FACES = SEL['top'][1]" in text
         assert "surface = gf.Mesh('faces', m, FACES)" in text and "for k, name in enumerate(['hole', 'top'])" in text
         assert text.index("surface.set_region(1000 + k, cv)") < text.index("TDIM = 2")
-    text = script(model_with({"mesher": "getfem", "h": 0.2}))
+    text = script(model_with({"mesher": "gmsh", "size": 0.2}))
     assert "FACES = m.outer_faces(3)" in text
+    text = script(model_with({"mesher": "getfem", "h": 0.2}, "top"))
+    compile(text, "boundary.py", "exec")
+    assert "# The boundary of the volume 'solid', meshed directly" in text and "gf.Mesh('generate'," not in text
+    assert "m = gf.Mesh('generate surface', " in text and "FACES = SEL['top'][1]" in text
+    assert "for k, name in enumerate(['hole', 'top'])" in text
+    assert text.index("surface.set_region(1000 + k, cv)") < text.index("TDIM = 2")
+    text = script(model_with({"mesher": "getfem", "h": 0.2}))
+    assert "FACES = np.vstack([m.cvid(), np.zeros(m.nbcvs(), int)])" in text
 
 
 def test_cache():
@@ -189,9 +198,10 @@ def _area(msh, region=-1):
 
 
 def test_meshes():
-    """The whole boundary: a closed surface of triangles, the hole a part of
-    it, the elements those of the faces of the volume mesh; curved (order
-    2): closer to the sphere; some faces: an open surface, its edge."""
+    """The whole boundary (GetFEM mesher: meshed directly): a closed surface
+    of triangles, the hole a part of it; curved (order 2): closer to the
+    sphere; some faces: an open surface, its edge; by Gmsh: the faces of
+    its volume mesh."""
     try:
         import getfem  # noqa: F401
     except ImportError:
@@ -199,7 +209,7 @@ def test_meshes():
     sphere = 4 * np.pi * R ** 2
     msh, info = _mesh(model_with({"mesher": "getfem", "h": 0.2}))
     assert info["dim"] == 3 and info["sizes"]["boundary"] == 0
-    assert msh.geotrans()[0].char() == "GT_PK(2,1)"
+    assert msh.geotrans()[0].char() == "GT_PK(2,1)" and msh.outer_faces().shape[1] == 0
     hole1 = _area(msh, info["regions"]["hole"])
     assert abs(_area(msh) - (10 + hole1)) < 1e-10 and 0.85 * sphere < hole1 < sphere
     msh, info = _mesh(model_with({"mesher": "getfem", "h": 0.2, "order": 2}))
@@ -208,6 +218,12 @@ def test_meshes():
     msh, info = _mesh(model_with({"mesher": "getfem", "h": 0.2}, "top"))
     assert abs(_area(msh) - 2) < 1e-10 and info["sizes"]["hole"] == 0 and info["sizes"]["top"] == msh.nbcvs()
     assert info["sizes"]["boundary"] > 0                                       # the edge of the top face
+    try:
+        import gmsh  # noqa: F401
+        msh, info = _mesh(model_with({"mesher": "gmsh", "size": 0.2}, "top"))
+        assert abs(_area(msh) - 2) < 1e-10 and info["sizes"]["top"] == msh.nbcvs() and info["sizes"]["boundary"] > 0
+    except ImportError:
+        pass
     m = model_with({"mesher": "structured", "divisions": [4, 2, 2], "element": "quad"}, "xmax")
     m["geometries"][0]["source"] = {"type": "box", "origin": [0, 0, 0], "size": [2, 1, 1]}
     m["geometries"][0]["selections"] = {}

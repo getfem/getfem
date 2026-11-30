@@ -527,10 +527,13 @@ than their space:
    The boundary of another geometry of the model, a 3D solid (a box, a
    constructive geometry, a CAD or mesh file), as a surface: the whole
    boundary, or the faces of one of its boundary selections (*Faces*: an
-   open surface; a union of selections for several faces). The solid is
-   meshed with the parameters of the mesh (its mesher, its element size,
-   its order: the faces of a curved mesh are curved), then its faces are
-   taken (``gf.Mesh('faces')``), so the surface mesh is that of the
+   open surface; a union of selections for several faces). It is meshed
+   with the parameters of the mesh (its mesher, its element size, its
+   order: curved triangles for an order above 1). The GetFEM mesher meshes
+   the boundary directly (``gf.Mesh('generate surface')``), without the
+   volume: the triangles have the element size and the surface follows the
+   sharp edges of the solid. Gmsh and Netgen mesh the solid, then its faces
+   are taken (``gf.Mesh('faces')``): the surface mesh is that of the
    boundary of the volume mesh. The boundary selections of the solid are
    built-in selections of the surface (its parts), renamed with them; the
    selection ``boundary`` is the edge of an open surface. The preview is

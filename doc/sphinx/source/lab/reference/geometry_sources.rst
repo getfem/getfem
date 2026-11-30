@@ -252,6 +252,6 @@ Meshers: those of its solid.
      - ``selection``
      - one of ``null`` (all (its whole boundary)). A boundary selection of the geometry: its faces only (an open surface)
 
-A surface: the 3D geometry is meshed with the parameters of the mesh, then its faces are taken. Its boundary selections are built-in selections (parts) of the surface; the selection 'boundary' is the edge of an open surface.
+A surface: its boundary meshed directly with the parameters of the mesh by the GetFEM mesher; by the other meshers, the 3D geometry meshed, then its faces taken. Its boundary selections are built-in selections (parts) of the surface; the selection 'boundary' is the edge of an open surface.
 
 Built-in selections: ``all``, ``boundary``.
