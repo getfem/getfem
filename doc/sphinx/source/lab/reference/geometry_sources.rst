@@ -15,28 +15,28 @@ The source of a geometry says how it is defined. The form of a geometry node sho
    * - Source
      - Description
      - Meshers
-   * - :ref:```box`` <lab-ref-source-box>`
+   * - :ref:`box <lab-ref-source-box>`
      - box
      - ``structured``, ``getfem``, ``gmsh``, ``netgen``
-   * - :ref:```csg`` <lab-ref-source-csg>`
+   * - :ref:`csg <lab-ref-source-csg>`
      - constructive geometry (csg)
      - ``getfem``, ``gmsh``, ``netgen``
-   * - :ref:```cad`` <lab-ref-source-cad>`
+   * - :ref:`cad <lab-ref-source-cad>`
      - CAD file (STEP, IGES, BREP)
      - ``gmsh``, ``netgen``
-   * - :ref:```mesh_file`` <lab-ref-source-mesh_file>`
+   * - :ref:`mesh_file <lab-ref-source-mesh_file>`
      - mesh file (.msh)
      - ``import``
-   * - :ref:```curve`` <lab-ref-source-curve>`
+   * - :ref:`curve <lab-ref-source-curve>`
      - curve (2D or 3D)
      - ``getfem``
-   * - :ref:```surface`` <lab-ref-source-surface>`
+   * - :ref:`surface <lab-ref-source-surface>`
      - surface in 3D (flat domain + height)
      - ``getfem``, ``gmsh``, ``netgen``
-   * - :ref:```swept_surface`` <lab-ref-source-swept_surface>`
+   * - :ref:`swept_surface <lab-ref-source-swept_surface>`
      - surface in 3D swept by a curve
      - ``getfem``
-   * - :ref:```boundary`` <lab-ref-source-boundary>`
+   * - :ref:`boundary <lab-ref-source-boundary>`
      - boundary of a 3D geometry
      - those of its solid
 

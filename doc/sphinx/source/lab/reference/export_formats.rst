@@ -76,7 +76,7 @@ Elements written to the Gmsh and Abaqus files (the Abaqus types are those of a m
 
 .. list-table::
    :header-rows: 1
-   :widths: 55 15 15 15
+   :widths: 70 10 10 10
 
    * - GetFEM geometric transformation
      - Dimension

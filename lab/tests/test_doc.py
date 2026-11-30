@@ -232,6 +232,24 @@ def test_sphinx_build():
         r = subprocess.run([sys.executable, "-m", "sphinx", "-b", "html", "-q", "-W", "--keep-going",
                             str(src), str(Path(tmp) / "html")], capture_output=True, text=True)
         assert r.returncode == 0, r.stderr[-4000:]
+        for page in (Path(tmp) / "html" / "lab").rglob("*.html"):   # roles not recognized (nested markup)
+            text = page.read_text(encoding="utf-8")
+            assert ":ref:" not in text and ":doc:" not in text and ":math:" not in text, page.name
+
+
+def test_latex_characters():
+    """The characters of the pages that pdflatex does not know (beyond
+    Latin-1, the dashes, the quotes and the ellipsis) are declared in the
+    LaTeX preamble of conf.py (the PDF of the documentation)."""
+    known = {0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026}
+    declared = {int(x, 16) for x in re.findall(r"DeclareUnicodeCharacter\{([0-9A-Fa-f]+)\}",
+                                               (SOURCE / "conf.py").read_text(encoding="utf-8"))}
+    missing = {}
+    for p in _pages():
+        for ch in p.read_text(encoding="utf-8"):
+            if ord(ch) > 0xFF and ord(ch) not in known | declared:
+                missing.setdefault(ch, p.name)
+    assert not missing, ", ".join(f"{ch!r} U+{ord(ch):04X} ({name})" for ch, name in missing.items())
 
 
 if __name__ == "__main__":
