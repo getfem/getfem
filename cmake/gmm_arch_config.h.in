@@ -16,14 +16,23 @@
 /* defined if GMM is linked to the mumps library */
 #cmakedefine GMM_USES_MUMPS
 
+/* defined if GMM is linked to the ARPACK-ng library */
+#cmakedefine GMM_USES_ARPACK
+
 /* defined if GMM is linked to the superlu library */
 #cmakedefine GMM_USES_SUPERLU
+
+/* defined if SuperLU headers are not in a superlu subdirectory */
+#cmakedefine GMM_NO_SUPERLU_INCLUDE_SUBDIR
 
 /* Use blas with 64 bits integers */
 #cmakedefine GMM_USE_BLAS64_INTERFACE
 
 /* defined if the BLAS fortran ABI does not return complex values directly (e.g. Intel's MKL) */
 #cmakedefine GMM_BLAS_RETURN_COMPLEX_AS_ARGUMENT
+
+/* defined if the BLAS returns single precision real function values as double (f2c ABI, e.g. Apple Accelerate) */
+#cmakedefine GMM_BLAS_RETURN_REAL_AS_DOUBLE
 
 /* GMM version */
 #define GMM_VERSION "@GMM_VERSION@"

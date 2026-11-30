@@ -30,6 +30,23 @@ user_preamble = '''
 \\usepackage{mathrsfs}
 \\usepackage{amsmath}
 \\usepackage{amssymb}
+% characters of the documentation of GetFEM Lab (menus, diagrams) for
+% pdflatex (xelatex and lualatex know them)
+\\ifdefined\\DeclareUnicodeCharacter
+\\DeclareUnicodeCharacter{2192}{\\ensuremath{\\rightarrow}}
+\\DeclareUnicodeCharacter{2212}{\\ensuremath{-}}
+\\DeclareUnicodeCharacter{25B8}{\\ensuremath{\\blacktriangleright}}
+\\DeclareUnicodeCharacter{25BA}{>}
+\\DeclareUnicodeCharacter{25BC}{v}
+\\DeclareUnicodeCharacter{2500}{-}
+\\DeclareUnicodeCharacter{2502}{|}
+\\DeclareUnicodeCharacter{250C}{+}
+\\DeclareUnicodeCharacter{2510}{+}
+\\DeclareUnicodeCharacter{2514}{+}
+\\DeclareUnicodeCharacter{2518}{+}
+\\DeclareUnicodeCharacter{2534}{+}
+\\DeclareUnicodeCharacter{252C}{+}
+\\fi
 % end user_preamble
 '''
 
@@ -149,7 +166,8 @@ add_module_names = False
 #html_theme = 'default'
 
 # A dictionary of options that influence the look and feel of the selected
-# theme. These are theme-specific.
+# theme. These are theme-specific. (The logo is in the top bar of
+# layout.html, the sidebar is gf_nav.html.)
 #html_theme_options = {}
 
 # A list of paths that contain custom themes, either as subdirectories or
@@ -191,10 +209,16 @@ html_static_path = ['.static']
 # typographically correct entities.
 #html_use_smartypants = True
 
-# Custom sidebar templates, maps document names to template names.
-#html_sidebars = {
-#    'index': 'indexsidebar.html',
-#}
+# Custom sidebar templates, maps document names to template names: the tree
+# of the documentation (layout.html), none on the home page and the pages
+# made of a template.
+html_sidebars = {
+    '**': ['gf_nav.html'],
+    'index': [],
+    'download': [],
+    'gmm': [],
+    'search': [],
+}
 
 # Additional templates that should be rendered to pages, maps page names to
 # template names.
@@ -257,7 +281,9 @@ latex_documents = [
     ('scilab/index', 'scilab_interface.tex',
      'Scilab Interface', 'Yann Colette, ' + _stdauthor, 'manual', False),
     ('userdoc/index', 'getfem_userdoc.tex',
-     'User Documentation', _stdauthor, 'manual', False),
+     'User documentation of the library', _stdauthor, 'manual', False),
+    ('lab/index', 'getfem_lab.tex',
+     'User documentation of GetFEM Lab', _stdauthor, 'manual', False),
     ('project/index', 'getfem_project.tex',
      'Description of the Project', _stdauthor, 'manual', False),
     ('gmm/index', 'gmm_userdoc.tex',

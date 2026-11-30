@@ -1,0 +1,171 @@
+{
+  "format_version": 3,
+  "name": "Plate with a heated hole, cooled edges",
+  "materials": [
+    {
+      "name": "steel",
+      "properties": {
+        "k": 50.0
+      }
+    }
+  ],
+  "geometries": [
+    {
+      "name": "plate_with_hole",
+      "source": {
+        "type": "csg",
+        "dim": 2,
+        "shape": {
+          "type": "difference",
+          "of": [
+            {
+              "type": "rectangle",
+              "min": [
+                0.0,
+                0.0
+              ],
+              "max": [
+                0.2,
+                0.1
+              ]
+            },
+            {
+              "type": "ball",
+              "center": [
+                0.07,
+                0.05
+              ],
+              "radius": 0.02
+            }
+          ]
+        }
+      },
+      "selections": {
+        "hole": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "in_ball",
+            "center": [
+              0.07,
+              0.05
+            ],
+            "radius": 0.025
+          }
+        },
+        "left": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0.0,
+              0.0
+            ],
+            "normal": [
+              1.0,
+              0.0
+            ]
+          }
+        },
+        "right": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0.2,
+              0.0
+            ],
+            "normal": [
+              1.0,
+              0.0
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "coarse",
+      "geometry": "plate_with_hole",
+      "mesher": "getfem",
+      "h": 0.01,
+      "order": 2
+    },
+    {
+      "name": "fine",
+      "geometry": "plate_with_hole",
+      "mesher": "gmsh",
+      "size": 0.003,
+      "order": 2
+    }
+  ],
+  "models": [
+    {
+      "name": "heat",
+      "variables": [
+        {
+          "name": "T",
+          "mesh": "coarse",
+          "fem": "lagrange",
+          "degree": 2
+        }
+      ],
+      "modules": [
+        {
+          "type": "heat_conduction",
+          "variable": "T",
+          "properties": {
+            "k": [
+              {
+                "selection": "all",
+                "material": "steel"
+              }
+            ]
+          },
+          "sources": [],
+          "conditions": [
+            {
+              "type": "heat_flux",
+              "selection": "hole",
+              "value": 20000.0
+            },
+            {
+              "type": "temperature",
+              "selection": "left",
+              "value": 20.0
+            },
+            {
+              "type": "convection",
+              "selection": "right",
+              "h": 50.0,
+              "T_ext": 20.0
+            }
+          ]
+        }
+      ],
+      "terms": [],
+      "conditions": [],
+      "solver": {
+        "type": "auto"
+      },
+      "outputs": [
+        {
+          "name": "hole_power",
+          "expr": "k*Grad_T.Normal",
+          "selection": "hole"
+        },
+        {
+          "name": "outflow_left",
+          "expr": "-k*Grad_T.Normal",
+          "selection": "left"
+        },
+        {
+          "name": "outflow_right",
+          "expr": "-k*Grad_T.Normal",
+          "selection": "right"
+        }
+      ],
+      "vtu": "plate_with_hole.vtu"
+    }
+  ]
+}

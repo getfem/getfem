@@ -17,6 +17,11 @@
 
 if QHULL
 optpy = check_levelset.py                               \
+        check_mesher.py                                 \
+        check_mesher_objects.py                         \
+        check_mesh_from_mesh.py                         \
+        check_timestep.py                               \
+        check_disabled_variable.py                      \
         demo_thermo_elasticity_electrical_coupling.py
 else
 optpy =
@@ -28,11 +33,19 @@ EXTRA_DIST=                                       \
     check_export_vtu.py                           \
     check_global_functions.py                     \
     check_levelset.py                             \
+    check_mesher.py                               \
+    check_mesher_objects.py                       \
+    check_mesh_from_mesh.py                       \
+    check_timestep.py                             \
+    check_disabled_variable.py                    \
     check_asm.py                                  \
     check_mumps_ctx.py          		  \
+    check_eigsh.py                                \
     check_bspline_mesh_fem.py                     \
+    check_import_gmsh_high_order.py               \
     check_secondary_domain.py                     \
     check_mixed_mesh.py                           \
+    check_shell_normal.py                         \
     check_plot.py                                 \
     demo_crack.py                                 \
     demo_fictitious_domains.py                    \
@@ -63,6 +76,7 @@ EXTRA_DIST=                                       \
     demo_elasticity_HHO.py                        \
     demo_elastic_ring_contact.py                  \
     demo_wheel_contact.py                         \
+    demo_shell_solid_contact.py                   \
     demo_tripod.py                                \
     demo_tripod_alt.py                            \
     demo_wave.py                                  \
@@ -75,10 +89,13 @@ TESTS =                         \
     check_global_functions.py   \
     check_asm.py                \
     check_bspline_mesh_fem.py   \
+    check_import_gmsh_high_order.py \
     check_secondary_domain.py   \
     check_mixed_mesh.py         \
+    check_shell_normal.py       \
     check_plot.py               \
     check_mumps_ctx.py          \
+    check_eigsh.py                                \
     demo_truss.py               \
     demo_wave.py                \
     demo_wave_equation.py       \

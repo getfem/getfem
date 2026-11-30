@@ -404,6 +404,95 @@ template <typename T> static inline void dummy_func(T &) {}
   }
 
 
+// local sizes of the mesher: the points of each size
+typedef std::map<double, std::vector<getfem::base_node> > points_by_size;
+
+/* the experimental mesher of GetFEM ('generate' and 'generate surface') */
+static void
+generate_mesh(getfem::mesh &mesh, mexargs_in &in, bool surface) {
+  getfem::pmesher_signed_distance psd = to_mesher_object(in.pop());
+  double h = in.pop().to_scalar();
+  int K = 1;
+  if (in.remaining()) K = in.pop().to_integer(1,6);
+  std::vector<getfem::base_node> fixed;
+  if (in.remaining()) {
+    darray v = in.pop().to_darray(-1, -1);
+    for (int j=0; j < int(v.getn()); j++) {
+      getfem::base_node pt(v.getm());
+      gmm::copy(v.col_to_bn(j), pt);
+      fixed.push_back(pt);
+    }
+  }
+  int prefind = 1;
+  int max_iter = 400;
+  if (in.remaining()) {
+    darray P = in.pop().to_darray(-1, -1);
+    darray s = in.pop().to_darray(int(P.getn()));
+    double growth = 1.3;
+    if (in.remaining()) growth = in.pop().to_scalar(1.0);
+    getfem::mvf_point_sizes sizes(h, growth);
+    points_by_size by_size;
+    for (int j=0; j < int(P.getn()); j++) {
+      getfem::base_node pt(P.getm());
+      gmm::copy(P.col_to_bn(j), pt);
+      by_size[s[j]].push_back(pt);
+    }
+    for (const auto &e : by_size) sizes.add(e.second, e.first);
+    if (surface)
+      getfem::build_surface_mesh(mesh, psd, h, sizes, fixed, K, -1, max_iter,
+                                 prefind);
+    else
+      getfem::build_mesh(mesh, psd, h, sizes, fixed, K, -1, max_iter, prefind);
+  } else if (surface)
+    getfem::build_surface_mesh(mesh, psd, h, fixed, K, -1, max_iter, prefind);
+  else
+    getfem::build_mesh(mesh, psd, h, fixed, K, -1, max_iter, prefind);
+}
+
+// the mesh of faces of m2 (gf_mesh('faces')): the faces given, or its outer faces
+static void
+mesh_of_faces(getfem::mesh &out, const getfem::mesh &m2, mexargs_in &in) {
+  std::vector<std::pair<size_type, short_type> > faces;
+  if (in.remaining()) {
+    iarray v = in.pop().to_iarray(2, -1);
+    for (size_type j = 0; j < v.getn(); ++j)
+      faces.push_back(std::make_pair(size_type(v(0,j) - config::base_index()),
+                                     short_type(v(1,j) - config::base_index())));
+  } else {
+    getfem::mesh_region mr = getfem::outer_faces_of_mesh(m2);
+    for (getfem::mr_visitor i(mr); !i.finished(); ++i)
+      faces.push_back(std::make_pair(i.cv(), i.f()));
+  }
+  out.clear();
+  std::map<size_type, size_type> new_point;
+  std::vector<size_type> ipts;
+  for (const auto &cf : faces) {
+    size_type cv = cf.first;
+    short_type f = cf.second;
+    if (!m2.convex_index().is_in(cv))
+      THROW_BADARG("convex " << cv + config::base_index() << " not found in mesh");
+    bgeot::pconvex_structure cvs = m2.structure_of_convex(cv);
+    if (f >= cvs->nb_faces())
+      THROW_BADARG("convex " << cv + config::base_index() << " has no face "
+                   << f + config::base_index());
+    bgeot::pconvex_structure fcvs = cvs->faces_structure()[f];
+    bgeot::pgeometric_trans pgt;
+    if (fcvs->dim() == 2 && fcvs->nb_faces() == 4 && fcvs->nb_points() == 8)
+      pgt = bgeot::Q2_incomplete_geotrans(2);     // a face of a 20-node hexahedron
+    else
+      pgt = bgeot::default_trans_of_cvs(fcvs);
+    bgeot::mesh_structure::ind_pt_face_ct pt = m2.ind_points_of_face_of_convex(cv, f);
+    ipts.resize(pt.size());
+    for (size_type k = 0; k < pt.size(); ++k) {
+      auto it = new_point.find(pt[k]);
+      if (it == new_point.end())
+        it = new_point.insert(std::make_pair(pt[k], out.add_point(m2.points()[pt[k]]))).first;
+      ipts[k] = it->second;
+    }
+    out.add_convex(pgt, ipts.begin());
+  }
+}
+
 static void
 build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@INIT M = ('empty', @int dim)
@@ -563,12 +652,35 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
       "GT='GT_QK(2,2)';ORG=[0,0];SIZES=[4];NSUBDIV=[3,4];SYMMETRIES=1"
       The number of symmetries divides a circle into a half (1) or quarter
       of circle (2). Similarly a sphere can be divided with up to 3 symmetry
-      planes.@*/
+      planes.
+    - 'structured_ball_shell' for a structured mesh of a ball shell (a
+      ring in 2D), e.g. "GT='GT_QK(2,2)';ORG=[0,0];SIZES=[4,1];NSUBDIV=[3,2]"
+      with SIZES the outer radius and the thickness and NSUBDIV the
+      circumferential and radial subdivisions (SYMMETRIES as for
+      'structured_ball'). With an ORG of dimension dim(GT)+1, the sphere
+      (or circle) itself is meshed with elements of dimension dim(GT), for
+      shells for instance, e.g.
+      "GT='GT_QK(2,2)';ORG=[0,0,0];SIZES=[4];NSUBDIV=[3];SYMMETRIES=2"@*/
   sub_command
     ("import", 2, 2, 0, 1,
      std::string fmt = in.pop().to_string();
      std::string fname = in.pop().to_string();
      getfem::import_mesh(fname, fmt, *pmesh);
+     );
+
+
+  /*@INIT M = ('faces', @tmesh m2[, @imat CVFIDs])
+    Create the mesh of faces of `m2`: one element per face listed in
+    `CVFIDs` (a two-rows matrix: convex #ids, face numbers), by default
+    the outer faces of `m2`. Each element has the nodes of its face and the
+    geometric transformation of the face (of the same degree as that of
+    its convex: the faces of a curved mesh are curved), in the space of
+    `m2`; the points are shared. The elements are numbered in the order of
+    `CVFIDs` (for instance, the boundary of a 3D mesh as a surface mesh).@*/
+  sub_command
+    ("faces", 1, 2, 0, 1,
+     const getfem::mesh *m2 = extract_mesh_object(in.pop());
+     mesh_of_faces(*pmesh, *m2, in);
      );
 
 
@@ -580,13 +692,59 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      pmesh->copy_from(*m2);
      );
 
-  /*@INIT M = ('generate', @tmo mo, @scalar h[, @int K = 1[, @mat vertices]])
+
+  /*@INIT M = ('parallelepipeds', @tmesh m2)
+    Create a mesh of quadrilaterals (2D) or hexahedra (3D) by splitting each
+    simplex of `m2` (a mesh of triangles or tetrahedra, possibly curved)
+    into parallelepipeds, one per vertex: the cell of a vertex has for
+    vertices the centers of gravity of the faces (of all dimensions) of the
+    simplex containing it. The geometric transformations are GT_QK of the
+    degree of those of `m2`, whose curved boundary is then followed. The
+    regions of `m2` are transferred. With the meshes of
+    ``MESH:INIT('generate')``, any domain can thus be meshed with
+    quadrilaterals or hexahedra (of fair, not optimal, shape: angles of
+    about 120 degrees at the centers of gravity).@*/
+  sub_command
+    ("parallelepipeds", 1, 1, 0, 1,
+     const getfem::mesh *m2 = extract_mesh_object(in.pop());
+     getfem::split_simplices_into_parallelepipeds(*m2, *pmesh);
+     );
+
+
+  /*@INIT M = ('quadrangles', @tmesh m2[, @scalar qmin = 0.4])
+    Create a mesh of quadrilaterals from a mesh `m2` of triangles (possibly
+    curved): the pairs of adjacent triangles making a convex quadrilateral
+    of quality at least `qmin` (1 - the largest deviation of its angles
+    from the right angle, relative to it) are recombined, the best first,
+    then each quadrilateral is split into four and each remaining triangle
+    into three. The quadrilaterals are about half the size of the triangles
+    (mesh with twice the size wanted); they follow a curved boundary of
+    `m2`, but the new nodes on a straight boundary of a curved domain are
+    on the chords (project them on the domain). The regions of `m2` are
+    transferred (two triangles are recombined only if they are in the same
+    regions and their common edge is in no region).@*/
+  sub_command
+    ("quadrangles", 1, 2, 0, 1,
+     const getfem::mesh *m2 = extract_mesh_object(in.pop());
+     double qmin = 0.4;
+     if (in.remaining()) qmin = in.pop().to_scalar();
+     getfem::quadrangulate_triangle_mesh(*m2, *pmesh, qmin);
+     );
+
+  /*@INIT M = ('generate', @tmo mo, @scalar h[, @int K = 1[, @mat vertices[, @mat size_points, @vec sizes[, @scalar growth = 1.3]]]])
     Call the experimental mesher of GetFEM on the geometry represented
     by `mo`. Please control the conformity of the produced mesh. You can
     help the mesher by adding a priori vertices in the array `vertices`
     which should be of size ``n x m`` where ``n`` n is the dimension of
-    the mesh and ``m`` the number of points. `h` is approximate diameter
-    of the elements. `K` is the degree of the mesh (>1 for curved boundaries).
+    the mesh and ``m`` the number of points (possibly none). `h` is
+    approximate diameter of the elements. `K` is the degree of the mesh
+    (>1 for curved boundaries). Local sizes may be given at points: the
+    columns of `size_points` (``n x p``), of sizes `sizes` (``p`` values,
+    smaller than `h`); the size of the elements at a point is then
+    min(h, s + (growth - 1) d) over the sizes s given, d being the distance
+    to the points of size s (`growth`: the rate at which the elements grow
+    away from them). Local sizes are given on parts of the domain (an edge,
+    a face, a region) by points sampled on them, about s apart.
     The mesher will try to optimize the quality of the elements. This
     operation may be time consuming. Note that if the mesh generation fails,
     because of some random procedure used, it can be run again since it will
@@ -596,23 +754,24 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     can be obtained by `gf_util('trace level', 4)`. See ``MESHER_OBJECT:INIT``
     to manipulate geometric primitives in order to describe the geometry.@*/
   sub_command
-    ("generate", 2, 4, 0, 1,
-     getfem::pmesher_signed_distance psd = to_mesher_object(in.pop());
-     double h = in.pop().to_scalar();
-     int K = 1;
-     if (in.remaining()) K = in.pop().to_integer(1,6);
-     std::vector<getfem::base_node> fixed;
-     if (in.remaining()) {
-       darray v = in.pop().to_darray(-1, -1);
-       for (int j=0; j < int(v.getn()); j++) {
-         getfem::base_node pt(v.getm());
-         gmm::copy(v.col_to_bn(j), pt);
-         fixed.push_back(pt);
-       }
-     }
-     int prefind = 1;
-     int max_iter = 400;
-     getfem::build_mesh(*pmesh, psd, h, fixed, K, -1, max_iter, prefind);
+    ("generate", 2, 7, 0, 1,
+     generate_mesh(*pmesh, in, false);
+     );
+
+
+  /*@INIT M = ('generate surface', @tmo mo, @scalar h[, @int K = 1[, @mat vertices[, @mat size_points, @vec sizes[, @scalar growth = 1.3]]]])
+    Mesh of the boundary only of the geometry represented by `mo`, with the
+    experimental mesher of GetFEM (the arguments are the ones of
+    ``MESH:INIT('generate')``): triangles in 3D (segments in 2D), curved
+    for `K` > 1. The boundary is sampled with the size `h` (its edges and
+    corners first, in 3D), the volume is meshed with elements growing away
+    from it, and the outer faces of this mesh are kept and improved (edge
+    flips and smoothing on the boundary). Faster than meshing the volume
+    with the size `h` when `h` is small, the surface mesh is closed (each
+    edge in two triangles) and conforming at the sharp edges.@*/
+  sub_command
+    ("generate surface", 2, 7, 0, 1,
+     generate_mesh(*pmesh, in, true);
      );
 
 } // build_sub_command_table

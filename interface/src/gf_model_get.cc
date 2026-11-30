@@ -429,12 +429,13 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
       whether the solver converged. For a linear problem, `converged` is 0
       when the linear solver failed: singular matrix detected by the solver
       (zero pivot), or computed solution whose normwise backward error
-      |K U - F| / (|K| |U| + |F|) exceeds max(`max_res`, 1e-8) (for instance
+      :math:`\|K U - F\| / (\|K\| \|U\| + \|F\|)`
+      exceeds max(`max_res`, 1e-8) (for instance
       a solver leaving a zero solution). On a singular but compatible
       system, a solution may be found while `converged` is 0: it is then not
       unique. A numerically singular or very ill-conditioned matrix is not
       always detected, since the backward error of a stable direct solver
-      remains small: check |K U - F| / |F| if needed.
+      remains small: check :math:`\|K U - F\| / \|F\|` if needed.
 
       Note that it is possible to disable some variables
       (see MODEL:SET('disable variable') ) in order to
