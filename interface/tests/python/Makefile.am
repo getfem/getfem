@@ -17,17 +17,9 @@
 
 if QHULL
 optpy = check_levelset.py                               \
-        check_mesher_extrusion.py                       \
-        check_mesher_placed.py                          \
-        check_mesher_polygon.py                         \
-        check_mesher_3d.py                              \
-        check_mesher_surface.py                         \
-        check_mesher_ellipse.py                         \
-        check_mesher_ellipsoid.py                       \
-        check_mesher_sizes.py                           \
-        check_mesher_project.py                         \
-        check_mesh_faces.py                             \
-        check_mesh_parallelepipeds.py                   \
+        check_mesher.py                                 \
+        check_mesher_objects.py                         \
+        check_mesh_from_mesh.py                         \
         check_timestep.py                               \
         check_disabled_variable.py                      \
         demo_thermo_elasticity_electrical_coupling.py
@@ -41,17 +33,9 @@ EXTRA_DIST=                                       \
     check_export_vtu.py                           \
     check_global_functions.py                     \
     check_levelset.py                             \
-    check_mesher_extrusion.py                     \
-    check_mesher_placed.py                        \
-    check_mesher_polygon.py                       \
-    check_mesher_3d.py                            \
-    check_mesher_surface.py                       \
-    check_mesher_ellipse.py                       \
-    check_mesher_ellipsoid.py                     \
-    check_mesher_sizes.py                         \
-    check_mesher_project.py                       \
-    check_mesh_faces.py                           \
-    check_mesh_parallelepipeds.py                 \
+    check_mesher.py                               \
+    check_mesher_objects.py                       \
+    check_mesh_from_mesh.py                       \
     check_timestep.py                             \
     check_disabled_variable.py                    \
     check_asm.py                                  \
