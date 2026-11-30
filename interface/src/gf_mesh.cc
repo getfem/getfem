@@ -692,6 +692,24 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      pmesh->copy_from(*m2);
      );
 
+
+  /*@INIT M = ('parallelepipeds', @tmesh m2)
+    Create a mesh of quadrilaterals (2D) or hexahedra (3D) by splitting each
+    simplex of `m2` (a mesh of triangles or tetrahedra, possibly curved)
+    into parallelepipeds, one per vertex: the cell of a vertex has for
+    vertices the centers of gravity of the faces (of all dimensions) of the
+    simplex containing it. The geometric transformations are GT_QK of the
+    degree of those of `m2`, whose curved boundary is then followed. The
+    regions of `m2` are transferred. With the meshes of
+    ``MESH:INIT('generate')``, any domain can thus be meshed with
+    quadrilaterals or hexahedra (of fair, not optimal, shape: angles of
+    about 120 degrees at the centers of gravity).@*/
+  sub_command
+    ("parallelepipeds", 1, 1, 0, 1,
+     const getfem::mesh *m2 = extract_mesh_object(in.pop());
+     getfem::split_simplices_into_parallelepipeds(*m2, *pmesh);
+     );
+
   /*@INIT M = ('generate', @tmo mo, @scalar h[, @int K = 1[, @mat vertices[, @mat size_points, @vec sizes[, @scalar growth = 1.3]]]])
     Call the experimental mesher of GetFEM on the geometry represented
     by `mo`. Please control the conformity of the produced mesh. You can
