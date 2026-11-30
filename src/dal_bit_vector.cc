@@ -77,7 +77,7 @@ namespace dal {
   bit_vector::size_type bit_vector::first_false(void) const {
     size_type i = next_bit(ifirst_false, ~bit_support(0));
     if (i == size_type(-1)) // all the stored bits are true
-      i = std::max(size_type(ifirst_false), words.size() * WD_BIT);
+      i = std::max(size_type(ifirst_false), size_type(words.size() * WD_BIT));
     ifirst_false = i;
     return i;
   }
