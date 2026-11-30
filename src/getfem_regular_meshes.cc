@@ -667,4 +667,100 @@ namespace getfem
   }
 
 
+  void split_simplices_into_parallelepipeds(const mesh &m, mesh &out) {
+    mesh res;
+    std::vector<size_type> first(m.convex_index().last_true() + 1);
+    std::vector<base_node> nodes;
+    std::vector<std::vector<size_type> > cell_others; // vertex of each axis
+    for (dal::bv_visitor cv(m.convex_index()); !cv.finished(); ++cv) {
+      bgeot::pgeometric_trans pgt = m.trans_of_convex(cv);
+      dim_type d = pgt->dim();
+      GMM_ASSERT1(pgt->basic_structure() == bgeot::simplex_structure(d),
+                  "split into parallelepipeds: simplices only (convex "
+                  << cv << ")");
+      bgeot::pgeometric_trans pgtq
+        = bgeot::parallelepiped_geotrans(d, short_type(pgt->complexity()));
+      const bgeot::stored_point_tab &R = pgtq->convex_ref()->points();
+      nodes.resize(R.size());
+      size_type nbc = size_type(1) << d;
+      std::vector<base_node> C(nbc, base_node(d));
+      std::vector<base_node> S(d + 1, base_node(d));   // the vertices
+      for (size_type k = 0; k < d; ++k) S[k+1][k] = scalar_type(1);
+      first[cv] = size_type(-1);
+      for (size_type i = 0; i <= d; ++i) {
+        std::vector<size_type> others;
+        for (size_type j = 0; j <= d; ++j) if (j != i) others.push_back(j);
+        // the corner b: center of gravity of the vertex i and of the
+        // vertices others[k] for the bits k of b; others[0] and others[1]
+        // swapped if needed for a positive orientation (in the space of
+        // the mesh, when it is of the dimension of the elements)
+        for (size_type pass = 0; pass < 2; ++pass) {
+          for (size_type b = 0; b < nbc; ++b) {
+            C[b] = S[i];
+            size_type nb = 1;
+            for (size_type k = 0; k < d; ++k)
+              if (b & (size_type(1) << k)) { C[b] += S[others[k]]; ++nb; }
+            C[b] /= scalar_type(nb);
+          }
+          if (pass == 1 || d < 2 || m.dim() != d) break;
+          base_node P0 = pgt->transform(C[0], m.points_of_convex(cv));
+          base_matrix E(d, d);
+          for (size_type k = 0; k < d; ++k) {
+            base_node Pk = pgt->transform(C[size_type(1) << k],
+                                          m.points_of_convex(cv));
+            for (size_type l = 0; l < d; ++l) E(l, k) = Pk[l] - P0[l];
+          }
+          if (bgeot::lu_det(E) >= scalar_type(0)) break;
+          std::swap(others[0], others[1]);
+        }
+        for (size_type r = 0; r < R.size(); ++r) {   // multilinear map
+          base_node X(d);
+          for (size_type b = 0; b < nbc; ++b) {
+            scalar_type w(1);
+            for (size_type k = 0; k < d; ++k)
+              w *= (b & (size_type(1) << k)) ? R[r][k] : scalar_type(1) - R[r][k];
+            X += w * C[b];
+          }
+          nodes[r] = pgt->transform(X, m.points_of_convex(cv));
+        }
+        size_type ic = res.add_convex_by_points(pgtq, nodes.begin());
+        if (ic >= cell_others.size()) cell_others.resize(ic + 1);
+        cell_others[ic] = others;
+        if (i == 0) first[cv] = ic;
+      }
+    }
+    // the regions: a convex gives its d+1 cells, its face f (opposite to
+    // the vertex f) the faces x_k = 0 of the cells of the other vertices,
+    // k the axis of the vertex f in the cell
+    for (dal::bv_visitor r(m.regions_index()); !r.finished(); ++r) {
+      for (getfem::mr_visitor it(m.region(r)); !it.finished(); ++it) {
+        size_type cv = it.cv();
+        dim_type d = m.trans_of_convex(cv)->dim();
+        if (!it.is_face()) {
+          for (size_type i = 0; i <= d; ++i) res.region(r).add(first[cv] + i);
+          continue;
+        }
+        short_type f = it.f();
+        for (size_type i = 0; i <= d; ++i) {
+          if (i == f) continue;
+          size_type icv = first[cv] + i;
+          size_type k = size_type(std::find(cell_others[icv].begin(),
+                                            cell_others[icv].end(), f)
+                                  - cell_others[icv].begin());
+          bgeot::pgeometric_trans pq = bgeot::parallelepiped_geotrans(d, 1);
+          bgeot::pconvex_structure cvs = pq->structure();
+          for (short_type fq = 0; fq < cvs->nb_faces(); ++fq) {
+            bool on = true;
+            for (size_type l = 0; l < cvs->nb_points_of_face(fq); ++l)
+              if (pq->convex_ref()->points()[cvs->ind_points_of_face(fq)[l]][k]
+                  != scalar_type(0)) on = false;
+            if (on) { res.region(r).add(icv, fq); break; }
+          }
+        }
+      }
+    }
+    out.clear();
+    out.copy_from(res);
+  }
+
 }  /* end of namespace getfem.                                             */

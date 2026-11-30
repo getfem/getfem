@@ -27,6 +27,7 @@ optpy = check_levelset.py                               \
         check_mesher_sizes.py                           \
         check_mesher_project.py                         \
         check_mesh_faces.py                             \
+        check_mesh_parallelepipeds.py                   \
         check_timestep.py                               \
         check_disabled_variable.py                      \
         demo_thermo_elasticity_electrical_coupling.py
@@ -50,6 +51,7 @@ EXTRA_DIST=                                       \
     check_mesher_sizes.py                         \
     check_mesher_project.py                       \
     check_mesh_faces.py                           \
+    check_mesh_parallelepipeds.py                 \
     check_timestep.py                             \
     check_disabled_variable.py                    \
     check_asm.py                                  \
