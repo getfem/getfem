@@ -1,0 +1,6 @@
+{#- The left column of the pages: the tree of the documentation, the part of
+    the current page open (layout.html, html_sidebars in conf.py) #}
+<nav class="gf-sidenav" aria-label="{{ _('Documentation') }}">
+  <p class="gf-aside-title">{%trans%}Documentation{%endtrans%}</p>
+  {{ toctree(collapse=True, maxdepth=3, titles_only=True, includehidden=True) }}
+</nav>
