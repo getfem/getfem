@@ -3,6 +3,7 @@
 
 .. list-table::
    :header-rows: 1
+   :widths: 32 32 10 10 16
 
    * - File
      - Name

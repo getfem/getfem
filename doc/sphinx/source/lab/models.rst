@@ -665,10 +665,10 @@ weights the stiffness at the new time: it is implicit),
 
 .. math::
 
-   M \big((1 - \alpha_m) A_{n+1} + \alpha_m A_n\big) = -G(U_n, V_n, t_n),
-   \quad U_{n+1} = U_n + \Delta t V_n + \Delta t^2 \big((\tfrac12 - \beta)
-   A_n + \beta A_{n+1}\big), \quad V_{n+1} = V_n + \Delta t
-   \big((1 - \gamma) A_n + \gamma A_{n+1}\big),
+   M \big((1 - \alpha_m) A_{n+1} + \alpha_m A_n\big) &= -G(U_n, V_n, t_n), \\
+   U_{n+1} &= U_n + \Delta t V_n + \Delta t^2 \big((\tfrac12 - \beta)
+   A_n + \beta A_{n+1}\big), \\
+   V_{n+1} &= V_n + \Delta t \big((1 - \gamma) A_n + \gamma A_{n+1}\big),
 
 with :math:`\alpha_m = (2\rho_b - 1)/(1 + \rho_b)`, :math:`\beta = (5 -
 3\rho_b)/((1 + \rho_b)^2(2 - \rho_b))`, :math:`\gamma = 3/2 - \alpha_m`.

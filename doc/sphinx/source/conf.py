@@ -30,6 +30,23 @@ user_preamble = '''
 \\usepackage{mathrsfs}
 \\usepackage{amsmath}
 \\usepackage{amssymb}
+% characters of the documentation of GetFEM Lab (menus, diagrams) for
+% pdflatex (xelatex and lualatex know them)
+\\ifdefined\\DeclareUnicodeCharacter
+\\DeclareUnicodeCharacter{2192}{\\ensuremath{\\rightarrow}}
+\\DeclareUnicodeCharacter{2212}{\\ensuremath{-}}
+\\DeclareUnicodeCharacter{25B8}{\\ensuremath{\\blacktriangleright}}
+\\DeclareUnicodeCharacter{25BA}{>}
+\\DeclareUnicodeCharacter{25BC}{v}
+\\DeclareUnicodeCharacter{2500}{-}
+\\DeclareUnicodeCharacter{2502}{|}
+\\DeclareUnicodeCharacter{250C}{+}
+\\DeclareUnicodeCharacter{2510}{+}
+\\DeclareUnicodeCharacter{2514}{+}
+\\DeclareUnicodeCharacter{2518}{+}
+\\DeclareUnicodeCharacter{2534}{+}
+\\DeclareUnicodeCharacter{252C}{+}
+\\fi
 % end user_preamble
 '''
 

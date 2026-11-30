@@ -158,7 +158,7 @@ def geometry_sources() -> str:
             "shows the fields below; the key is the one of the ``source`` object of the "
             "geometry in the model file.\n\n")
     out += _table(["Source", "Description", "Meshers"],
-                  [[f":ref:`{_lit(t)} <lab-ref-source-{t}>`", _esc(labels.get(t, t)),
+                  [[f":ref:`{t} <lab-ref-source-{t}>`", _esc(labels.get(t, t)),
                     ", ".join(_lit(x) for x, srcs in M.MESHERS.items() if t in srcs) or "those of its solid"]
                    for t in M.GEOMETRY_SOURCES], [20, 50, 30])
     for t in M.GEOMETRY_SOURCES:
@@ -444,7 +444,7 @@ def export_formats() -> str:
             "a mesh of the dimension of its space; curves and surfaces in a larger space get "
             "beam and shell types):\n\n")
     out += _table(["GetFEM geometric transformation", "Dimension", "Gmsh type", "Abaqus type"], rows,
-                  [55, 15, 15, 15])
+                  [70, 10, 10, 10])
     return out
 
 
@@ -482,7 +482,7 @@ def examples() -> str:
         mods = ", ".join(sorted({mod.get("type") for md in m.get("models", []) for mod in md.get("modules", [])}))
         rows.append([f":ref:`{f.name} <lab-example-{f.stem}>`", _esc(m.get("name", "")), geoms,
                      meshers_, mods])
-    out += _table(["File", "Name", "Geometries", "Meshers", "Modules"], rows)
+    out += _table(["File", "Name", "Geometries", "Meshers", "Modules"], rows, [32, 32, 10, 10, 16])
     return out
 
 
