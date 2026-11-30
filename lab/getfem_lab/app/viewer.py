@@ -87,7 +87,31 @@ def _load_plotter(parent):
     _quiet_matplotlib()
     if os.environ.get("GETFEM_LAB_OFFSCREEN_3D"):
         import pyvista as pv  # noqa: PLC0415
-        plotter = pv.Plotter(off_screen=True, window_size=(800, 600))
+
+        class LazyPlotter(pv.Plotter):
+            """An off-screen plotter which, like the embedded one, does not
+            render at each change (PyVista renders after each actor added
+            or removed, slow with a software OpenGL): only when an image is
+            asked for, or before a picking (flush)."""
+
+            _dirty = True
+
+            def render(self):
+                self._dirty = True
+
+            def flush(self):
+                if self._dirty:
+                    self._dirty = False
+                    if self._first_time:          # (the camera reset, as PyVista does)
+                        self._on_first_render_request()
+                    pv.Plotter.render(self)
+
+            def screenshot(self, *args, **kwargs):
+                self._dirty = True
+                self.flush()
+                return super().screenshot(*args, **kwargs)
+
+        plotter = LazyPlotter(off_screen=True, window_size=(800, 600))
         plotter.set_background("white", top="#dfe6ee")
         return plotter, QLabel("(off-screen 3D view)")
     from . import scene  # noqa: F401, PLC0415  (fails early if pyvista is missing)
@@ -519,6 +543,7 @@ class Viewer(QWidget):
         picker.SetTolerance(0.0005)
         picker.PickFromListOn()
         picker.AddPickList(actor)
+        getattr(self.plotter, "flush", lambda: None)()        # (off-screen: rendered when needed)
         if not picker.Pick(x, y, 0, self.plotter.renderer):
             return None
         cell = picker.GetCellId()
