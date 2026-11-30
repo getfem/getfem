@@ -2110,6 +2110,10 @@ namespace getfem {
     // normals of the constraints being independent (two constraints can
     // be on a same plane, for a union of boxes for instance)
     bool on_feature(base_node &Q, const dal::bit_vector &cts) {
+      // (first a cheap test at the given point: the normals of coincident
+      // constraints, the planes of a union of boxes for instance, are
+      // parallel everywhere)
+      if (!independent_normals(Q, cts)) return false;
       if (!pure_multi_constraint_projection(Q, cts)) return false;
       dal::bit_vector bv;
       (*dist)(Q, bv);
