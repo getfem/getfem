@@ -9,7 +9,7 @@ jobs:
     - name: master-sync
       uses: wei/git-sync@v2
       with:
-        source_repo: "https://https.git.savannah.gnu.org/git/getfem.git"
+        source_repo: "git://git.savannah.gnu.org/getfem.git"
         source_branch: "refs/heads/master"
         destination_repo: "git@github.com:getfem/getfem.git"
         destination_branch: "refs/heads/master"
@@ -17,7 +17,7 @@ jobs:
     - name: tag-sync
       uses: wei/git-sync@v2
       with:
-        source_repo: "https://https.git.savannah.gnu.org/git/getfem.git"
+        source_repo: "git://git.savannah.gnu.org/getfem.git"
         source_branch: "refs/tags/*"
         destination_repo: "git@github.com:getfem/getfem.git"
         destination_branch: "refs/tags/*"
