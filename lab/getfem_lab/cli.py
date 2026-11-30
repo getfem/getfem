@@ -32,7 +32,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import codegen, gwfl, mesher, model as M, runner
+from . import EXPERIMENTAL, codegen, gwfl, mesher, model as M, runner
 
 
 def _workdir(args) -> Path:
@@ -43,7 +43,7 @@ def parser() -> argparse.ArgumentParser:
     """The parser of the command line (also used to document it)."""
     p = argparse.ArgumentParser(prog="getfem_lab",
                                 description="Without a command (no argument, or a model file): "
-                                            "the graphical interface.")
+                                            "the graphical interface. " + EXPERIMENTAL)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def cmd(name, help_):

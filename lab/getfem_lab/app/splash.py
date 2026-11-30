@@ -28,7 +28,7 @@ from PySide6.QtCore import QObject, QProcess, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPixmap
 from PySide6.QtWidgets import QSplashScreen
 
-from .. import DESCRIPTION, __version__
+from .. import DESCRIPTION, EXPERIMENTAL, __version__
 
 DURATION_MS = 3000
 LOGO = Path(__file__).resolve().parent / "resources" / "logo_getfem.png"
@@ -139,7 +139,8 @@ class Splash(QSplashScreen):
 
         text((36, 60, 300, 50), 26, "GetFEM Lab", bold=True)
         text((38, 112, 320, 30), 12, title(getfem_version), color="#1f6f78")
-        text((38, 160, cls.W - 76, 70), 11.5, f"A graphical interface for GetFEM, {DESCRIPTION}.")
+        text((38, 146, cls.W - 76, 70), 11.5, f"A graphical interface for GetFEM, {DESCRIPTION}.")
+        text((38, 200, cls.W - 76, 50), 9.5, EXPERIMENTAL, bold=True, color="#b3261e")
         text((38, cls.H - 44, cls.W - 76, 20), 9, "Distributed under the GNU LGPL  ·  getfem.org",
              color="#5b6b78")
         p.end()

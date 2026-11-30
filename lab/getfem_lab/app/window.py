@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDia
                                QTabWidget,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import editing as E, geometry2d as G, mesher, model as M, parameters as P
+from .. import EXPERIMENTAL, editing as E, geometry2d as G, mesher, model as M, parameters as P
 from .jobs import GwflChecker, JobRunner
 from .plot import PlotPanel
 from .properties import PropertiesPanel
@@ -247,7 +247,13 @@ class MainWindow(QMainWindow):
         m.addAction(self.a_folder)
         m = bar.addMenu("&Help")
         m.addAction(self._action("&About", self.about))
+        m.addAction(self._action("&Experimental version", self.experimental))
         m.addAction(self._action("&License", self.license_info))
+
+        # a menu of its own, always visible: the interface is experimental
+        m = bar.addMenu("E&xperimental")
+        m.setObjectName("experimental")
+        m.addAction(self._action("&About this experimental version", self.experimental))
 
         tb = self.addToolBar("Main")
         tb.setObjectName("main_toolbar")
@@ -2143,7 +2149,16 @@ class MainWindow(QMainWindow):
                           f"<b>{title(version)}</b><p>A graphical interface for "
                           f"<a href='https://getfem.org'>GetFEM</a>, {DESCRIPTION}."
                           "<p>Distributed under the GNU LGPL, like GetFEM "
-                          "(<i>Help ▸ License</i>).")
+                          "(<i>Help ▸ License</i>)."
+                          f"<p><b>{EXPERIMENTAL}</b>")
+
+    def experimental(self) -> str:
+        """The notice of the experimental version, in a dialog; returns it."""
+        box = QMessageBox(QMessageBox.Icon.Warning, f"{APP_NAME}: experimental version", EXPERIMENTAL,
+                          QMessageBox.StandardButton.Close, self)
+        box.setObjectName("experimental")
+        box.exec()
+        return EXPERIMENTAL
 
     def license_info(self) -> str:
         """The license notice, in a dialog; returns its text."""

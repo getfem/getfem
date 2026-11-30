@@ -156,10 +156,12 @@ def test_main_with_splash_screen():
             original = QMessageBox.about
             QMessageBox.about = lambda parent, title, text: seen.setdefault("about", text)
             shown = QMessageBox.exec
-            QMessageBox.exec = lambda box: seen.setdefault("license", box.text())
+            QMessageBox.exec = lambda box: seen.setdefault("boxes", []).append(box.text())
+            seen["menus"] = [a.text() for a in win.menuBar().actions()]
             try:
                 win.about()
                 win.license_info()
+                win.experimental()
             finally:
                 QMessageBox.about = original
                 QMessageBox.exec = shown
@@ -184,8 +186,14 @@ def test_main_with_splash_screen():
     assert f"GetFEM Lab 0.1 on GetFEM {seen['version']}" in seen["about"]
     assert "rapid prototyping of complex multiphysics" in seen["about"]
     assert "Help ▸ License" in seen["about"]
-    assert "GNU Lesser General Public License" in seen["license"] and "GCC" in seen["license"]
-    assert "https://www.gnu.org/licenses/" in seen["license"]
+    license_text, experimental = seen["boxes"]
+    assert "GNU Lesser General Public License" in license_text and "GCC" in license_text
+    assert "https://www.gnu.org/licenses/" in license_text
+    # the experimental version: in a menu of its own, the About dialog, the command line
+    from getfem_lab import EXPERIMENTAL, cli
+    assert seen["menus"][-1] == "E&xperimental" and experimental == EXPERIMENTAL
+    assert "intended for version 6.0" in EXPERIMENTAL and EXPERIMENTAL in seen["about"]
+    assert EXPERIMENTAL in cli.parser().description
     for w in QApplication.instance().topLevelWidgets():
         w.close()
 

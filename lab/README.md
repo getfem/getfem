@@ -1,5 +1,9 @@
 # GetFEM Lab — a graphical user interface for GetFEM
 
+> **EXPERIMENTAL**: the first official version of the graphical user
+> interface is intended for version 6.0 of GetFEM. Until then, many things
+> may change (the interface, the model files, the scripts generated).
+
 A model file described in JSON is meshed, then translated into a readable
 GetFEM Python script, each step running in a separate process. The file
 follows the logic of GetFEM: shared definitions (parameters, materials,

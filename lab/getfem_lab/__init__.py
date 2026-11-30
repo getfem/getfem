@@ -18,6 +18,12 @@
 
 __version__ = "0.1"
 
+# Shown on the splash screen, in the Experimental menu and the About dialog of
+# the window, by the command line and at the top of the documentation.
+EXPERIMENTAL = ("EXPERIMENTAL: the first official version of the graphical user interface "
+                "is intended for version 6.0 of GetFEM. Until then, many things may change "
+                "(the interface, the model files, the scripts generated).")
+
 DESCRIPTION = ("a framework for rapid prototyping of complex multiphysics "
                "finite element models")
 
