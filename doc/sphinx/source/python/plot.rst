@@ -22,7 +22,7 @@ optional libraries, which are only imported when they are used:
 
 They can be installed with::
 
-  $ pip install matplotlib pyvista
+  pip install matplotlib pyvista
 
 In 3D, PyVista is used when it is available; otherwise the module falls back
 on Matplotlib with a warning (Matplotlib is slow for large surfaces and only
