@@ -2141,6 +2141,30 @@ namespace getfem {
                   scalar_type dist_point_hull = 4,
                   scalar_type boundary_threshold_flatness = 0.11);
 
+  /** The mesh of the boundary of the domain only (triangles in 3D,
+      segments in 2D, curved for K > 1): the boundary is sampled with the
+      size h0 (its edges and corners first in 3D), the volume is meshed
+      with elements growing away from it, then the outer faces of this
+      mesh are kept and improved (edge flips and smoothing on the
+      boundary). */
+  void build_surface_mesh(mesh &m, const pmesher_signed_distance& dist_,
+                          scalar_type h0,
+                          const std::vector<base_node> &fixed_points
+                          = std::vector<base_node>(), size_type K = 1,
+                          int noise = -1, size_type iter_max = 500,
+                          int prefind = 1, scalar_type dist_point_hull = 4,
+                          scalar_type boundary_threshold_flatness = 0.11);
+
+  /** The same with a size function (see build_mesh). */
+  void build_surface_mesh(mesh &m, const pmesher_signed_distance& dist_,
+                          scalar_type h0,
+                          const mesher_virtual_function &edge_len,
+                          const std::vector<base_node> &fixed_points
+                          = std::vector<base_node>(), size_type K = 1,
+                          int noise = -1, size_type iter_max = 500,
+                          int prefind = 1, scalar_type dist_point_hull = 4,
+                          scalar_type boundary_threshold_flatness = 0.11);
+
   // exported functions
   bool try_projection(const mesher_signed_distance& dist, base_node &X,
 		      bool on_surface = false);
