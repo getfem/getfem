@@ -63,4 +63,8 @@ Menus
    build the meshes, compute, stop, show the solve script, open the working
    folder.
 *Help*
-   about, license.
+   about, license, the experimental version.
+*Experimental*
+   the notice of the experimental version (the first official version of
+   the interface is intended for |gf| 6.0; until then, many things may
+   change).

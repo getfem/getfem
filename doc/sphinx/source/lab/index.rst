@@ -5,6 +5,13 @@
 User documentation of GetFEM Lab
 ################################
 
+.. warning::
+
+   **EXPERIMENTAL**: the first official version of the graphical user
+   interface is intended for version 6.0 of |gf|. Until then, many things
+   may change (the interface, the model files, the scripts generated):
+   use it, but do not build too much on it yet.
+
 GetFEM Lab, the graphical interface of |gf| (``getfem_lab``, in the ``lab``
 directory of the sources), builds a finite element model without writing a program:
 geometries, meshes, physics, solve and results are edited in a window, then
