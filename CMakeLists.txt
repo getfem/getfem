@@ -262,13 +262,11 @@ set(SOURCES
     src/bgeot_poly_composite.cc
     src/bgeot_rtree.cc
     src/bgeot_small_vector.cc
-    src/bgeot_sparse_tensors.cc
     src/bgeot_torus.cc
     src/dal_backtrace.cc
     src/dal_bit_vector.cc
     src/dal_singleton.cc
     src/dal_static_stored_objects.cc
-    src/getfem_assembling_tensors.cc
     src/getfem_contact_and_friction_common.cc
     src/getfem_contact_and_friction_integral.cc
     src/getfem_contact_and_friction_large_sliding.cc
@@ -299,11 +297,8 @@ set(SOURCES
     src/getfem_interpolation.cc
     src/getfem_interpolation_on_deformed_domains.cc
     src/getfem_level_set.cc
-    src/getfem_level_set_contact.cc
     src/getfem_linearized_plates.cc
     src/getfem_locale.cc
-    src/getfem_mat_elem.cc
-    src/getfem_mat_elem_type.cc
     src/getfem_mesh.cc
     src/getfem_mesher.cc
     src/getfem_mesh_fem.cc
@@ -402,7 +397,6 @@ set(HEADERS
     src/getfem/bgeot_poly.h
     src/getfem/bgeot_rtree.h
     src/getfem/bgeot_small_vector.h
-    src/getfem/bgeot_sparse_tensors.h
     src/getfem/bgeot_tensor.h
     src/getfem/bgeot_torus.h
     src/getfem/dal_backtrace.h
@@ -415,7 +409,6 @@ set(HEADERS
     src/getfem/dal_tas.h
     src/getfem/getfem_accumulated_distro.h
     src/getfem/getfem_assembling.h
-    src/getfem/getfem_assembling_tensors.h
     src/getfem/getfem_config.h
     src/getfem/getfem_contact_and_friction_common.h
     src/getfem/getfem_contact_and_friction_integral.h
@@ -447,12 +440,9 @@ set(HEADERS
     src/getfem/getfem_integration.h
     src/getfem/getfem_interpolated_fem.h
     src/getfem/getfem_interpolation.h
-    src/getfem/getfem_level_set_contact.h
     src/getfem/getfem_level_set.h
     src/getfem/getfem_linearized_plates.h
     src/getfem/getfem_locale.h
-    src/getfem/getfem_mat_elem.h
-    src/getfem/getfem_mat_elem_type.h
     src/getfem/getfem_mesher.h
     src/getfem/getfem_mesh_fem_global_function.h
     src/getfem/getfem_mesh_fem.h
@@ -576,7 +566,6 @@ if(ENABLE_PYTHON)
         interface/src/gf_mumps_context.cc
         interface/src/gf_mumps_context_set.cc
         interface/src/gf_mumps_context_get.cc
-        interface/src/gf_eltm.cc
         interface/src/gf_mesher_object.cc
         interface/src/gf_mesher_object_get.cc
         interface/src/gf_mesh.cc

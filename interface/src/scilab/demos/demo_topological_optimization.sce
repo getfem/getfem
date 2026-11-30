@@ -79,7 +79,7 @@ while(1)
   D   = abs(full(diag(M)));
   ind = find(D > 1E-8);
   mf  = gf_mesh_fem('partial', mf_basic, ind);
-  S   = gf_asm('volumic','V()+=comp()',mim);
+  S   = gf_asm('generic', mim, 0, '1', -1);
   printf('remaining surface:'); disp(S);
 
   // Problem definition (Laplace(u) + u = f)

@@ -224,9 +224,8 @@ if (option == 1):
                                                'mu', 'sigma_y', 'theta',
                                                'timestep');
   else:
-    md.add_fem_data('sigma', mf_sigma);
-    md.add_elastoplasticity_brick(mim, 'VM', 'u', 'Previous_u', 'lambda', 'mu',
-                                  'sigma_y', 'sigma');
+    raise RuntimeError("The old elastoplasticity brick has been removed "
+                       "in GetFEM 6.0, use use_small_strain_pl_brick = True")
 
 if (option == 2):
   if (use_small_strain_pl_brick):
@@ -487,15 +486,6 @@ for step in range(0, len(t)):
                                                    'u', 'xi', 'Epn', 'lambda',
                                                    'mu', 'sigma_y', 'theta',
                                                    'timestep');
-      else:
-        md.elastoplasticity_next_iter(mim, 'u', 'Previous_u', 'VM', 'lambda',
-                                      'mu', 'sigma_y', 'sigma')
-        plast = md.compute_plastic_part(mim, mf_vm, 'u', 'Previous_u', 'VM',
-                                        'lambda', 'mu', 'sigma_y',
-                                        'sigma')
-        # Compute Von Mises or Tresca stress
-        VM = md.compute_elastoplasticity_Von_Mises_or_Tresca('sigma', mf_vm,
-                                                             'Von Mises')
 
     if (option == 2):
       if (use_small_strain_pl_brick):
@@ -546,9 +536,7 @@ for step in range(0, len(t)):
 
     # Compute Von Mises and plastic part for graphical post-treatment
     if (do_export >= 2):
-        if (option == 1 and not(use_small_strain_pl_brick)):
-            sigma1 = 'sigma';
-        else:
+        if True:
             Ep ='Norm(Epn)'
             sigma1 = '(lambda*Trace(Sym(Grad_u))*Id(meshdim)+2*mu*(Sym(Grad_u)-Epn))'
             von_mises = 'sqrt(3/2)*Norm(Deviator('+sigma1+'))'

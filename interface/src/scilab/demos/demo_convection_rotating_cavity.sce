@@ -68,7 +68,7 @@ F = (gf_mesh_fem_get_eval(mf_d, list(list('0.5-y', 'x-0.5'))))';
 mim = gf_mesh_im(m, gf_integ('IM_TRIANGLE(6)'));
 
 // Matrices
-K = gf_asm('volumic', 'a=data(#2); M(#1,#1)+=comp(Grad(#1).Base(#1).vBase(#2))(:,i,:,j,i).a(j)', mim, mf_u, mf_d, F);
+K = gf_asm('generic', mim, 2, '(Grad_Test_u.V)*Test2_u', -1, 'u', 1, mf_u, zeros(gf_mesh_fem_get(mf_u, 'nbdof'),1), 'V', 0, mf_d, F);
 C = gf_asm('mass matrix', mim, mf_v);
 B = gf_asm('mass matrix', mim, mf_v, mf_u);
 

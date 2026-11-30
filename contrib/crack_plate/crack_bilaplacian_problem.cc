@@ -18,6 +18,7 @@
 
 ===========================================================================*/
 
+#include "getfem/getfem_generic_assembly.h"
 #include "crack_bilaplacian.h"
 #include "getfem/getfem_regular_meshes.h"
 #include "getfem/getfem_assembling.h" /* import assembly methods (and norms comp.) */
@@ -1226,20 +1227,17 @@ void asm_H2_semi_dist_map(const getfem::mesh_im &mim,
                           const getfem::mesh_fem &mf_P0, VEC1 &V,
                           getfem::mesh_region rg = getfem::mesh_region::all_convexes()) {
   mim.linked_mesh().intersect_with_mpi_region(rg);
-  getfem::generic_assembly assem;
-  assem.set("u1=data$1(#1); u2=data$2(#2); "
-            "V(#3)+=u1(i).u1(j).comp(Hess(#1).Hess(#1).Base(#3))(i,d,e,j,d,e,:)"
-            "+ u2(i).u2(j).comp(Hess(#2).Hess(#2).Base(#3))(i,d,e,j,d,e,:)"
-            "- 2*u1(i).u2(j).comp(Hess(#1).Hess(#2).Base(#3))(i,d,e,j,d,e,:)");
-
-  assem.push_mi(mim);
-  assem.push_mf(mf1);
-  assem.push_mf(mf2);
-  assem.push_mf(mf_P0);
-  assem.push_data(U1);
-  assem.push_data(U2);
-  assem.push_vec(V);
-  assem.assembly(rg);
+  getfem::ga_workspace workspace;
+  getfem::base_vector u1(gmm::vect_size(U1)), u2(gmm::vect_size(U2));
+  getfem::base_vector p0(mf_P0.nb_dof()), R(mf_P0.nb_dof());
+  gmm::copy(U1, u1); gmm::copy(U2, u2);
+  workspace.add_fem_constant("u1", mf1, u1);
+  workspace.add_fem_constant("u2", mf2, u2);
+  workspace.add_fem_variable("p0", mf_P0, gmm::sub_interval(0, p0.size()), p0);
+  workspace.add_expression("Norm_sqr(Hess_u1-Hess_u2)*Test_p0", mim, rg);
+  workspace.set_assembled_vector(R);
+  workspace.assembly(1);
+  gmm::add(R, V);
 }
 
 void bilaplacian_crack_problem::compute_H2_error_field(const plain_vector &U) {

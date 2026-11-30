@@ -68,9 +68,10 @@ gf_plot_mesh(m,'boundaries',40);
 disp('This is the mortar interface (press a key to continue)'); pause;
 
 indm=get(mfm, 'basic dof on region', MORTAR_BOUNDARY_OUT);
-expr = 'M(#1,#2)+=comp(vBase(#1).vBase(#2))(:,i,:,i)';
-M =   gf_asm('boundary', MORTAR_BOUNDARY_IN , expr, mim, mfm, mfu);
-M = M-gf_asm('boundary', MORTAR_BOUNDARY_OUT, expr, mim, mfm, mfu);
+expr = 'Test_m.Test2_u';
+vars = {'m', 1, mfm, zeros(get(mfm, 'nbdof'),1), 'u', 1, mfu, zeros(get(mfu, 'nbdof'),1), 'select_output', 'm', 'u'};
+M =   gf_asm('generic', mim, 2, expr, MORTAR_BOUNDARY_IN, vars{:});
+M = M-gf_asm('generic', mim, 2, expr, MORTAR_BOUNDARY_OUT, vars{:});
 M=M(indm, :);
 
 

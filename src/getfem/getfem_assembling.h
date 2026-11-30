@@ -41,7 +41,6 @@
 #ifndef GETFEM_ASSEMBLING_H__
 #define GETFEM_ASSEMBLING_H__
 
-#include "getfem_assembling_tensors.h"
 #include "getfem_generic_assembly.h"
 
 namespace getfem {

@@ -764,23 +764,6 @@ namespace getfemint {
 
 
 
-  /** This function return the right projection type chosen which could only
-      be for the moment the Von Mises projection. */
-  const getfem::pconstraints_projection &
-  abstract_constraints_projection_from_name(const std::string &projname) {
-
-    static getfem::pconstraints_projection
-      VM_proj = std::make_shared<getfem::VM_projection>();
-
-    if (cmd_strmatch(projname, "Von Mises") ||
-        cmd_strmatch(projname, "VM")) return VM_proj;
-
-    THROW_BADARG(projname <<
-                 " is not the name of a known constraints projection. \\"
-                 "Valid names are: Von mises or VM");
-
-    return VM_proj;
-  }
 
 
 

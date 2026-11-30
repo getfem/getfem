@@ -98,10 +98,10 @@ mim_int = gfMeshIm('levelset', mls, 'inside(a)', gf_integ(adapt_im));
 set(mim_int, 'integ', 4);
 
 % Some verifications
-A1=gf_asm('volumic','V()+=comp()',mim_bounddown);
-%A2=gf_asm('volumic','V()+=comp()',mim_bound2);
-A2=gf_asm('volumic','V()+=comp()',mim_boundup);
-V =gf_asm('volumic','V()+=comp()',mim_int);
+A1=gf_asm('generic', mim_bounddown, 0, '1', -1);
+%A2=gf_asm('generic', mim_bound2, 0, '1', -1);
+A2=gf_asm('generic', mim_boundup, 0, '1', -1);
+V =gf_asm('generic', mim_int, 0, '1', -1);
 if (N == 2)
   disp(sprintf('length : %g should be %g', A1, pi*R));
   disp(sprintf('length : %g should be %g', A2, 2*pi*R));

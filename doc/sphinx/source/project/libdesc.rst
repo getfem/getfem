@@ -35,7 +35,6 @@ described in section :ref:`dp-libdesc`.
    libdesc_mim
    libdesc_levelset
    libdesc_high_gen_assemb
-   libdesc_low_gen_assemb
    libdesc_model
    libdesc_cont
    libdesc_interface

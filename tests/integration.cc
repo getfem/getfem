@@ -21,7 +21,7 @@
 #include "getfem/getfem_integration.h"
 #include "getfem/bgeot_comma_init.h"
 #include "getfem/getfem_mesh_fem.h"
-#include "getfem/getfem_mat_elem.h"
+#include "getfem/getfem_generic_assembly.h"
 #include <iomanip>
 #include <map>
 using std::endl; using std::cout; using std::cerr;
@@ -95,23 +95,37 @@ static void check_method(const std::string& im_name, getfem::pintegration_method
   mf2.set_finite_element(m.convex_index(),
 			 getfem::classical_fem(pgt,short_type(k-k/2)));
 
-  getfem::pmat_elem_type pme
-    = getfem::mat_elem_product
-    (getfem::mat_elem_base(mf1.fem_of_element(0)),
-     getfem::mat_elem_base(mf2.fem_of_element(0)));
-  getfem::pmat_elem_computation pmec = getfem::mat_elem(pme, ppi, pgt);
-  base_tensor t;
+  // Elementary "mass" matrices between mf1 and mf2 on the element and on
+  // each face, computed with GWFL (exact integration methods are not
+  // supported by GWFL, so they are skipped).
+  if (ppi->type() != getfem::IM_APPROX) { cout << "skipped\n"; return; }
+  getfem::mesh_im mim(m);
+  mim.set_integration_method(m.convex_index(), ppi);
+  size_type n1 = mf1.nb_dof(), n2 = mf2.nb_dof();
+  auto elem_matrix = [&](const getfem::mesh_region &rg) {
+    getfem::ga_workspace workspace;
+    base_vector u1(n1), u2(n2);
+    workspace.add_fem_variable("u1", mf1, gmm::sub_interval(0, n1), u1);
+    workspace.add_fem_variable("u2", mf2, gmm::sub_interval(n1, n2), u2);
+    workspace.add_expression("Test_u1*Test2_u2", mim, rg);
+    getfem::model_real_sparse_matrix K(n1+n2, n1+n2);
+    workspace.set_assembled_matrix(K);
+    workspace.assembly(2);
+    base_vector t(n1*n2);
+    for (size_type i = 0; i < n1; ++i)
+      for (size_type j = 0; j < n2; ++j) t[i+j*n1] = K(i, n1+j);
+    return t;
+  };
 
   matrix_collection &mc = ME[pgt_K_f_idx(pgt,k)];
-  pmec->gen_compute(t, m.points_of_convex(0), 0);
-  mc.lst.push_back(t);
+  mc.lst.push_back(elem_matrix(getfem::mesh_region::all_convexes()));
   mc.im_names.push_back(im_name);
   
   for (short_type f = 0; f < m.structure_of_convex(0)->nb_faces(); ++f) {
-    pmec->gen_compute_on_face(t, m.points_of_convex(0), f, 0);
+    getfem::mesh_region rgf; rgf.add(0, f);
     std::stringstream s; s << im_name << "/FACE" << f;
     matrix_collection &mcf = ME[pgt_K_f_idx(pgt,k,f)];
-    mcf.lst.push_back(t);
+    mcf.lst.push_back(elem_matrix(rgf));
     mcf.im_names.push_back(s.str());
     cout << "F" << f << std::flush;
   }

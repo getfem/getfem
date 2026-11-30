@@ -96,7 +96,6 @@ nobase_include_HEADERS =                                   \
   getfem/bgeot_rtree.h                                     \
   getfem/bgeot_node_tab.h                                  \
   getfem/bgeot_small_vector.h                              \
-  getfem/bgeot_sparse_tensors.h                            \
   getfem/bgeot_tensor.h                                    \
   getfem/bgeot_comma_init.h                                \
   getfem/bgeot_torus.h                                     \
@@ -106,7 +105,6 @@ nobase_include_HEADERS =                                   \
   getfem/getfem_copyable_ptr.h                             \
   getfem/getfem_integration.h                              \
   getfem/getfem_assembling.h                               \
-  getfem/getfem_assembling_tensors.h                       \
   getfem/getfem_generic_assembly.h                         \
   getfem/getfem_generic_assembly_tree.h                    \
   getfem/getfem_generic_assembly_functions_and_operators.h \
@@ -126,8 +124,6 @@ nobase_include_HEADERS =                                   \
   getfem/getfem_mesh_fem_global_function.h                 \
   getfem/getfem_mesh_fem_sum.h                             \
   getfem/getfem_im_list.h                                  \
-  getfem/getfem_mat_elem.h                                 \
-  getfem/getfem_mat_elem_type.h                            \
   getfem/getfem_mesh.h                                     \
   getfem/getfem_mesh_region.h                              \
   getfem/getfem_mesh_fem.h                                 \
@@ -163,7 +159,6 @@ nobase_include_HEADERS =                                   \
   getfem/getfem_mesher.h                                   \
   getfem/getfem_convect.h                                  \
   getfem/getfem_deformable_mesh.h                          \
-  getfem/getfem_level_set_contact.h                        \
   getfem/getfem_im_data.h
 
 SRC =                                                      \
@@ -181,7 +176,6 @@ SRC =                                                      \
   bgeot_rtree.cc                                           \
   bgeot_node_tab.cc                                        \
   bgeot_small_vector.cc                                    \
-  bgeot_sparse_tensors.cc                                  \
   bgeot_torus.cc                                           \
   bgeot_poly.cc                                            \
   bgeot_poly_composite.cc                                  \
@@ -202,8 +196,6 @@ SRC =                                                      \
   getfem_fem_global_function.cc                            \
   getfem_mesh_fem_global_function.cc                       \
   getfem_fem_composite.cc                                  \
-  getfem_mat_elem.cc                                       \
-  getfem_mat_elem_type.cc                                  \
   getfem_level_set.cc                                      \
   getfem_locale.cc                                         \
   getfem_mesh_level_set.cc                                 \
@@ -221,7 +213,6 @@ SRC =                                                      \
   getfem_interpolation.cc                                  \
   getfem_error_estimate.cc                                 \
   getfem_export.cc                                         \
-  getfem_assembling_tensors.cc                             \
   getfem_generic_assembly_tree.cc                          \
   getfem_generic_assembly_functions_and_operators.cc       \
   getfem_generic_assembly_semantic.cc                      \
@@ -239,7 +230,6 @@ SRC =                                                      \
   getfem_contact_and_friction_large_sliding.cc             \
   getfem_plasticity.cc                                     \
   getfem_omp.cc                                            \
-  getfem_level_set_contact.cc                              \
   getfem_im_data.cc                                        \
   getfem_continuation.cc
 #  getfem_enumeration_dof_para.cc

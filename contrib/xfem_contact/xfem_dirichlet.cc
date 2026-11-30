@@ -25,6 +25,7 @@
  */
 
 #include "getfem/getfem_assembling.h" /* import assembly methods      */
+#include "getfem/getfem_generic_assembly.h"
 #include "getfem/getfem_export.h"     /* export functions             */
 #include "getfem/getfem_derivatives.h"
 #include "getfem/getfem_regular_meshes.h"
@@ -285,10 +286,13 @@ void test_mim(getfem::mesh_im_level_set &mim, getfem::mesh_fem &mf_rhs,
     plain_vector V(nbdof), W(1);
     std::fill(V.begin(), V.end(), 1.0);
 
-    getfem::generic_assembly assem("u=data(#1); V()+=comp(Base(#1))(i).u(i);");
-    assem.push_mi(mim); assem.push_mf(mf_rhs); assem.push_data(V);
-    assem.push_vec(W);
-    assem.assembly(getfem::mesh_region::all_convexes());
+    {
+      getfem::ga_workspace workspace;
+      workspace.add_fem_constant("u", mf_rhs, V);
+      workspace.add_expression("u", mim);
+      workspace.assembly(0);
+      W[0] = workspace.assembled_potential();
+    }
     double exact(0), R2 = Radius*Radius, R3 = R2*Radius;
     switch (N) {
       case 1: exact = bound ? 1.0 : 2.0*Radius; break;
@@ -307,34 +311,31 @@ void test_mim(getfem::mesh_im_level_set &mim, getfem::mesh_fem &mf_rhs,
  */
 
 
-template<typename VECT1> class level_set_unit_normal
-  : public getfem::nonlinear_elem_term {
-  const getfem::mesh_fem &mf;
-  std::vector<scalar_type> U;
-  size_type N;
-  base_matrix gradU;
-  bgeot::base_vector coeff;
-  bgeot::multi_index sizes_;
-public:
-  level_set_unit_normal(const getfem::mesh_fem &mf_, const VECT1 &U_)
-    : mf(mf_), U(mf_.nb_basic_dof()), N(mf_.linked_mesh().dim()),
-      gradU(1, N) {
-    sizes_.resize(1); sizes_[0] = short_type(N);
-    mf.extend_vector(U_, U);
-  }
-  const bgeot::multi_index &sizes(size_type) const {  return sizes_; }
-  virtual void compute(getfem::fem_interpolation_context& ctx,
-                       bgeot::base_tensor &t) {
-    size_type cv = ctx.convex_num();
-    coeff.resize(mf.nb_basic_dof_of_element(cv));
-    gmm::copy
-      (gmm::sub_vector(U,gmm::sub_index(mf.ind_basic_dof_of_element(cv))),
-       coeff);
-    ctx.pf()->interpolation_grad(ctx, coeff, gradU, 1);
-    scalar_type norm = gmm::vect_norm2(gmm::mat_row(gradU, 0));
-    for (size_type i = 0; i < N; ++i) t[i] = gradU(0, i) / norm;
-  }
-};
+/* Assembly of a matrix term involving the unit normal to the level set
+   (macro N in the expression, N = Grad(ls)/|Grad(ls)|), written
+   with GWFL. The expression should use the test functions Test_r (rows,
+   on mf_r) and Test2_c (columns, on mf_c). */
+template<class MAT>
+void asm_level_set_normal_term
+(const MAT &RM_, const getfem::mesh_im &mim, const getfem::mesh_fem &mf_r,
+ const getfem::mesh_fem &mf_c, getfem::level_set &ls, const std::string &expr,
+ const getfem::mesh_region &rg) {
+  MAT &RM = const_cast<MAT &>(RM_);
+  size_type nr = mf_r.nb_dof(), nc = mf_c.nb_dof();
+  getfem::ga_workspace workspace;
+  gmm::sub_interval Ir(0, nr), Ic(nr, nc);
+  plain_vector r(nr), c(nc);
+  workspace.add_fem_variable("r", mf_r, Ir, r);
+  workspace.add_fem_variable("c", mf_c, Ic, c);
+  workspace.add_fem_constant("ls", ls.get_mesh_fem(), ls.values());
+  workspace.add_macro("N", "(Normalized(Grad_ls))");
+  workspace.add_expression(expr, mim, rg);
+  getfem::model_real_sparse_matrix K(nr+nc, nr+nc);
+  workspace.set_assembled_matrix(K);
+  workspace.assembly(2);
+  gmm::add(gmm::sub_matrix(K, Ir, Ic), RM);
+}
+
 
 
 template<class MAT>
@@ -342,20 +343,8 @@ void asm_stabilization_mixed_term
 (const MAT &RM_, const getfem::mesh_im &mim, const getfem::mesh_fem &mf,
  const getfem::mesh_fem &mf_mult, getfem::level_set &ls,
  const getfem::mesh_region &rg = getfem::mesh_region::all_convexes()) {
-  MAT &RM = const_cast<MAT &>(RM_);
-
-  level_set_unit_normal<std::vector<scalar_type> >
-    nterm(ls.get_mesh_fem(), ls.values());
-
-  getfem::generic_assembly assem("t=comp(Base(#2).Grad(#1).NonLin(#3));"
-                                 "M(#2, #1)+= t(:,:,i,i)");
-  assem.push_mi(mim);
-  assem.push_mf(mf);
-  assem.push_mf(mf_mult);
-  assem.push_mf(ls.get_mesh_fem());
-  assem.push_mat(RM);
-  assem.push_nonlinear_term(&nterm);
-  assem.assembly(rg);
+  asm_level_set_normal_term(RM_, mim, mf_mult, mf, ls,
+                            "Test_r*(Grad_Test2_c.N)", rg);
 }
 
 
@@ -364,20 +353,8 @@ void asm_stabilization_symm_term
 (const MAT &RM_, const getfem::mesh_im &mim, const getfem::mesh_fem &mf,
  getfem::level_set &ls,
  const getfem::mesh_region &rg = getfem::mesh_region::all_convexes()) {
-  MAT &RM = const_cast<MAT &>(RM_);
-
-  level_set_unit_normal<std::vector<scalar_type> >
-    nterm(ls.get_mesh_fem(), ls.values());
-
-  getfem::generic_assembly
-    assem("t=comp(Grad(#1).NonLin(#2).Grad(#1).NonLin(#2));"
-          "M(#1, #1)+= sym(t(:,i,i,:,j,j))");
-  assem.push_mi(mim);
-  assem.push_mf(mf);
-  assem.push_mf(ls.get_mesh_fem());
-  assem.push_mat(RM);
-  assem.push_nonlinear_term(&nterm);
-  assem.assembly(rg);
+  asm_level_set_normal_term(RM_, mim, mf, mf, ls,
+                            "(Grad_Test_r.N)*(Grad_Test2_c.N)", rg);
 }
 
 
@@ -391,14 +368,13 @@ void asm_patch_vector
 (const VEC &RM_, const getfem::mesh_im &mim, const getfem::mesh_fem &mf_mult,
  const getfem::mesh_region &rg = getfem::mesh_region::all_convexes()) {
   VEC &RM = const_cast<VEC &>(RM_);
-
-  getfem::generic_assembly assem("t=comp(Base(#1)); V(#1)+= t(:);");
-  assem.push_mi(mim);
-  assem.push_mf(mf_mult);
-  assem.push_vec(RM);
-  // assem.set("RM(#1)+=comp(Base(#1))()");
-  assem.assembly(rg);
-
+  getfem::ga_workspace workspace;
+  plain_vector u(mf_mult.nb_dof()), V(mf_mult.nb_dof());
+  workspace.add_fem_variable("u", mf_mult, gmm::sub_interval(0, u.size()), u);
+  workspace.add_expression("Test_u", mim, rg);
+  workspace.set_assembled_vector(V);
+  workspace.assembly(1);
+  gmm::add(V, RM);
 }
 /**************************************************************/
 /* assembling patch matrix                                     */

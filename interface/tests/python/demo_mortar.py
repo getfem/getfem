@@ -88,9 +88,11 @@ m.set_region(MORTAR_BOUNDARY_IN, b_in)
 m.set_region(MORTAR_BOUNDARY_OUT, b_out)
 
 indm = mfm.basic_dof_on_region(MORTAR_BOUNDARY_OUT)
-expr = 'M(#1,#2)+=comp(vBase(#1).vBase(#2))(:,i,:,i)'
-M =   gf.asm_boundary(MORTAR_BOUNDARY_IN, expr, mim, mfm, mfu)
-M = M-gf.asm_boundary(MORTAR_BOUNDARY_OUT, expr, mim, mfm, mfu)
+expr = 'Test_m.Test2_u'
+vars = ('m', 1, mfm, np.zeros(mfm.nbdof()), 'u', 1, mfu, np.zeros(mfu.nbdof()),
+        'select_output', 'm', 'u')
+M =   gf.asm_generic(mim, 2, expr, MORTAR_BOUNDARY_IN, *vars)
+M = M-gf.asm_generic(mim, 2, expr, MORTAR_BOUNDARY_OUT, *vars)
 M = gf.Spmat('copy', M, indm, list(range(M.size()[1])))
 
 md = gf.Model('real')

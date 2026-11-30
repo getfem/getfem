@@ -109,7 +109,7 @@ mfu0 = gf_mesh_fem(m,2); gf_mesh_fem_set(mfu0, 'fem', gf_fem('FEM_QK(2,3)'));
 mfdu = gf_mesh_fem(m,1); gf_mesh_fem_set(mfdu, 'fem', gf_fem('FEM_QK_DISCONTINUOUS(2,2)'));
 mf_mult = gf_mesh_fem(m,2); gf_mesh_fem_set(mf_mult, 'fem', gf_fem('FEM_QK(2,1)'));
 
-A = gf_asm('volumic','V()+=comp()',mim_bound)
+A = gf_asm('generic', mim_bound, 0, '1', -1)
 
 //printf('generating first plot\n');
 //h = scf(); 

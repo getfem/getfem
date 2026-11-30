@@ -21,6 +21,7 @@
 
 #include "getfem/getfem_models.h"
 #include "getfem/getfem_nonlinear_elasticity.h"
+#include <atomic>
 #include "getfem/getfem_generic_assembly.h"
 
 namespace getfem {
@@ -945,93 +946,6 @@ namespace getfem {
 
 
   //=========================================================================
-  //
-  //  Nonlinear elasticity (old) Brick
-  //
-  //=========================================================================
-
-  struct nonlinear_elasticity_brick : public virtual_brick {
-
-    phyperelastic_law AHL;
-
-    virtual void asm_real_tangent_terms(const model &md, size_type /* ib */,
-                                        const model::varnamelist &vl,
-                                        const model::varnamelist &dl,
-                                        const model::mimlist &mims,
-                                        model::real_matlist &matl,
-                                        model::real_veclist &vecl,
-                                        model::real_veclist &,
-                                        size_type region,
-                                        build_version version) const {
-      GMM_ASSERT1(mims.size() == 1,
-                  "Nonlinear elasticity brick need a single mesh_im");
-      GMM_ASSERT1(vl.size() == 1,
-                  "Nonlinear elasticity brick need a single variable");
-      GMM_ASSERT1(dl.size() == 1,
-                  "Wrong number of data for nonlinear elasticity brick, "
-                  << dl.size() << " should be 1 (vector).");
-      GMM_ASSERT1(matl.size() == 1,  "Wrong number of terms for nonlinear "
-                  "elasticity brick");
-
-      const model_real_plain_vector &u = md.real_variable(vl[0]);
-      const mesh_fem &mf_u = *(md.pmesh_fem_of_variable(vl[0]));
-
-      const mesh_fem *mf_params = md.pmesh_fem_of_variable(dl[0]);
-      const model_real_plain_vector &params = md.real_variable(dl[0]);
-      const mesh_im &mim = *mims[0];
-
-      size_type sl = gmm::vect_size(params);
-      if (mf_params) sl = sl * mf_params->get_qdim() / mf_params->nb_dof();
-      GMM_ASSERT1(sl == AHL->nb_params(), "Wrong number of coefficients for the "
-                  "nonlinear constitutive elastic law");
-
-      mesh_region rg(region);
-      mf_u.linked_mesh().intersect_with_mpi_region(rg);
-
-      if (version & model::BUILD_MATRIX) {
-        gmm::clear(matl[0]);
-        GMM_TRACE2("Nonlinear elasticity stiffness matrix assembly");
-        asm_nonlinear_elasticity_tangent_matrix
-          (matl[0], mim, mf_u, u, mf_params, params, *AHL, rg);
-      }
-
-
-      if (version & model::BUILD_RHS) {
-        asm_nonlinear_elasticity_rhs(vecl[0], mim,
-                                     mf_u, u, mf_params, params, *AHL, rg);
-        gmm::scale(vecl[0], scalar_type(-1));
-      }
-
-    }
-
-    nonlinear_elasticity_brick(const phyperelastic_law &AHL_)
-      : AHL(AHL_) {
-      set_flags("Nonlinear elasticity brick", false /* is linear*/,
-                true /* is symmetric */, true /* is coercive */,
-                true /* is real */, false /* is complex */);
-    }
-
-  };
-
-  //=========================================================================
-  //  Add a nonlinear elasticity brick.
-  //=========================================================================
-
-  // Deprecated brick
-  size_type add_nonlinear_elasticity_brick
-  (model &md, const mesh_im &mim, const std::string &varname,
-   const phyperelastic_law &AHL, const std::string &dataname,
-   size_type region) {
-    pbrick pbr = std::make_shared<nonlinear_elasticity_brick>(AHL);
-
-    model::termlist tl;
-    tl.push_back(model::term_description(varname, varname, true));
-    model::varnamelist dl(1, dataname);
-    model::varnamelist vl(1, varname);
-    return md.add_brick(pbr, vl, dl, tl, model::mimlist(1,&mim), region);
-  }
-
-  //=========================================================================
   //  Von Mises or Tresca stress computation.
   //=========================================================================
 
@@ -1205,83 +1119,6 @@ namespace getfem {
       std::copy(sigmahathat.begin(), sigmahathat.end(), SIGMA.begin()+i*N*N);
     }
   }
-
-
-
-  // ----------------------------------------------------------------------
-  //
-  // Nonlinear incompressibility brick
-  //
-  // ----------------------------------------------------------------------
-
-  struct nonlinear_incompressibility_brick : public virtual_brick {
-
-    virtual void asm_real_tangent_terms(const model &md, size_type,
-                                        const model::varnamelist &vl,
-                                        const model::varnamelist &dl,
-                                        const model::mimlist &mims,
-                                        model::real_matlist &matl,
-                                        model::real_veclist &vecl,
-                                        model::real_veclist &veclsym,
-                                        size_type region,
-                                        build_version version) const {
-
-      GMM_ASSERT1(matl.size() == 2,  "Wrong number of terms for nonlinear "
-                  "incompressibility brick");
-      GMM_ASSERT1(dl.size() == 0, "Nonlinear incompressibility brick need no "
-                  "data");
-      GMM_ASSERT1(mims.size() == 1, "Nonlinear incompressibility brick need a "
-                  "single mesh_im");
-      GMM_ASSERT1(vl.size() == 2, "Wrong number of variables for nonlinear "
-                  "incompressibility brick");
-
-      const mesh_fem &mf_u = md.mesh_fem_of_variable(vl[0]);
-      const mesh_fem &mf_p = md.mesh_fem_of_variable(vl[1]);
-      const model_real_plain_vector &u = md.real_variable(vl[0]);
-      const model_real_plain_vector &p = md.real_variable(vl[1]);
-      const mesh_im &mim = *mims[0];
-      mesh_region rg(region);
-      mim.linked_mesh().intersect_with_mpi_region(rg);
-
-      if (version & model::BUILD_MATRIX) {
-        gmm::clear(matl[0]);
-        gmm::clear(matl[1]);
-        asm_nonlinear_incomp_tangent_matrix(matl[0], matl[1],
-                                            mim, mf_u, mf_p, u, p, rg);
-      }
-
-      if (version & model::BUILD_RHS) {
-        asm_nonlinear_incomp_rhs(vecl[0], veclsym[1], mim, mf_u, mf_p,u,p, rg);
-        gmm::scale(vecl[0], scalar_type(-1));
-        gmm::scale(veclsym[1], scalar_type(-1));
-      }
-    }
-
-
-    nonlinear_incompressibility_brick() {
-      set_flags("Nonlinear incompressibility brick",
-                false /* is linear*/,
-                true /* is symmetric */, false /* is coercive */,
-                true /* is real */, false /* is complex */);
-    }
-
-
-  };
-
-  size_type add_nonlinear_incompressibility_brick
-  (model &md, const mesh_im &mim, const std::string &varname,
-   const std::string &multname, size_type region) {
-    pbrick pbr = std::make_shared<nonlinear_incompressibility_brick>();
-    model::termlist tl;
-    tl.push_back(model::term_description(varname, varname, true));
-    tl.push_back(model::term_description(varname, multname, true));
-    model::varnamelist vl(1, varname);
-    vl.push_back(multname);
-    model::varnamelist dl;
-    return md.add_brick(pbr, vl, dl, tl, model::mimlist(1, &mim), region);
-  }
-
-
 
 
 
@@ -2339,6 +2176,48 @@ namespace getfem {
     return add_nonlinear_term
       (md, mim, expr, region, true, false,
        "Finite strain incompressibility brick");
+  }
+
+  // ----------------------------------------------------------------------
+  //
+  // Nonlinear elasticity brick with an arbitrary hyperelastic law
+  // object (previously based on the low-level generic assembly). The law
+  // is registered as a GWFL operator with a unique name.
+  //
+  // ----------------------------------------------------------------------
+
+  size_type add_nonlinear_elasticity_brick
+  (model &md, const mesh_im &mim, const std::string &varname,
+   const phyperelastic_law &AHL, const std::string &dataname,
+   size_type region) {
+    static std::atomic<size_type> law_counter(0);
+    size_type N = mim.linked_mesh().dim();
+    const mesh_fem *mf = md.pmesh_fem_of_variable(varname);
+    GMM_ASSERT1(mf, "Nonlinear elasticity brick can only be applied on "
+                "fem variables");
+    GMM_ASSERT1(mf->get_qdim() == N, "Nonlinear elasticity brick can only be "
+                "applied on a fem variable having the same dimension as the "
+                "mesh");
+    std::string lawname = "Hyperelastic_law_object_"
+      + std::to_string(law_counter++);
+    ga_predef_operator_tab &PREDEF_OPERATORS
+      = dal::singleton<ga_predef_operator_tab>::instance();
+    PREDEF_OPERATORS.add_method(lawname + "_PK2",
+                                std::make_shared<AHL_wrapper_sigma>(AHL));
+    std::string test_varname
+      = "Test_" + sup_previous_and_dot_to_varname(varname);
+    std::string expr = "((Id(meshdim)+Grad_"+varname+")*(" + lawname
+      + "_PK2(Grad_"+varname+","+dataname+"))):Grad_" + test_varname;
+    return add_nonlinear_term
+      (md, mim, expr, region, true, false,
+       "Nonlinear elasticity brick (hyperelastic law object)");
+  }
+
+  size_type add_nonlinear_incompressibility_brick
+  (model &md, const mesh_im &mim, const std::string &varname,
+   const std::string &multname, size_type region) {
+    return add_finite_strain_incompressibility_brick(md, mim, varname,
+                                                     multname, region);
   }
 
   void compute_finite_strain_elasticity_Von_Mises

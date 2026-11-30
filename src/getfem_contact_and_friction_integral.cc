@@ -629,109 +629,283 @@ namespace getfem {
 
   //=========================================================================
   //
-  //  Non linear term used for contact between non-matching meshes bricks.
+  //  Contact between non-matching meshes in a GWFL workspace.
+  //
+  //  The displacement of the second (mortar) body is given through a
+  //  mesh_fem `mf_u2_proj` built on the first mesh with a projected_fem.
+  //  The normal (pointing outwards from the first body) and the gap given
+  //  by the projection are computed at the integration points and stored
+  //  as im_data constants `cno` and `obs`. The same GWFL contact operators
+  //  as for the rigid obstacle case are then used, with the relative
+  //  displacement u1-u2 in place of u.
   //
   //=========================================================================
 
-  void contact_nonmatching_meshes_nonlinear_term::prepare
-  (fem_interpolation_context& ctx, size_type nb) {
+  class ga_contact_nonmatching_meshes {
+    base_vector U1, U2, lambda, ca, r, alpha, WT1, WT2, no, gap;
+    base_vector f_coeff, tau_adh, tresca_lim;
+    gmm::sub_interval Iu1, Iu2, Ilambda, Ica;
+    const mesh_im &mim;
+    const mesh_region rg;
+    std::unique_ptr<im_data> imd_no, imd_gap;
 
-    size_type cv = ctx.convex_num();
-
-    // - this method is called for nb=4,3,2,1 corresponding to
-    //   NonLin(#i0,#i1,#i2,#i3,#i4) before the compute() method is called
-    //   for i0
-    // - in each call ctx.pf() corresponds to the fem of the cv convex
-    //   on the i4,i3,i2 and i1 mesh_fem respectively
-    // - this method expects that i1,i2,i3 and i4 mesh_fems will correspond
-    //   to mf_u1, mf_u2, mf_lambda and mf_coeff
-
-    switch (nb) { // last is computed first
-    case 1 : // calculate [un] and [zt] interpolating [U1],[WT1] on [mf_u1]
-             // and subtracting [un] and [zt] calculated on [mf_u2]
-      slice_vector_on_basic_dof_of_element(mf_u1, U1, cv, coeff);
-      ctx.pf()->interpolation(ctx, coeff, V, N);
-      {
-        scalar_type un1 = gmm::vect_sp(V, no);
-        if (!contact_only) {
-          if (gmm::vect_size(WT1) == gmm::vect_size(U1)) {
-            slice_vector_on_basic_dof_of_element(mf_u1, WT1, cv, coeff);
-            ctx.pf()->interpolation(ctx, coeff, auxN, N);
-            auxN -= gmm::vect_sp(auxN, no) * no;
-            zt = ((V - un1 * no) - auxN) * (r * alpha) - zt; // = zt1 - zt2 , with zt = r*alpha*(u_T-w_T)
-          } else {
-            zt = (V - un1 * no) * (r * alpha) - zt;          // = zt1 - zt2 , with zt = r*alpha*u_T
-          }
-        }
-        un = un1 - un; // = un1 - un2
-      }
-      break;
-
-    case 2 : // calculate [g] and [no]
-             // calculate [ln] and [lt] from [lnt] and [no]
-             // calculate [un] and [zt] interpolating [U2],[WT2] on [mf_u2]
-      {
-        const projected_fem &pfe = dynamic_cast<const projected_fem&>(*ctx.pf());
-        pfe.projection_data(ctx, no, g);
-        gmm::scale(no, scalar_type(-1)); // pointing outwards from mf_u1
-      }
-
-      if (!contact_only && pmf_lambda) {
-        ln = gmm::vect_sp(lnt, no);
-        lt = lnt - ln * no;
-      }
-
-      slice_vector_on_basic_dof_of_element(mf_u2, U2, cv, coeff);
-      ctx.pf()->interpolation(ctx, coeff, V, N);
-      un = gmm::vect_sp(V, no);
-      if (!contact_only) {
-        if (gmm::vect_size(WT2) == gmm::vect_size(U2)) {
-          slice_vector_on_basic_dof_of_element(mf_u2, WT2, cv, coeff);
-          ctx.pf()->interpolation(ctx, coeff, auxN, N);
-          auxN -= gmm::vect_sp(auxN, no) * no;
-          zt = ((V - un * no) - auxN) * (r * alpha); // zt = r*alpha*(u_T-w_T)
-        } else {
-          zt = (V - un * no) * (r * alpha);          // zt = r*alpha*u_T
-        }
-      }
-      break;
-
-    case 3 : // calculate [ln] or [lnt] interpolating [lambda] on [mf_lambda]
-      if (pmf_lambda) {
-        slice_vector_on_basic_dof_of_element(*pmf_lambda, lambda, cv, coeff);
-        if (contact_only) {
-          ctx.pf()->interpolation(ctx, coeff, aux1, 1);
-          ln = aux1[0];
-        } else {
-          ctx.pf()->interpolation(ctx, coeff, lnt, N);
-        }
-      }
-      break;
-
-    case 4 : // calculate [f_coeff] interpolating [friction_coeff] on [mf_coeff]
-             // calculate [tau_adh] interpolating [tau_adhesion] on [mf_coeff]
-             // calculate [tresca_lim] interpolating [tresca_limit] on [mf_coeff]
-      GMM_ASSERT1(!contact_only, "Invalid friction option");
-      if (pmf_coeff) {
-        slice_vector_on_basic_dof_of_element(*pmf_coeff, friction_coeff, cv, coeff);
-        ctx.pf()->interpolation(ctx, coeff, aux1, 1);
-        f_coeff = aux1[0];
-        if (gmm::vect_size(tau_adhesion)) {
-          slice_vector_on_basic_dof_of_element(*pmf_coeff, tau_adhesion, cv, coeff);
-          ctx.pf()->interpolation(ctx, coeff, aux1, 1);
-          tau_adh = aux1[0];
-          if (gmm::vect_size(tresca_limit)) {
-            slice_vector_on_basic_dof_of_element(*pmf_coeff, tresca_limit, cv, coeff);
-            ctx.pf()->interpolation(ctx, coeff, aux1, 1);
-            tresca_lim = aux1[0];
-          }
-        }
-      }
-      break;
-
-    default : GMM_ASSERT1(false, "Invalid option");
+  public:
+    ga_workspace workspace;
+    std::string term(size_type option) const {
+      return contact_term_name(option) + "(cno,clnt,czt,cun,obs,cln,cf,ctau,"
+        "ctresca,calpha,cr)";
     }
+    const gmm::sub_interval &interval_u1() const { return Iu1; }
+    const gmm::sub_interval &interval_u2() const { return Iu2; }
+    const gmm::sub_interval &interval_lambda() const { return Ilambda; }
+    const gmm::sub_interval &interval_ca() const { return Ica; }
+    size_type size() const
+    { return std::max(Ica.last(), std::max(Ilambda.last(), Iu2.last())); }
 
+    void add(const std::string &expr)
+    { workspace.add_expression(expr, mim, rg, 0); }
+
+    ga_contact_nonmatching_meshes
+    (const mesh_im &mim_, const mesh_region &rg_,
+     const mesh_fem &mf_u1, const base_vector &U1_,
+     const mesh_fem &mf_u2_proj, const base_vector &U2_,
+     const mesh_fem *pmf_lambda, const base_vector *lambda_,
+     bool contact_only, const mesh_fem *pmf_coeff = 0,
+     const base_vector *f_coeffs = 0, scalar_type r_ = scalar_type(0),
+     scalar_type alpha_ = scalar_type(1), const base_vector *WT1_ = 0,
+     const base_vector *WT2_ = 0, const mesh_fem *pmf_ca = 0)
+      : U1(U1_), U2(U2_), r(1, r_), alpha(1, alpha_),
+        Iu1(0, mf_u1.nb_dof()), Iu2(Iu1.last(), mf_u2_proj.nb_dof()),
+        Ilambda(Iu2.last(), pmf_lambda ? pmf_lambda->nb_dof() : 0),
+        Ica(Ilambda.last(), pmf_ca ? pmf_ca->nb_dof() : 0),
+        mim(mim_), rg(rg_) {
+
+      size_type N = mf_u1.linked_mesh().dim();
+      GMM_ASSERT1(mf_u1.get_qdim() == N, "wrong qdim for the 1st mesh_fem");
+      GMM_ASSERT1(mf_u2_proj.get_qdim() == N,
+                  "wrong qdim for the 2nd mesh_fem");
+      workspace.add_fem_variable("u1", mf_u1, Iu1, U1);
+      workspace.add_fem_variable("u2", mf_u2_proj, Iu2, U2);
+      workspace.add_fixed_size_constant("cr", r);
+      workspace.add_fixed_size_constant("calpha", alpha);
+
+      // Normal and gap given by the projection, at the integration points
+      GMM_ASSERT1(rg.id() != size_type(-1), "Contact between nonmatching "
+                  "meshes needs a mesh region stored in the mesh");
+      bgeot::multi_index sz_no(1); sz_no[0] = N;
+      imd_no = std::make_unique<im_data>(mim, sz_no, rg.id());
+      imd_gap = std::make_unique<im_data>(mim, rg.id());
+      const projected_fem *ppf = 0;
+      for (mr_visitor v(rg, mim.linked_mesh()); !v.finished(); ++v) {
+        ppf = dynamic_cast<const projected_fem *>
+          (mf_u2_proj.fem_of_element(v.cv()).get());
+        if (ppf) break;
+      }
+      GMM_ASSERT1(ppf, "The second mesh_fem should be defined with a "
+                  "projected_fem on the contact region");
+      size_type nbpt = imd_no->nb_filtered_index();
+      base_vector X;
+      {
+        ga_workspace wsX;
+        wsX.add_interpolation_expression("X", mim, rg);
+        ga_interpolation_im_data(wsX, *imd_no, X);
+      }
+      GMM_ASSERT1(gmm::vect_size(X) == N * nbpt, "Internal error");
+      no.resize(N * nbpt); gap.resize(nbpt);
+      base_node pt(N), nn(N);
+      for (size_type k = 0; k < nbpt; ++k) {
+        gmm::copy(gmm::sub_vector(X, gmm::sub_interval(k*N, N)), pt);
+        ppf->projection_data(pt, nn, gap[k]);
+        for (size_type i = 0; i < N; ++i)  // pointing outwards from body 1
+          no[k*N+i] = -nn[i];
+      }
+      workspace.add_im_data("cno", *imd_no, no);
+      workspace.add_im_data("obs", *imd_gap, gap);
+      workspace.add_macro("cun", "((u1-u2).cno)");
+
+      if (pmf_lambda) {
+        lambda = *lambda_;
+        workspace.add_fem_variable("lambda", *pmf_lambda, Ilambda, lambda);
+        workspace.add_macro("cln", contact_only ? "lambda" : "(lambda.cno)");
+      } else
+        workspace.add_macro("cln", "0");
+      workspace.add_macro("clnt", (pmf_lambda && !contact_only)
+                          ? "lambda" : "(0*cno)");
+
+      if (pmf_ca) {
+        ca.resize(pmf_ca->nb_dof());
+        workspace.add_fem_variable("ca", *pmf_ca, Ica, ca);
+      }
+
+      tau_adh.assign(1, scalar_type(0));
+      tresca_lim.assign(1, gmm::default_max(scalar_type()));
+      f_coeff.assign(1, scalar_type(0));
+      if (!contact_only && pmf_coeff) {
+        size_type nbd = pmf_coeff->nb_dof();
+        size_type ncoeffs = gmm::vect_size(*f_coeffs)/nbd;
+        GMM_ASSERT1(ncoeffs >= 1 && ncoeffs <= 3,
+                    "Wrong vector dimension for friction coefficients");
+        base_vector *cf[3] = {&f_coeff, &tau_adh, &tresca_lim};
+        for (size_type i = 0; i < 3; ++i) {
+          cf[i]->resize(nbd);
+          if (i < ncoeffs)
+            gmm::copy(gmm::sub_vector(*f_coeffs,
+                                      gmm::sub_slice(i, nbd, ncoeffs)),
+                      *(cf[i]));
+          else
+            std::fill(cf[i]->begin(), cf[i]->end(),
+                      (i == 1) ? scalar_type(0)
+                               : gmm::default_max(scalar_type()));
+        }
+        workspace.add_fem_constant("cf", *pmf_coeff, f_coeff);
+        workspace.add_fem_constant("ctau", *pmf_coeff, tau_adh);
+        workspace.add_fem_constant("ctresca", *pmf_coeff, tresca_lim);
+      } else {
+        if (!contact_only) {
+          f_coeff[0] = (*f_coeffs)[0];
+          if (gmm::vect_size(*f_coeffs) > 1) tau_adh[0] = (*f_coeffs)[1];
+          if (gmm::vect_size(*f_coeffs) > 2) tresca_lim[0] = (*f_coeffs)[2];
+        }
+        workspace.add_fixed_size_constant("cf", f_coeff);
+        workspace.add_fixed_size_constant("ctau", tau_adh);
+        workspace.add_fixed_size_constant("ctresca", tresca_lim);
+      }
+
+      workspace.add_macro("cPt", "(Id(meshdim)-cno@cno)");
+      std::string zt = "(0*cno)";
+      if (!contact_only) {
+        if (WT1_ && WT2_ && gmm::vect_size(*WT1_) == gmm::vect_size(U1)
+            && gmm::vect_size(*WT2_) == gmm::vect_size(U2)) {
+          WT1 = *WT1_; WT2 = *WT2_;
+          workspace.add_fem_constant("cwt1", mf_u1, WT1);
+          workspace.add_fem_constant("cwt2", mf_u2_proj, WT2);
+          zt = "(cr*calpha*(cPt*((u1-cwt1)-(u2-cwt2))))";
+        } else
+          zt = "(cr*calpha*(cPt*(u1-u2)))";
+      }
+      workspace.add_macro("czt", zt);
+    }
+  };
+
+  // Test function of the relative displacement u1 - u2
+  static const std::string jump_test("(Test_u1-Test_u2)");
+  static const std::string jump_test2("(Test2_u1-Test2_u2)");
+
+  template<typename MAT>
+  static void asm_contact_nonmatching_tangent
+  (ga_contact_nonmatching_meshes &ct, MAT &Ku1l, MAT &Klu1, MAT &Ku2l,
+   MAT &Klu2, MAT &Kll, MAT &Ku1u1, MAT &Ku2u2, MAT &Ku1u2, MAT *Ku2u1) {
+    model_real_sparse_matrix K(ct.size(), ct.size());
+    ct.workspace.set_assembled_matrix(K);
+    ct.workspace.assembly(2);
+    const gmm::sub_interval &I1 = ct.interval_u1(), &I2 = ct.interval_u2();
+    const gmm::sub_interval &Il = ct.interval_lambda();
+    if (gmm::mat_nrows(Ku1l)) gmm::add(gmm::sub_matrix(K, I1, Il), Ku1l);
+    if (gmm::mat_nrows(Klu1)) gmm::add(gmm::sub_matrix(K, Il, I1), Klu1);
+    if (gmm::mat_nrows(Ku2l)) gmm::add(gmm::sub_matrix(K, I2, Il), Ku2l);
+    if (gmm::mat_nrows(Klu2)) gmm::add(gmm::sub_matrix(K, Il, I2), Klu2);
+    if (gmm::mat_nrows(Kll)) gmm::add(gmm::sub_matrix(K, Il, Il), Kll);
+    if (gmm::mat_nrows(Ku1u1)) gmm::add(gmm::sub_matrix(K, I1, I1), Ku1u1);
+    if (gmm::mat_nrows(Ku2u2)) gmm::add(gmm::sub_matrix(K, I2, I2), Ku2u2);
+    if (gmm::mat_nrows(Ku1u2)) gmm::add(gmm::sub_matrix(K, I1, I2), Ku1u2);
+    if (Ku2u1 && gmm::mat_nrows(*Ku2u1))
+      gmm::add(gmm::sub_matrix(K, I2, I1), *Ku2u1);
+  }
+
+  template<typename VECT1>
+  static void asm_contact_nonmatching_rhs
+  (ga_contact_nonmatching_meshes &ct, VECT1 &Ru1, VECT1 &Ru2, VECT1 *Rl) {
+    base_vector V(ct.size());
+    ct.workspace.set_assembled_vector(V);
+    ct.workspace.assembly(1);
+    gmm::add(gmm::sub_vector(V, ct.interval_u1()), Ru1);
+    gmm::add(gmm::sub_vector(V, ct.interval_u2()), Ru2);
+    if (Rl) gmm::add(gmm::sub_vector(V, ct.interval_lambda()), *Rl);
+  }
+
+  void asm_nonmatching_meshes_normal_source_term_
+  (base_vector &R, const mesh_im &mim, const mesh_fem &mf_u1,
+   const mesh_fem &mf_u2_proj, const mesh_fem &mf_lambda,
+   const base_vector &lambda, const mesh_region &rg) {
+    bool contact_only = (mf_lambda.get_qdim() == 1);
+    base_vector U1(mf_u1.nb_dof()), U2(mf_u2_proj.nb_dof()), dummy_f(1);
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1, mf_u2_proj, U2,
+                                     &mf_lambda, &lambda, contact_only, 0,
+                                     contact_only ? 0 : &dummy_f);
+    ct.add(ct.term(RHS_U_V1) + ".Test_u1");
+    base_vector V(ct.size());
+    ct.workspace.set_assembled_vector(V);
+    ct.workspace.assembly(1);
+    gmm::copy(gmm::sub_vector(V, ct.interval_u1()), R);
+  }
+
+  scalar_type asm_nonmatching_meshes_contact_area_
+  (const mesh_im &mim, const mesh_fem &mf_u1, const base_vector &U1,
+   const mesh_fem &mf_u2_proj, const base_vector &U2_proj,
+   const mesh_region &rg_, scalar_type threshold_factor,
+   const mesh_fem *mf_lambda, const base_vector *lambda,
+   scalar_type threshold_pressure_factor) {
+
+    mesh_region rg(rg_);
+    if (!rg.get_parent_mesh()) rg.from_mesh(mim.linked_mesh());
+    mesh_fem mf_ca(mf_u1.linked_mesh());
+    mf_ca.set_classical_finite_element(rg.index(), 1);
+
+    base_vector mesh_size(mf_ca.nb_dof()), mesh_size2(mf_ca.nb_dof());
+    asm_contact_base_integral(mesh_size2, mim, mf_ca, rg);
+    for (dal::bv_visitor_c dof(mf_ca.basic_dof_on_region(rg));
+         !dof.finished(); ++dof)
+      mesh_size[dof] = sqrt(mesh_size2[dof]);
+
+    base_vector threshold(mf_ca.nb_dof());
+    if (mf_lambda && lambda) {
+      base_vector pressure(mf_ca.nb_dof()), dummy_f(1);
+      bool contact_only = (mf_lambda->get_qdim() == 1);
+      {
+        ga_contact_nonmatching_meshes
+          ct(mim, rg, mf_u1, U1, mf_u2_proj, U2_proj, mf_lambda, lambda,
+             contact_only, 0, contact_only ? 0 : &dummy_f, scalar_type(0),
+             scalar_type(1), 0, 0, &mf_ca);
+        ct.add(ct.term(CONTACT_PRESSURE) + "*Test_ca");
+        base_vector V(ct.size());
+        ct.workspace.set_assembled_vector(V);
+        ct.workspace.assembly(1);
+        gmm::copy(gmm::sub_vector(V, ct.interval_ca()), pressure);
+      }
+      for (dal::bv_visitor_c dof(mf_ca.basic_dof_on_region(rg));
+           !dof.finished(); ++dof)
+        pressure[dof] /= mesh_size2[dof];
+
+      // in areas where pressure is clearly non-zero set a low threshold
+      // in order to avoid false negative contact detection
+      scalar_type threshold_pressure(threshold_pressure_factor *
+                                     gmm::vect_norminf(pressure));
+      gmm::copy(gmm::scaled(mesh_size, scalar_type(-1)), threshold);
+      for (getfem::mr_visitor v(rg); !v.finished(); ++v) {
+        size_type nbdof = mf_ca.nb_basic_dof_of_face_of_element(v.cv(), v.f());
+        mesh_fem::ind_dof_face_ct::const_iterator
+          itdof = mf_ca.ind_basic_dof_of_face_of_element(v.cv(), v.f()).begin();
+        bool all_positive = true;
+        for (size_type k=0; k < nbdof; ++k, ++itdof)
+          if (pressure[*itdof] < threshold_pressure)
+            { all_positive = false; break; }
+        if (!all_positive) {
+          itdof = mf_ca.ind_basic_dof_of_face_of_element(v.cv(), v.f()).begin();
+          for (size_type k=0; k < nbdof; ++k, ++itdof)
+            threshold[*itdof] = threshold_factor * mesh_size[*itdof];
+        }
+      }
+    }
+    else
+      gmm::copy(gmm::scaled(mesh_size, threshold_factor), threshold);
+
+    // compute the total contact area
+    // remark: the CONTACT_FLAG option misuses lambda as a threshold field
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1, mf_u2_proj, U2_proj,
+                                     &mf_ca, &threshold, true);
+    ct.add(ct.term(CONTACT_FLAG));
+    ct.workspace.assembly(0);
+    return ct.workspace.assembled_potential();
   }
 
 
@@ -1448,54 +1622,25 @@ namespace getfem {
     size_type subterm3 = (option == 3) ? K_LL_V2 : K_LL_V1;
     size_type subterm4 = (option == 2) ? K_UU_V2 : K_UU_V1;
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm1(subterm1, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda),
-      nterm2(subterm2, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda),
-      nterm3(subterm3, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda),
-      nterm4(subterm4, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda);
-
-    getfem::generic_assembly assem;
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2));
+    base_vector l_(gmm::vect_size(lambda));
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_); gmm::copy(lambda, l_);
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     &mf_lambda, &l_, true, 0, 0, r);
     switch (option) {
     case 1: case 3:
-      assem.set
-       ("M$1(#1,#3)+=comp(NonLin$1(#1,#1,#2,#3).vBase(#1).Base(#3))(i,:,i,:); " // U1L
-        "M$2(#3,#1)+=comp(NonLin$2(#1,#1,#2,#3).Base(#3).vBase(#1))(i,:,:,i); " // LU1
-        "M$3(#2,#3)+=comp(NonLin$1(#1,#1,#2,#3).vBase(#2).Base(#3))(i,:,i,:); " // U2L
-        "M$4(#3,#2)+=comp(NonLin$2(#1,#1,#2,#3).Base(#3).vBase(#2))(i,:,:,i); " // LU2
-        "M$5(#3,#3)+=comp(NonLin$3(#1,#1,#2,#3).Base(#3).Base(#3))(i,:,:)");    // LL
+      ct.add("(" + ct.term(subterm1) + "." + jump_test + ")*Test2_lambda");
+      ct.add("(" + ct.term(subterm2) + "." + jump_test2 + ")*Test_lambda");
+      ct.add(ct.term(subterm3) + "*Test_lambda*Test2_lambda");
       break;
     case 2:
-      assem.set
-       ("M$1(#1,#3)+=comp(NonLin$2(#1,#1,#2,#3).vBase(#1).Base(#3))(i,:,i,:); "      // U1L
-        "M$3(#2,#3)+=comp(NonLin$2(#1,#1,#2,#3).vBase(#2).Base(#3))(i,:,i,:); "      // U2L
-        "M$5(#3,#3)+=comp(NonLin$3(#1,#1,#2,#3).Base(#3).Base(#3))(i,:,:); "         // LL
-        "M$6(#1,#1)+=comp(NonLin$4(#1,#1,#2,#3).vBase(#1).vBase(#1))(i,j,:,i,:,j); " // U1U1
-        "M$7(#2,#2)+=comp(NonLin$4(#1,#1,#2,#3).vBase(#2).vBase(#2))(i,j,:,i,:,j); " // U2U2
-        "M$8(#1,#2)+=comp(NonLin$4(#1,#1,#2,#3).vBase(#1).vBase(#2))(i,j,:,i,:,j)"); // U1U2
+      ct.add("(" + ct.term(subterm2) + "." + jump_test + ")*Test2_lambda");
+      ct.add(ct.term(subterm3) + "*Test_lambda*Test2_lambda");
+      ct.add(jump_test + ".(" + ct.term(subterm4) + "*" + jump_test2 + ")");
       break;
     }
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-    assem.push_mf(mf_lambda);
-    assem.push_nonlinear_term(&nterm1);
-    assem.push_nonlinear_term(&nterm2);
-    assem.push_nonlinear_term(&nterm3);
-    assem.push_nonlinear_term(&nterm4);
-    assem.push_mat(Ku1l);
-    assem.push_mat(Klu1);
-    assem.push_mat(Ku2l);
-    assem.push_mat(Klu2);
-    assem.push_mat(Kll);
-    assem.push_mat(Ku1u1);
-    assem.push_mat(Ku2u2);
-    assem.push_mat(Ku1u2);
-    assem.assembly(rg);
-
-    gmm::scale(Ku2l, scalar_type(-1));
-    if (option != 2) // Klu2 was calculated
-      gmm::scale(Klu2, scalar_type(-1));
-    gmm::scale(Ku1u2, scalar_type(-1));
+    asm_contact_nonmatching_tangent(ct, Ku1l, Klu1, Ku2l, Klu2, Kll,
+                                    Ku1u1, Ku2u2, Ku1u2, (MAT *)(0));
   }
 
   template<typename MAT, typename VEC>
@@ -1528,67 +1673,26 @@ namespace getfem {
     default : GMM_ASSERT1(false, "Incorrect option");
     }
 
-    size_type subterm4 = K_UU_FRICT_V3;
-
-    contact_nonmatching_meshes_nonlinear_term
-      nterm1(subterm1, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda,
-             pmf_coeff, f_coeffs, alpha, WT1, WT2),
-      nterm2(subterm2, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda,
-             pmf_coeff, f_coeffs, alpha, WT1, WT2),
-      nterm3(subterm3, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda,
-             pmf_coeff, f_coeffs, alpha, WT1, WT2),
-      nterm4(subterm4, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda,
-             pmf_coeff, f_coeffs, alpha, WT1, WT2);
-
-    const std::string aux_fems = pmf_coeff ? "#1,#2,#3,#4" : "#1,#2,#3";
-
-    getfem::generic_assembly assem;
-    switch (option) {
-    case 1: case 3: case 4:
-      assem.set
-       ("M$1(#1,#3)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#1).vBase(#3))(i,j,:,i,:,j); " // U1L
-        "M$2(#3,#1)+=comp(NonLin$2(#1," + aux_fems + ").vBase(#3).vBase(#1))(i,j,:,j,:,i); " // LU1
-        "M$3(#2,#3)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#2).vBase(#3))(i,j,:,i,:,j); " // U2L
-        "M$4(#3,#2)+=comp(NonLin$2(#1," + aux_fems + ").vBase(#3).vBase(#2))(i,j,:,j,:,i); " // LU2
-        "M$5(#3,#3)+=comp(NonLin$3(#1," + aux_fems + ").vBase(#3).vBase(#3))(i,j,:,i,:,j)"); // LL
-      break;
-    case 2:
-      assem.set
-       ("M$1(#1,#3)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#1).vBase(#3))(i,j,:,i,:,j); " // U1L
-        "M$2(#3,#1)+=comp(NonLin$2(#1," + aux_fems + ").vBase(#3).vBase(#1))(i,j,:,j,:,i); " // LU1
-        "M$3(#2,#3)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#2).vBase(#3))(i,j,:,i,:,j); " // U2L
-        "M$4(#3,#2)+=comp(NonLin$2(#1," + aux_fems + ").vBase(#3).vBase(#2))(i,j,:,j,:,i); " // LU2
-        "M$5(#3,#3)+=comp(NonLin$3(#1," + aux_fems + ").vBase(#3).vBase(#3))(i,j,:,i,:,j); " // LL
-        "M$6(#1,#1)+=comp(NonLin$4(#1," + aux_fems + ").vBase(#1).vBase(#1))(i,j,:,i,:,j); " // U1U1
-        "M$7(#2,#2)+=comp(NonLin$4(#1," + aux_fems + ").vBase(#2).vBase(#2))(i,j,:,i,:,j); " // U2U2
-        "M$8(#1,#2)+=comp(NonLin$4(#1," + aux_fems + ").vBase(#1).vBase(#2))(i,j,:,i,:,j); " // U1U2
-        "M$9(#2,#1)+=comp(NonLin$4(#1," + aux_fems + ").vBase(#2).vBase(#1))(i,j,:,i,:,j)"); // U2U1
-      break;
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2));
+    base_vector l_(gmm::vect_size(lambda)), f_(gmm::vect_size(*f_coeffs));
+    base_vector WT1_, WT2_;
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_); gmm::copy(lambda, l_);
+    gmm::copy(*f_coeffs, f_);
+    if (WT1 && WT2) {
+      gmm::resize(WT1_, gmm::vect_size(*WT1)); gmm::copy(*WT1, WT1_);
+      gmm::resize(WT2_, gmm::vect_size(*WT2)); gmm::copy(*WT2, WT2_);
     }
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-    assem.push_mf(mf_lambda);
-    if (pmf_coeff)
-      assem.push_mf(*pmf_coeff);
-    assem.push_nonlinear_term(&nterm1);
-    assem.push_nonlinear_term(&nterm2);
-    assem.push_nonlinear_term(&nterm3);
-    assem.push_nonlinear_term(&nterm4);
-    assem.push_mat(Ku1l);
-    assem.push_mat(Klu1);
-    assem.push_mat(Ku2l);
-    assem.push_mat(Klu2);
-    assem.push_mat(Kll);
-    assem.push_mat(Ku1u1);
-    assem.push_mat(Ku2u2);
-    assem.push_mat(Ku1u2);
-    assem.push_mat(Ku2u1);
-    assem.assembly(rg);
-
-    gmm::scale(Ku2l, scalar_type(-1));
-    gmm::scale(Klu2, scalar_type(-1));
-    gmm::scale(Ku1u2, scalar_type(-1));
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     &mf_lambda, &l_, false, pmf_coeff, &f_,
+                                     r, alpha, &WT1_, &WT2_);
+    ct.add(jump_test + ".(" + ct.term(subterm1) + "*Test2_lambda)");
+    ct.add(jump_test2 + ".(" + ct.term(subterm2) + "*Test_lambda)");
+    ct.add("Test_lambda.(" + ct.term(subterm3) + "*Test2_lambda)");
+    if (option == 2)
+      ct.add(jump_test + ".(" + ct.term(K_UU_FRICT_V3) + "*" + jump_test2
+             + ")");
+    asm_contact_nonmatching_tangent(ct, Ku1l, Klu1, Ku2l, Klu2, Kll,
+                                    Ku1u1, Ku2u2, Ku1u2, &Ku2u1);
   }
 
   template<typename VECT1>
@@ -1609,26 +1713,14 @@ namespace getfem {
     }
     size_type subterm2 = (option == 3) ? RHS_L_V2 : RHS_L_V1;
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm1(subterm1, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda),
-      nterm2(subterm2, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda);
-
-    getfem::generic_assembly assem;
-    assem.set("V$1(#1)+=comp(NonLin$1(#1,#1,#2,#3).vBase(#1))(i,:,i); "
-              "V$2(#2)+=comp(NonLin$1(#1,#1,#2,#3).vBase(#2))(i,:,i); "
-              "V$3(#3)+=comp(NonLin$2(#1,#1,#2,#3).Base(#3))(i,:)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-    assem.push_mf(mf_lambda);
-    assem.push_nonlinear_term(&nterm1);
-    assem.push_nonlinear_term(&nterm2);
-    assem.push_vec(Ru1);
-    assem.push_vec(Ru2);
-    assem.push_vec(Rl);
-    assem.assembly(rg);
-
-    gmm::scale(Ru2, scalar_type(-1));
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2));
+    base_vector l_(gmm::vect_size(lambda));
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_); gmm::copy(lambda, l_);
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     &mf_lambda, &l_, true, 0, 0, r);
+    ct.add(ct.term(subterm1) + "." + jump_test);
+    ct.add(ct.term(subterm2) + "*Test_lambda");
+    asm_contact_nonmatching_rhs(ct, Ru1, Ru2, &Rl);
   }
 
   template<typename VECT1>
@@ -1652,32 +1744,21 @@ namespace getfem {
     default : GMM_ASSERT1(false, "Incorrect option");
     }
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm1(subterm1, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda,
-             pmf_coeff, f_coeffs, alpha, WT1, WT2),
-      nterm2(subterm2, r, mf_u1, U1, mf_u2, U2, &mf_lambda, &lambda,
-             pmf_coeff, f_coeffs, alpha, WT1, WT2);
-
-    const std::string aux_fems = pmf_coeff ? "#1,#2,#3,#4" : "#1,#2,#3";
-
-    getfem::generic_assembly assem;
-    assem.set("V$1(#1)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#1))(i,:,i); "
-              "V$2(#2)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#2))(i,:,i); "
-              "V$3(#3)+=comp(NonLin$2(#1," + aux_fems + ").vBase(#3))(i,:,i)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-    assem.push_mf(mf_lambda);
-    if (pmf_coeff)
-      assem.push_mf(*pmf_coeff);
-    assem.push_nonlinear_term(&nterm1);
-    assem.push_nonlinear_term(&nterm2);
-    assem.push_vec(Ru1);
-    assem.push_vec(Ru2);
-    assem.push_vec(Rl);
-    assem.assembly(rg);
-
-    gmm::scale(Ru2, scalar_type(-1));
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2));
+    base_vector l_(gmm::vect_size(lambda)), f_(gmm::vect_size(*f_coeffs));
+    base_vector WT1_, WT2_;
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_); gmm::copy(lambda, l_);
+    gmm::copy(*f_coeffs, f_);
+    if (WT1 && WT2) {
+      gmm::resize(WT1_, gmm::vect_size(*WT1)); gmm::copy(*WT1, WT1_);
+      gmm::resize(WT2_, gmm::vect_size(*WT2)); gmm::copy(*WT2, WT2_);
+    }
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     &mf_lambda, &l_, false, pmf_coeff, &f_,
+                                     r, alpha, &WT1_, &WT2_);
+    ct.add(ct.term(subterm1) + "." + jump_test);
+    ct.add(ct.term(subterm2) + ".Test_lambda");
+    asm_contact_nonmatching_rhs(ct, Ru1, Ru2, &Rl);
   }
 
   struct integral_contact_nonmatching_meshes_brick : public virtual_brick {
@@ -2004,8 +2085,10 @@ namespace getfem {
       tl.push_back(model::term_description(multname, multname, true));     // 4: LL
       tl.push_back(model::term_description(varname_u1, varname_u1, true)); // 5: U1U1
       tl.push_back(model::term_description(varname_u2, varname_u2, true)); // 6: U2U2
-      tl.push_back(model::term_description(varname_u1, varname_u2, true)); // 7: U1U2
-      tl.push_back(model::term_description(varname_u2, varname_u1, true)); // 8: U2U1
+      // U1U2 and U2U1 are both given, so they are not symmetric terms
+      // (otherwise they would be counted twice)
+      tl.push_back(model::term_description(varname_u1, varname_u2, false)); // 7: U1U2
+      tl.push_back(model::term_description(varname_u2, varname_u1, false)); // 8: U2U1
       break;
     default : GMM_ASSERT1(false,
                           "Incorrect option for integral contact brick");
@@ -2047,28 +2130,17 @@ namespace getfem {
    const getfem::mesh_fem *pmf_lambda, const VECT1 *lambda,
    const scalar_type r, const mesh_region &rg, int option = 1) {
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm((option == 1) ? K_UU_V1 : K_UU_V2, r,
-            mf_u1, U1, mf_u2, U2, pmf_lambda, lambda);
-
-    const std::string aux_fems = pmf_lambda ? "#1,#2,#3" : "#1,#2";
-
-    getfem::generic_assembly assem;
-    assem.set("M$1(#1,#1)+=comp(NonLin(#1," + aux_fems + ").vBase(#1).vBase(#1))(i,j,:,i,:,j); "
-              "M$2(#2,#2)+=comp(NonLin(#1," + aux_fems + ").vBase(#2).vBase(#2))(i,j,:,i,:,j); "
-              "M$3(#1,#2)+=comp(NonLin(#1," + aux_fems + ").vBase(#1).vBase(#2))(i,j,:,i,:,j)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-    if (pmf_lambda)
-      assem.push_mf(*pmf_lambda);
-    assem.push_nonlinear_term(&nterm);
-    assem.push_mat(Ku1u1);
-    assem.push_mat(Ku2u2);
-    assem.push_mat(Ku1u2);
-    assem.assembly(rg);
-
-    gmm::scale(Ku1u2, scalar_type(-1));
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2)), l_;
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_);
+    if (lambda) { gmm::resize(l_, gmm::vect_size(*lambda)); gmm::copy(*lambda, l_); }
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     pmf_lambda, lambda ? &l_ : 0, true, 0, 0,
+                                     r);
+    ct.add(jump_test + ".(" + ct.term((option == 1) ? K_UU_V1 : K_UU_V2)
+           + "*" + jump_test2 + ")");
+    MAT dummy(0, 0);
+    asm_contact_nonmatching_tangent(ct, dummy, dummy, dummy, dummy, dummy,
+                                    Ku1u1, Ku2u2, Ku1u2, (MAT *)(0));
   }
 
   template<typename VECT1>
@@ -2080,25 +2152,14 @@ namespace getfem {
    const getfem::mesh_fem *pmf_lambda, const VECT1 *lambda,
    scalar_type r, const mesh_region &rg, int option = 1) {
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm((option == 1) ? RHS_U_V5 : RHS_U_V2, r,
-            mf_u1, U1, mf_u2, U2, pmf_lambda, lambda);
-
-    const std::string aux_fems = pmf_lambda ? "#1,#2,#3": "#1,#2";
-    getfem::generic_assembly assem;
-    assem.set("V$1(#1)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#1))(i,:,i); "
-              "V$2(#2)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#2))(i,:,i)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-    if (pmf_lambda)
-      assem.push_mf(*pmf_lambda);
-    assem.push_nonlinear_term(&nterm);
-    assem.push_vec(Ru1);
-    assem.push_vec(Ru2);
-    assem.assembly(rg);
-
-    gmm::scale(Ru2, scalar_type(-1));
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2)), l_;
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_);
+    if (lambda) { gmm::resize(l_, gmm::vect_size(*lambda)); gmm::copy(*lambda, l_); }
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     pmf_lambda, lambda ? &l_ : 0, true, 0, 0,
+                                     r);
+    ct.add(ct.term((option == 1) ? RHS_U_V5 : RHS_U_V2) + "." + jump_test);
+    asm_contact_nonmatching_rhs(ct, Ru1, Ru2, (VECT1 *)(0));
   }
 
 
@@ -2120,39 +2181,21 @@ namespace getfem {
     case 3 : subterm =  K_UU_FRICT_V5; break;
     }
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm(subterm, r, mf_u1, U1, mf_u2, U2, pmf_lambda, lambda,
-            pmf_coeff, f_coeffs, alpha, WT1, WT2);
-
-    const std::string aux_fems = pmf_coeff ? "#1,#2,#3,#4"
-                                           : (pmf_lambda ? "#1,#2,#3": "#1,#2");
-
-    getfem::generic_assembly assem;
-    assem.set("M$1(#1,#1)+=comp(NonLin(#1," + aux_fems + ").vBase(#1).vBase(#1))(i,j,:,i,:,j); "
-              "M$2(#2,#2)+=comp(NonLin(#1," + aux_fems + ").vBase(#2).vBase(#2))(i,j,:,i,:,j); "
-              "M$3(#1,#2)+=comp(NonLin(#1," + aux_fems + ").vBase(#1).vBase(#2))(i,j,:,i,:,j); "
-              "M$4(#2,#1)+=comp(NonLin(#1," + aux_fems + ").vBase(#2).vBase(#1))(i,j,:,i,:,j)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-
-    if (pmf_lambda)
-      assem.push_mf(*pmf_lambda);
-    else if (pmf_coeff)
-      assem.push_mf(*pmf_coeff); // dummy
-
-    if (pmf_coeff)
-      assem.push_mf(*pmf_coeff);
-
-    assem.push_nonlinear_term(&nterm);
-    assem.push_mat(Ku1u1);
-    assem.push_mat(Ku2u2);
-    assem.push_mat(Ku1u2);
-    assem.push_mat(Ku2u1);
-    assem.assembly(rg);
-
-    gmm::scale(Ku1u2, scalar_type(-1));
-    gmm::scale(Ku2u1, scalar_type(-1));
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2)), l_;
+    base_vector f_(gmm::vect_size(*f_coeffs)), WT1_, WT2_;
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_); gmm::copy(*f_coeffs, f_);
+    if (lambda) { gmm::resize(l_, gmm::vect_size(*lambda)); gmm::copy(*lambda, l_); }
+    if (WT1 && WT2) {
+      gmm::resize(WT1_, gmm::vect_size(*WT1)); gmm::copy(*WT1, WT1_);
+      gmm::resize(WT2_, gmm::vect_size(*WT2)); gmm::copy(*WT2, WT2_);
+    }
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     pmf_lambda, lambda ? &l_ : 0, false,
+                                     pmf_coeff, &f_, r, alpha, &WT1_, &WT2_);
+    ct.add(jump_test + ".(" + ct.term(subterm) + "*" + jump_test2 + ")");
+    MAT dummy(0, 0);
+    asm_contact_nonmatching_tangent(ct, dummy, dummy, dummy, dummy, dummy,
+                                    Ku1u1, Ku2u2, Ku1u2, &Ku2u1);
   }
 
 
@@ -2174,34 +2217,19 @@ namespace getfem {
     case 3 : subterm =  RHS_U_FRICT_V8; break;
     }
 
-    contact_nonmatching_meshes_nonlinear_term
-      nterm(subterm, r, mf_u1, U1, mf_u2, U2, pmf_lambda, lambda,
-            pmf_coeff, f_coeffs, alpha, WT1, WT2);
-
-    const std::string aux_fems = pmf_coeff ? "#1,#2,#3,#4"
-                                           : (pmf_lambda ? "#1,#2,#3": "#1,#2");
-    getfem::generic_assembly assem;
-    assem.set("V$1(#1)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#1))(i,:,i); "
-              "V$2(#2)+=comp(NonLin$1(#1," + aux_fems + ").vBase(#2))(i,:,i)");
-
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2);
-
-    if (pmf_lambda)
-      assem.push_mf(*pmf_lambda);
-    else if (pmf_coeff)
-      assem.push_mf(*pmf_coeff); // dummy
-
-    if (pmf_coeff)
-      assem.push_mf(*pmf_coeff);
-
-    assem.push_nonlinear_term(&nterm);
-    assem.push_vec(Ru1);
-    assem.push_vec(Ru2);
-    assem.assembly(rg);
-
-    gmm::scale(Ru2, scalar_type(-1));
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2)), l_;
+    base_vector f_(gmm::vect_size(*f_coeffs)), WT1_, WT2_;
+    gmm::copy(U1, U1_); gmm::copy(U2, U2_); gmm::copy(*f_coeffs, f_);
+    if (lambda) { gmm::resize(l_, gmm::vect_size(*lambda)); gmm::copy(*lambda, l_); }
+    if (WT1 && WT2) {
+      gmm::resize(WT1_, gmm::vect_size(*WT1)); gmm::copy(*WT1, WT1_);
+      gmm::resize(WT2_, gmm::vect_size(*WT2)); gmm::copy(*WT2, WT2_);
+    }
+    ga_contact_nonmatching_meshes ct(mim, rg, mf_u1, U1_, mf_u2, U2_,
+                                     pmf_lambda, lambda ? &l_ : 0, false,
+                                     pmf_coeff, &f_, r, alpha, &WT1_, &WT2_);
+    ct.add(ct.term(subterm) + "." + jump_test);
+    asm_contact_nonmatching_rhs(ct, Ru1, Ru2, (VECT1 *)(0));
   }
 
 
@@ -2474,8 +2502,10 @@ namespace getfem {
     model::termlist tl;
     tl.push_back(model::term_description(varname_u1, varname_u1, true)); // 0: U1U1
     tl.push_back(model::term_description(varname_u2, varname_u2, true)); // 1: U2U2
-    tl.push_back(model::term_description(varname_u1, varname_u2, true)); // 2: U1U2
-    tl.push_back(model::term_description(varname_u2, varname_u1, true)); // 3: U2U1
+    // U1U2 and U2U1 are both given, so they are not symmetric terms
+    // (otherwise they would be counted twice)
+    tl.push_back(model::term_description(varname_u1, varname_u2, false)); // 2: U1U2
+    tl.push_back(model::term_description(varname_u2, varname_u1, false)); // 3: U2U1
 
     model::varnamelist dl(1, dataname_r);
     switch (option) {

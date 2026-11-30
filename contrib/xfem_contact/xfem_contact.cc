@@ -24,6 +24,7 @@
  * Research program.
  */
 
+#include "getfem/getfem_generic_assembly.h"
 #include "getfem/getfem_assembling.h" /* import assembly methods (and norms comp.) */
 #include "getfem/getfem_export.h"   /* export functions (save solution in a file)  */
 #include "getfem/getfem_derivatives.h"
@@ -85,10 +86,13 @@ void test_mim(getfem::mesh_im_level_set &mim, getfem::mesh_fem &mf_rhs,
   plain_vector V(nbdof), W(1);
   std::fill(V.begin(), V.end(), 1.0);
 
-  getfem::generic_assembly assem("u = data(#1); V()+=comp(Base(#1))(i).u(i);");
-  assem.push_mi(mim); assem.push_mf(mf_rhs); assem.push_data(V);
-  assem.push_vec(W);
-  assem.assembly(getfem::mesh_region::all_convexes());
+  {
+    getfem::ga_workspace workspace;
+    workspace.add_fem_constant("u", mf_rhs, V);
+    workspace.add_expression("u", mim);
+    workspace.assembly(0);
+    W[0] = workspace.assembled_potential();
+  }
   double exact(0), R2 = Radius*Radius, R3 = R2*Radius;
   switch (N) {
   case 1: exact = bound ? 1.0 : Radius; break;

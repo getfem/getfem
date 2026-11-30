@@ -880,33 +880,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@GET ('elastoplasticity next iter', @tmim mim, @str varname, @str previous_dep_name, @str projname, @str datalambda, @str datamu, @str datathreshold, @str datasigma)
-    Used with the old (obsolete) elastoplasticity brick to pass from an
-    iteration to the next one.
-    Compute and save the stress constraints sigma for the next iterations.
-    'mim' is the integration method to use for the computation.
-    'varname' is the main variable of the problem.
-    'previous_dep_name' represents the displacement at the previous time step.
-    'projname' is the type of projection to use. For the moment it could only be 'Von Mises' or 'VM'.
-    'datalambda' and 'datamu' are the Lame coefficients of the material.
-    'datasigma' is a vector which will contain the new stress constraints values.@*/
-  sub_command
-    ("elastoplasticity next iter", 8, 8, 0, 1,
-     getfem::mesh_im *mim = to_meshim_object(in.pop());
-     std::string varname = in.pop().to_string();
-     std::string previous_dep = in.pop().to_string();
-     std::string projname = in.pop().to_string();
-     std::string datalambda = in.pop().to_string();
-     std::string datamu = in.pop().to_string();
-     std::string datathreshold = in.pop().to_string();
-     std::string datasigma = in.pop().to_string();
-
-     getfem::elastoplasticity_next_iter
-       (*md, *mim, varname, previous_dep,
-        abstract_constraints_projection_from_name(projname),
-        datalambda, datamu, datathreshold, datasigma);
-     );
-
   /*@GET ('small strain elastoplasticity next iter', @tmim mim,  @str lawname, @str unknowns_type [, @str varnames, ...] [, @str params, ...] [, @str theta = '1' [, @str dt = 'timestep']] [, @int region = -1])
     Function that allows to pass from a time step to another for the
     small strain plastic brick. The parameters have to be exactly the
@@ -1056,56 +1029,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        (*md, *mim, lawname, unknowns_type, varnames, params, *mf_vm, VMM,
         region);
      out.pop().from_dcvector(VMM);
-     );
-
-
-  /*@GET V = ('compute elastoplasticity Von Mises or Tresca', @str datasigma, @tmf mf_vm[, @str version])
-    Compute on `mf_vm` the Von-Mises or the Tresca stress of a field for plasticity and return it into the vector V.
-    `datasigma` is a vector which contains the stress constraints values
-    supported by the mesh. `version` should be 'Von_Mises' or 'Tresca'
-    ('Von_Mises' is the default).@*/
-  sub_command
-    ("compute elastoplasticity Von Mises or Tresca", 2, 3, 0, 1,
-     std::string datasigma = in.pop().to_string();
-     const getfem::mesh_fem *mf = to_meshfem_object(in.pop());
-     std::string stresca = "Von Mises";
-     if (in.remaining()) stresca = in.pop().to_string();
-     bool tresca = false;
-     if (cmd_strmatch(stresca, "Von Mises") ||
-         cmd_strmatch(stresca, "Von_Mises"))
-       tresca = false;
-     else if (cmd_strmatch(stresca, "Tresca"))
-       tresca = true;
-     else THROW_BADARG("bad option \'version\': " << stresca);
-
-     getfem::model_real_plain_vector VMM(mf->nb_dof());
-     getfem::compute_elastoplasticity_Von_Mises_or_Tresca
-       (*md, datasigma, *mf, VMM, tresca);
-     out.pop().from_dcvector(VMM);
-     );
-
-  /*@GET V = ('compute plastic part', @tmim mim, @tmf mf_pl, @str varname, @str previous_dep_name, @str projname, @str datalambda, @str datamu, @str datathreshold, @str datasigma)
-    Compute on `mf_pl` the plastic part and return it into the vector V.
-    `datasigma` is a vector which contains the stress constraints values
-    supported by the mesh.@*/
-   sub_command
-    ("compute plastic part", 9, 9, 0, 1,
-     getfem::mesh_im *mim = to_meshim_object(in.pop());
-     const getfem::mesh_fem *mf = to_meshfem_object(in.pop());
-     std::string varname = in.pop().to_string();
-     std::string previous_dep = in.pop().to_string();
-     std::string projname = in.pop().to_string();
-     std::string datalambda = in.pop().to_string();
-     std::string datamu = in.pop().to_string();
-     std::string datathreshold = in.pop().to_string();
-     std::string datasigma = in.pop().to_string();
-
-     getfem::model_real_plain_vector plast(mf->nb_dof());
-     getfem::compute_plastic_part
-       (*md, *mim, *mf, varname, previous_dep,
-        abstract_constraints_projection_from_name(projname),
-        datalambda, datamu, datathreshold, datasigma, plast);
-     out.pop().from_dcvector(plast);
      );
 
 

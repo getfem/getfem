@@ -94,7 +94,7 @@ mfu0=gfMeshFem(m,2); set(mfu0, 'fem', gf_fem('FEM_QK(2,3)'));
 mfdu=gfMeshFem(m,1); set(mfdu, 'fem', gf_fem('FEM_QK_DISCONTINUOUS(2,2)'));
 mf_mult=gfMeshFem(m,2); set(mf_mult, 'fem', gf_fem('FEM_QK(2,1)'));
 
-A=gf_asm('volumic','V()+=comp()',mim_bound)
+A=gf_asm('generic', mim_bound, 0, '1', -1)
 
 %clf; gf_plot_mesh(get(mls,'cut mesh'));
 %gf_plot_mesh(get(mls, 'cut_mesh'), 'curved', 'on');

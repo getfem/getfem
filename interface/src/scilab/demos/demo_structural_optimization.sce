@@ -252,7 +252,7 @@ for niter = 1:nbiter
   // Computation of indicators (computation of K could be avoided)
   K = gf_asm('linear elasticity', mim, mf, mf_ls, lambda*ones(1, nbd), mu*ones(1, nbd));
   disp(sprintf('Elastic energy at iteration %d: %g', niter, U*K*U'));
-  S = gf_asm('volumic','V()+=comp()',mim);
+  S = gf_asm('generic', mim, 0, '1', -1);
   if (N == 2) then
     disp(sprintf('Remaining surface of material: %g', S));
   else

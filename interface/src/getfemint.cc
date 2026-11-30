@@ -21,7 +21,6 @@
 
 #include <getfem/getfem_mesh_slice.h>
 #include <getfem/getfem_global_function.h>
-#include <getfem/getfem_mat_elem_type.h>
 #include <getfem/getfem_mesher.h>
 #include <getfem/getfem_continuation.h>
 #include <getfem/getfem_mesh_level_set.h>
@@ -1041,7 +1040,6 @@ namespace getfemint {
     switch (cid) {
     case CONT_STRUCT_CLASS_ID:      return "gfContStruct";
     case CVSTRUCT_CLASS_ID:         return "gfCvStruct";
-    case ELTM_CLASS_ID:             return "gfEltm";
     case FEM_CLASS_ID:              return "gfFem";
     case GEOTRANS_CLASS_ID:         return "gfGeoTrans";
     case GLOBAL_FUNCTION_CLASS_ID:  return "gfGlobalFunction";
@@ -1072,8 +1070,6 @@ namespace getfemint {
       return CONT_STRUCT_CLASS_ID;
     if ((*q=dynamic_cast<const bgeot::convex_structure *>(p.get())))
       return CVSTRUCT_CLASS_ID;
-    if ((*q=dynamic_cast<const getfem::mat_elem_type *>(p.get())))
-      return ELTM_CLASS_ID;
     if ((*q=dynamic_cast<const getfem::virtual_fem *>(p.get())))
       return FEM_CLASS_ID;
     if ((*q=dynamic_cast<const bgeot::geometric_trans *>(p.get())))
@@ -1181,14 +1177,6 @@ namespace getfemint {
                                      const bgeot::convex_structure,
                                      CVSTRUCT_CLASS_ID)
 
-  // Functions for ELTM_CLASS_ID
-  DEFINE_IS_X_OBJECT_FUNCTION(is_eltm_object, ELTM_CLASS_ID)
-  DEFINE_STORE_X_OBJECT_FUNCTION(store_eltm_object,
-                                 const getfem::mat_elem_type,
-                                 ELTM_CLASS_ID)
-  DEFINE_TO_X_OBJECT_FUNCTION_SHARED(to_eltm_object,
-                                     const getfem::mat_elem_type,
-                                     ELTM_CLASS_ID)
 
   // Functions for FEM_CLASS_ID
   DEFINE_IS_X_OBJECT_FUNCTION(is_fem_object, FEM_CLASS_ID)

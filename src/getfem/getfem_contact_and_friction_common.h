@@ -38,12 +38,41 @@
 #define GETFEM_CONTACT_AND_FRICTION_COMMON_H__
 
 #include "getfem_models.h"
-#include "getfem_assembling_tensors.h"
 #include "getfem/bgeot_rtree.h"
 #include <getfem/getfem_mesher.h>
 
 
 namespace getfem {
+
+  // Rank-one updates of a matrix with sparse rows/columns (previously in
+  // getfem_assembling_tensors.h).
+  template <typename MAT, typename ROW, typename COL>
+  void asmrankoneupdate(const MAT &m_, const ROW &row, const COL &col,
+                        scalar_type r) {
+    MAT &m = const_cast<MAT &>(m_);
+    typename gmm::linalg_traits<ROW>::const_iterator itr = row.begin();
+    for (; itr != row.end(); ++itr) {
+      typename gmm::linalg_traits<COL>::const_iterator itc = col.begin();
+      for (; itc != col.end(); ++itc)
+        m(itr.index(), itc.index()) += (*itr) * (*itc) * r;
+    }
+  }
+
+  template <typename MAT, typename ROW>
+  void asmrankoneupdate(const MAT &m_, const ROW &row, size_type j,
+                        scalar_type r) {
+    MAT &m = const_cast<MAT &>(m_);
+    typename gmm::linalg_traits<ROW>::const_iterator itr = row.begin();
+    for (; itr != row.end(); ++itr) m(itr.index(), j) += (*itr) * r;
+  }
+
+  template <typename MAT, typename COL>
+  void asmrankoneupdate(const MAT &m_, size_type j, const COL &col,
+                        scalar_type r) {
+    MAT &m = const_cast<MAT &>(m_);
+    typename gmm::linalg_traits<COL>::const_iterator itc = col.begin();
+    for (; itc != col.end(); ++itc) m(j, itc.index()) += (*itc) * r;
+  }
 
   //=========================================================================
   //

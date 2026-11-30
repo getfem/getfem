@@ -103,7 +103,7 @@ mfdu.set_fem(gf.Fem('FEM_QK_DISCONTINUOUS(2,2)'))
 mf_mult = gf.MeshFem(m,2)
 mf_mult.set_fem(gf.Fem('FEM_QK(2,1)'))
 
-A = gf.asm('volumic','V()+=comp()',mim_bound)
+A = gf.asm('generic', mim_bound, 0, '1', -1)
 
 #mls.cut_mesh().export_to_pos('mls.pos','cut mesh')
 #mf_ls.export_to_pos('mf_ls.pos',ULS,'ULS')

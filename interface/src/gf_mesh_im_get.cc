@@ -21,7 +21,6 @@
 #include <getfemint_workspace.h>
 #include <getfem/getfem_mesh_im.h>
 #include <getfem/getfem_integration.h>
-#include <getfem/getfem_mat_elem.h>
 /*
   $Id$
  */
@@ -47,8 +46,6 @@ get_integ_of_convexes(const getfem::mesh_im& mim, mexargs_in& in, mexargs_out& o
 /*@GFDOC
   General function extracting information from mesh_im objects.
   @*/
-
-
 
 
 // Object for the declaration of a new sub-command.
@@ -123,43 +120,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
          bv.sup(ic);
      }
      out.pop().from_bit_vector(bv);
-     );
-
-
-  /*@GET M = ('eltm', @teltm em, @int cv [, @int f])
-    Return the elementary matrix (or tensor) integrated on the convex `cv`.
-
-    **WARNING**
-
-    Be sure that the fem used for the construction of `em` is compatible
-    with the fem assigned to element `cv` ! This is not checked by the
-    function ! If the argument `f` is given, then the elementary tensor
-    is integrated on the face `f` of `cv` instead of the whole convex.@*/
-  sub_command
-    ("eltm", 2, 3, 0, 1,
-     getfem::pmat_elem_type pmet = to_eltm_object(in.pop());
-     size_type cv = in.pop().to_convex_number(mim->linked_mesh());
-     /* one should check that the fem given to the MET is
-        compatible with the fem of the element (not easy ..) */
-     getfem::base_tensor t;
-     /* if the convex has a IM, then it has been added to the convex index
-        of the mesh_fem */
-     if (!mim->convex_index()[cv])
-       THROW_ERROR("convex " << cv+config::base_index()
-                   << " has no integration method!");
-     getfem::pmat_elem_computation
-       pmec = getfem::mat_elem(pmet,
-                               mim->int_method_of_element(cv) ,
-                               mim->linked_mesh().trans_of_convex(cv));
-     if (!in.remaining()) {
-       pmec->gen_compute(t, mim->linked_mesh().points_of_convex(cv), cv);
-     } else {
-       short_type nbf =
-         mim->linked_mesh().structure_of_convex(cv)->nb_faces();
-       short_type f = in.pop().to_face_number(nbf);
-       pmec->gen_compute_on_face(t, mim->linked_mesh().points_of_convex(cv), f, cv);
-     }
-     out.pop().from_tensor(t);
      );
 
 

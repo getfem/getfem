@@ -18,6 +18,7 @@
 
 ===========================================================================*/
 
+#include "getfem/getfem_generic_assembly.h"
 #include "crack_bilaplacian.h"
 #include "getfem/getfem_regular_meshes.h"
 #include "getfem/getfem_assembling.h" /* import assembly methods (and norms comp.) */
@@ -250,92 +251,40 @@ cout << "OK avant assemblage\n" ;
 //             "T1=D3U(i).U2(j).q(k).comp(vBase(#5).Grad(#2).Grad(#3))(i,:,j,:,k,:);"
 //             "t1=T1;"
 //             "V()+=D(p).T1(i,j,i).x1(j);");
-    generic_assembly
-      assem("D_1_nu=data$1(1); D_nu=data$2(1); minus=data$3(1); D=data$4(1); x1=data$5(mdim(#1)); U1=data$6(#1); U2=data$7(#2); q=data$8(#3); U3=data$9(#4);"
-            "T=U1(i).U2(j).q(k).comp(Hess(#1).Hess(#2).Grad(#3))(i,:,:,j,:,:,k,:);"
-            "t=T;"
-            "V()+=minus(p).D_1_nu(p).t(i,j,i,k,j).x1(k) + minus(p).D_nu(p).t(i,i,j,k,j).x1(k);"
-            "V()+=minus(p).D_1_nu(p).t(i,k,i,j,j).x1(k) + minus(p).D_nu(p).t(j,k,i,i,j).x1(k);"
-            "V()+=D_1_nu(p).t(i,j,i,j,k).x1(k) + D_nu(p).t(i,i,j,j,k).x1(k);"
-            "T2=U3(i).U1(j).q(k).comp(vBase(#4).Grad(#1).Grad(#3))(i,:,j,:,k,:);"
-            "t2=T2;"
-            "V()+=D(p).T2(i,j,i).x1(j);"
-            "T11=U1(i).U2(j).q(k).comp(Hess(#1).Grad(#2).Hess(#3))(i,:,:,j,:,k,:,:);"
-            "t11=T11;"
-            "V()+=minus(p).D(p).t11(i,i,j,k,k).x1(j);"
-            "V()+=minus(p).D(p).t(i,i,j,k,k).x1(j);");
-    assem.push_mf(mf);
-    assem.push_mf(mf_mode);
-    assem.push_mf(mf_pre_u);
-    assem.push_mf(mf_mode_3);
-    assem.push_mi(mim);
-    base_vector vD_1_nu(1); vD_1_nu[0] =  D * (1. - nu);
-    base_vector vD_nu(1); vD_nu[0] = D * nu ;
-    base_vector minus(1); minus[0] = -1. ;
-    base_vector vD(1); vD[0] = D ;
-    assem.push_data(vD_1_nu); 
-    assem.push_data(vD_nu); 
-    assem.push_data(minus); 
-    assem.push_data(vD);
-    assem.push_data(T); // outgoing tangent of the crack
-    assem.push_data(U); 
-    assem.push_data(U_mode);
-    assem.push_data(q);
-    assem.push_data(U_mode_3);
-    base_vector V(1);
-    assem.push_vec(V);
-
-//             "TT2=q(k).comp(%2,Grad(#3))(k,:);"
-// 	    "tt2=TT2;" 
-// 	    "V()+=D(p).tt2(k).x2(k);"
-
-    generic_assembly assem2("U1=data$1(#1);"
-                            "U2=data$2(#2);"
-			    "q=data$3(#3);"
-                            "D=data$4(1);"
-			    "x1=data$5(mdim(#1));"
-                            "x2=data$6(mdim(#1));"
-			    "minus=data$7(1);"
-	    "T=U1(i).U2(j).q(k).comp(Hess(#1).Grad(#2).Grad(#3))(i,:,:,j,:,k,:);"
-	    "t=T;"
-	    "V()+=minus(p).D(p).t(i,i,j,k).x1(j).x2(k);") ;
-    assem2.push_mf(mf);
-    assem2.push_mf(mf_mode);
-    assem2.push_mf(mf_pre_u);
-    assem2.push_mi(mim2);
-    assem2.push_data(U); 
-    assem2.push_data(U_mode);
-    assem2.push_data(q);
-    assem2.push_data(vD); 
-    assem2.push_data(T); // outgoing tangent of the crack 
-    assem2.push_data(N); // Upward normal to the crack
-    assem2.push_data(minus);
-    base_vector W2(1);
-    assem2.push_vec(W2);
-    
-    generic_assembly assem3("U1=data$1(#1);"
-                            "U2=data$2(#2);"
-			    "q=data$3(#3);"
-                            "D=data$4(1);"
-			    "x1=data$5(mdim(#1));"
-                            "x2=data$6(mdim(#1));"
-			    "minus=data$7(1);"
-	    "T=U1(i).U2(j).q(k).comp(Hess(#1).Grad(#2).Grad(#3))(i,:,:,j,:,k,:);"
-	    "t=T;"
-	    "V()+=D(p).t(i,i,j,k).x1(j).x2(k);") ;
-    assem3.push_mf(mf);
-    assem3.push_mf(mf_mode);
-    assem3.push_mf(mf_pre_u);
-    assem3.push_mi(mim3);
-    assem3.push_data(U); 
-    assem3.push_data(U_mode);
-    assem3.push_data(q);
-    assem3.push_data(vD); 
-    assem3.push_data(T); // outgoing tangent of the crack 
-    assem3.push_data(N); // Upward normal to the crack
-    assem3.push_data(minus);
-    base_vector W3(1);
-    assem3.push_vec(W3);
+    base_vector V(1), W2(1), W3(1);
+    base_vector x1(T.size()), x2(N.size());
+    gmm::copy(T, x1); // outgoing tangent of the crack
+    gmm::copy(N, x2); // Upward normal to the crack
+    base_vector vD(1); vD[0] = D;
+    base_vector vnu(1); vnu[0] = nu;
+    // SIF integrals, written with GWFL (u: solution, m: crack mode,
+    // q: cut-off, w3: third mode, x1: crack tangent, x2: crack normal).
+    std::string expr_V =
+      "-D*(1-nu)*((Hess_u*Grad_q).(Hess_m*x1))"
+      "-D*nu*Trace(Hess_u)*(Grad_q.(Hess_m*x1))"
+      "-D*(1-nu)*((Hess_u*x1).(Hess_m*Grad_q))"
+      "-D*nu*Trace(Hess_m)*(Grad_q.(Hess_u*x1))"
+      "+D*(1-nu)*(Hess_u:Hess_m)*(Grad_q.x1)"
+      "+D*nu*Trace(Hess_u)*Trace(Hess_m)*(Grad_q.x1)"
+      "+D*(w3.Grad_q)*(Grad_u.x1)"
+      "-D*Trace(Hess_u)*(Grad_m.x1)*Trace(Hess_q)"
+      "-D*Trace(Hess_u)*(x1.(Hess_m*Grad_q))";
+    std::string expr_W = "D*Trace(Hess_u)*(Grad_m.x1)*(Grad_q.x2)";
+    auto sif_integral = [&](const getfem::mesh_im &mim_,
+                            const std::string &expr) {
+      getfem::ga_workspace workspace;
+      workspace.add_fem_constant("u", mf, U);
+      workspace.add_fem_constant("m", mf_mode, U_mode);
+      workspace.add_fem_constant("q", mf_pre_u, q);
+      workspace.add_fem_constant("w3", mf_mode_3, U_mode_3);
+      workspace.add_fixed_size_constant("x1", x1);
+      workspace.add_fixed_size_constant("x2", x2);
+      workspace.add_fixed_size_constant("D", vD);
+      workspace.add_fixed_size_constant("nu", vnu);
+      workspace.add_expression(expr, mim_, cvring);
+      workspace.assembly(0);
+      return workspace.assembled_potential();
+    };
     
     /* fill with the crack opening mode I or mode II */
     for (unsigned mode = 1; mode <= 2; ++mode) {
@@ -371,14 +320,11 @@ cout << "OK avant assemblage\n" ;
        D1U2[i] = DU2[2*i] ;
        D2U2[i] = DU2[2*i+1] ;}*/
       //
-      V[0] = 0.;
       cout << "assemblig SIFs ..." << std::flush; 
       double time = gmm::uclock_sec();
-      assem.assembly(cvring);
-      W2[0] = 0. ;
-      W3[0] = 0. ;
-      assem2.assembly(cvring);
-      assem3.assembly(cvring);
+      V[0] = sif_integral(mim, expr_V);
+      W2[0] = -sif_integral(mim2, expr_W);
+      W3[0] = sif_integral(mim3, expr_W);
       cout << "done (" << gmm::uclock_sec()-time << " sec)\n";
       scalar_type a = 2. * epsilon * M_PI * (1. + nu) / (3. * young_modulus * (3. + nu) ) ;
       V[0] /= 2. * a ; 
