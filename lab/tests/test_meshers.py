@@ -14,8 +14,9 @@
 # You  should  have received a copy of the GNU Lesser General Public License
 # along  with  this program. If not, see https://www.gnu.org/licenses/.
 
-"""Meshers: Netgen, quadrangles with Gmsh and Netgen, meshes in layers of
-extrusions and revolutions (prisms, hexahedra).
+"""Meshers: Netgen, quadrangles with Gmsh, Netgen and the GetFEM mesher
+(its simplices split), meshes in layers of extrusions and revolutions
+(prisms, hexahedra).
 
 Gmsh and Netgen are optional: without them, the scripts are only checked
 (they are compiled); the meshes in layers are built with the GetFEM mesher.
@@ -76,8 +77,10 @@ def test_validation():
     assert M.validate(ok) == []
     q = model_with(EXTRUDED, 3, {"mesher": "gmsh", "size": 0.1, "layers": 4, "element": "quad"})
     assert M.validate(q) == []
+    for mesh in ({"mesher": "getfem", "h": 0.1, "layers": 4, "element": "quad"},
+                 {"mesher": "getfem", "h": 0.1, "element": "quad", "refine": [{"selection": "boundary"}]}):
+        assert M.validate(model_with(EXTRUDED, 3, mesh)) == []           # the simplices split
     for mesh, msg in [
-            ({"mesher": "getfem", "h": 0.1, "layers": 4, "element": "quad"}, "GetFEM mesher makes triangles"),
             ({"mesher": "gmsh", "size": 0.1, "element": "quad"}, "hexahedra by layers only"),
             ({"mesher": "gmsh", "size": 0.1, "layers": -1}, "integer >= 1"),
             ({"mesher": "netgen", "size": 0.1, "order": 3}, "1 or 2 expected")]:
@@ -106,8 +109,11 @@ def test_editing():
     assert m["meshes"][0] == {"name": "mesh", "geometry": "geometry", "mesher": "netgen", "size": 0.1,
                               "order": 2, "layers": 4, "element": "quad"}
     E.apply(m, next(f for f in E.fields(m, ("meshes", 0)) if f.key[-1] == "mesher"), "getfem")
-    assert m["meshes"][0]["h"] == 0.1 and "element" not in m["meshes"][0] and m["meshes"][0]["layers"] == 4
+    assert m["meshes"][0]["h"] == 0.1 and m["meshes"][0]["element"] == "quad" and m["meshes"][0]["layers"] == 4
     assert M.validate(m) == []
+    m["meshes"][0].pop("layers")                      # GetFEM: hexahedra without layers too
+    keys = {f.key[-1]: f for f in E.fields(m, ("meshes", 0))}
+    assert keys["element"].choices == (("simplex", "tetrahedra"), ("quad", "hexahedra"))
     flat = model_with(PLATE, 2, {"mesher": "netgen", "size": 0.1})
     keys = {f.key[-1]: f for f in E.fields(flat, ("meshes", 0))}
     assert "element" in keys and "layers" not in keys
@@ -136,6 +142,31 @@ def test_scripts():
     assert ".Extrude(0.4).Move(Vec(0, 0, 0.0))" in code
     err = mesher.error_line("ModuleNotFoundError: No module named 'netgen'")
     assert "pip install netgen-mesher" in err
+
+
+def test_getfem_quadrangles():
+    """The GetFEM mesher, its simplices split: quadrangles (curved, a local
+    refinement before), hexahedra, hexahedra in layers; the volume, the
+    area, a linear solution exact."""
+    code = script(model_with(PLATE, 2, {"mesher": "getfem", "h": 0.1, "element": "quad"}))
+    assert "m = gf.Mesh('parallelepipeds', m)" in code
+    compile(code, "mesh.py", "exec")
+    q, res = _solve(model_with(PLATE, 2, {"mesher": "getfem", "h": 0.1, "element": "quad",
+                                          "refine": [{"selection": "boundary", "times": 1}]}))
+    assert abs(q["volume"] - (2 - math.pi / 16)) < 5e-3 and q["err2"] < 1e-20     # (straight sides)
+    q, _ = _solve(model_with(PLATE, 2, {"mesher": "getfem", "h": 0.1, "order": 2, "element": "quad"}))
+    assert abs(q["volume"] - (2 - math.pi / 16)) < 1e-4
+    q, _ = _solve(model_with(EXTRUDED, 3, {"mesher": "getfem", "h": 0.15, "element": "quad"}))
+    assert abs(q["volume"] - 0.86 * 0.4) < 1e-12 and abs(q["area"] - (2 * 0.86 + 0.4 * 5.4)) < 1e-12
+    assert q["err2"] < 1e-16                                              # (rounding errors)
+    m = model_with(EXTRUDED, 3, {"mesher": "getfem", "h": 0.1, "layers": 4, "element": "quad"})
+    q, _ = _solve(m)
+    assert abs(q["volume"] - 0.86 * 0.4) < 1e-12 and q["err2"] < 1e-16
+    with tempfile.TemporaryDirectory() as tmp:
+        text = X.export_mesh(m, "mesh", Path(tmp) / "w", Path(tmp) / "p.msh", build=True).read_text()
+        elements = text.split("$Elements")[1].splitlines()[2:]
+        assert all(line.split()[1] in ("5", "3", "1", "15") for line in elements if len(line.split()) > 1)
+        assert any(line.split()[1] == "5" for line in elements)            # hexahedra
 
 
 def test_layers_extrusion():

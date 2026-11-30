@@ -45,7 +45,7 @@ import numpy as np
 from . import geometry2d as G, geometry3d as G3, model as M, parameters as P, transforms as T
 
 # To be incremented whenever the generated script changes, to invalidate caches.
-SCRIPT_VERSION = 16
+SCRIPT_VERSION = 17
 
 # Subdirectory of the working directory where meshes are stored.
 MESH_DIR = "meshes"
@@ -657,6 +657,8 @@ def _build_layered(model, geom, mesh, w, basename):
     w("# The profile (2D)")
     if mesh["mesher"] == "getfem":
         _build_getfem(model, g2, m2, w)
+        if mesh.get("element") == "quad":
+            _split_into_quads(w, 2)
     elif mesh["mesher"] == "gmsh":
         _build_gmsh(model, g2, m2, w, f"{basename}_profile.msh")
     else:
@@ -693,6 +695,17 @@ def _build_layered(model, geom, mesh, w, basename):
     w("    mr.add_convex(gt, Q[:, ids])")
     w("m = mr")
     place()
+
+
+def _split_into_quads(w, dim):
+    """The simplices of the mesh m split into quadrangles or hexahedra."""
+    if dim == 2:
+        w("# Quadrangles: each triangle split into three, by its center of gravity and the")
+        w("# middles of its sides (curved like it)")
+    else:
+        w("# Hexahedra: each tetrahedron split into four, by its center of gravity and those of")
+        w("# its faces and edges (curved like it)")
+    w("m = gf.Mesh('parallelepipeds', m)   # (the regions follow)")
 
 
 def _build_curve(model, geom, mesh, w):
@@ -1480,6 +1493,9 @@ def mesh_script(model: dict, mesh: dict, basename: str, raw_key: str | None = No
         else:
             _build_mesh(model, geom, mesh, table, w, basename)
             _refinements(model, geom, mesh, table, w)
+            if mesh["mesher"] == "getfem" and mesh.get("element") == "quad" and not mesh.get("layers") \
+                    and stype in ("box", "csg"):
+                _split_into_quads(w, M.geometry_dim(model, geom))
         if raw_key is not None:
             w("# Kept to evaluate other selections without meshing again")
             w(f"m.save({raw!r})")

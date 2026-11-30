@@ -1757,7 +1757,17 @@ def fields(model: dict, path: Path) -> list[Field]:
                 out.append(Field(path + ("growth",), "Growth of the local sizes", "number",
                                  help="Away from the selections of the local sizes, each element is at most "
                                       "this factor larger than its neighbor (1.3 by default)"))
-            if mesher != "getfem" and (dim == 2 or stype == "surface" or (swept and mesh.get("layers"))):
+            if mesher == "getfem" and stype in ("box", "csg"):
+                layered = swept and mesh.get("layers")
+                out.append(Field(path + ("element",), "Elements", "choice",
+                                 (("simplex", "triangles" if dim == 2 else "prisms" if layered
+                                   else "tetrahedra"),
+                                  ("quad", "quadrangles" if dim == 2 else "hexahedra")),
+                                 help="Quadrangles: each triangle of the GetFEM mesher split into three "
+                                      "quadrangles (by its center of gravity and the middles of its "
+                                      "sides); hexahedra: each tetrahedron split into four (in layers: "
+                                      "the quadrangles of the profile extruded)"))
+            elif mesher != "getfem" and (dim == 2 or stype == "surface" or (swept and mesh.get("layers"))):
                 out.append(Field(path + ("element",), "Elements", "choice",
                                  (("simplex", "triangles" + (" (prisms)" if dim == 3 else "")),
                                   ("quad", "quadrangles" + (" (hexahedra)" if dim == 3 else ""))),
@@ -2476,7 +2486,7 @@ def add_refinement(model: dict, path: Path) -> Path:
                          "(not in layers)")
     used = {r.get("selection", M.ALL) for r in mesh.get("refine") or [] if isinstance(r, dict)}
     name = M.ALL
-    if M.ALL in used and mesh.get("element") != "quad":
+    if M.ALL in used and (mesh.get("element") != "quad" or mesh.get("mesher") == "getfem"):
         table = M.selection_table(model, M.geometry_of(model, mesh))
         name = next((n for n, sel in table.items() if not sel["builtin"] and n not in used), M.BOUNDARY)
     mesh.setdefault("refine", []).append({"selection": name, "times": 1})
@@ -3147,7 +3157,7 @@ def _change_mesher(model: dict, mesh: dict, mesher: str) -> None:
         for k in ("sizes", "growth"):              # the local sizes: the same for another free mesher
             if k in keep:
                 mesh[k] = keep[k]
-        if keep.get("element") == "quad" and mesher != "getfem":
+        if keep.get("element") == "quad" and (mesher != "getfem" or src.get("type") in ("box", "csg")):
             mesh["element"] = "quad"
     elif mesher == "structured" and lengths:
         h = rmesh.get(_size_key(old))
@@ -4295,7 +4305,7 @@ def _fit_layers(model: dict, gi: int) -> None:
         return
     for mesh, _ in M.all_meshes(model):
         if mesh.get("geometry") == geom.get("name") and mesh.pop("layers", None) is not None:
-            if mesh.get("element") == "quad":
+            if mesh.get("element") == "quad" and mesh.get("mesher") != "getfem":
                 mesh.pop("element")
 
 

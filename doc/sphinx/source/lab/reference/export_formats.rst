@@ -142,3 +142,7 @@ Elements written to the Gmsh and Abaqus files (the Abaqus types are those of a m
      - 3
      - 5
      - ``C3D8``
+   * - ``GT_PRODUCT(GT_PRODUCT(GT_PK(1,1),GT_PK(1,1)),GT_PK(1,1))``
+     - 3
+     - 5
+     - ``C3D8``
