@@ -45,7 +45,7 @@ import numpy as np
 from . import geometry2d as G, geometry3d as G3, model as M, parameters as P, transforms as T
 
 # To be incremented whenever the generated script changes, to invalidate caches.
-SCRIPT_VERSION = 15
+SCRIPT_VERSION = 16
 
 # Subdirectory of the working directory where meshes are stored.
 MESH_DIR = "meshes"
@@ -269,10 +269,11 @@ def _source_shape(src):
     return T.flatten(src["shape"], src.get("dim", 2))
 
 
-def _build_getfem(model, geom, mesh, w, between=None, vertices=None):
+def _build_getfem(model, geom, mesh, w, between=None, vertices=None, command="generate"):
     """The GetFEM mesher; between(w): the local sizes, located on a first
     mesh of the global size (then meshed again with them); vertices: more
-    fixed vertices (2D: dim x n)."""
+    fixed vertices (2D: dim x n); command: 'generate surface' for a mesh of
+    the boundary only."""
     src = geom["source"]
     shape = _source_shape(src)
     w("# Implicit description of the geometry (MesherObject)")
@@ -292,9 +293,10 @@ def _build_getfem(model, geom, mesh, w, between=None, vertices=None):
         J = _fillet_lines_3d(shape, h)
     seam = vertices is not None and vertices.size > 0       # (the seams of a parametric surface)
     fixed = V.shape[1] + J.shape[1] > 0 or seam
-    w("# GetFEM experimental mesher: element size h, geometric degree K")
+    w("# GetFEM experimental mesher: element size h, geometric degree K"
+      + (" (the boundary only)" if command != "generate" else ""))
     if not fixed:
-        w(f"m = gf.Mesh('generate', {top}, {h!r}, {K})")
+        w(f"m = gf.Mesh({command!r}, {top}, {h!r}, {K})")
     else:
         w("# Fixed vertices along the interfaces between regions (sides of shapes")
         w("# inside the domain), and at the ends of the fillets and splines: the elements follow")
@@ -305,14 +307,14 @@ def _build_getfem(model, geom, mesh, w, between=None, vertices=None):
             w("# the vertices of the seams: the same on both sides (exactly)")
             w(f"seam_vertices = np.array({vertices.tolist()!r})")
             w("interface_vertices = np.hstack([interface_vertices, seam_vertices])")
-        w(f"m = gf.Mesh('generate', {top}, {h!r}, {K}, interface_vertices)")
+        w(f"m = gf.Mesh({command!r}, {top}, {h!r}, {K}, interface_vertices)")
     w("m.optimize_structure()   # the points numbered without holes (some removed by the mesher)")
     if between is None:
         return
     between(w)
     w.section("The final mesh, with the local sizes")
     if not fixed:
-        w(f"m = gf.Mesh('generate', {top}, {h!r}, {K}, np.zeros(({dim}, 0)), SIZE_POINTS, SIZE_VALUES, GROWTH)")
+        w(f"m = gf.Mesh({command!r}, {top}, {h!r}, {K}, np.zeros(({dim}, 0)), SIZE_POINTS, SIZE_VALUES, GROWTH)")
     else:
         if V.shape[1]:
             V2 = G.interface_points(shape, hmin)
@@ -325,7 +327,7 @@ def _build_getfem(model, geom, mesh, w, between=None, vertices=None):
         w(f"interface_vertices = np.hstack([along, np.array([{rows}]).reshape({dim}, -1)])")
         if seam:
             w("interface_vertices = np.hstack([interface_vertices, seam_vertices])")
-        w(f"m = gf.Mesh('generate', {top}, {h!r}, {K}, interface_vertices, SIZE_POINTS, SIZE_VALUES, GROWTH)")
+        w(f"m = gf.Mesh({command!r}, {top}, {h!r}, {K}, interface_vertices, SIZE_POINTS, SIZE_VALUES, GROWTH)")
     w("m.optimize_structure()")
 
 
@@ -1223,6 +1225,9 @@ def _build_boundary(model, geom, mesh, w, basename):
     vol = M.volume_of(model, geom)
     vtable = M.selection_table(model, vol)
     src = geom["source"]
+    if mesh["mesher"] == "getfem" and vol["source"].get("type") in ("box", "csg"):
+        _build_boundary_getfem(model, vol, vtable, geom, mesh, w)
+        return
     w(f"# The volume {vol['name']!r}, meshed, its boundary selections located on it")
     _build_mesh(model, vol, mesh, vtable, w, basename)
     inherited = M.inherited_selections(model, geom)
@@ -1245,6 +1250,59 @@ def _build_boundary(model, geom, mesh, w, basename):
     w("        cv = np.nonzero(np.isin(KEYS, ids[0].astype(np.int64) * 64 + ids[1]))[0]")
     w("        if cv.size:")
     w(f"            surface.set_region({M.INHERITED_REGION} + k, cv)")
+    w("m = surface")
+
+
+def _build_boundary_getfem(model, vol, vtable, geom, mesh, w):
+    """The boundary of a 3D geometry by the GetFEM mesher: its surface meshed
+    directly (gf.Mesh('generate surface'), without the volume), the boundary
+    selections of the volume located on a tetrahedron under each triangle
+    (whose face 0 is the triangle), then the triangles of a selection kept;
+    the boundary selections of the volume are regions of the surface
+    (INHERITED_REGION + k), read as built-in selections."""
+    src = geom["source"]
+    K = int(mesh.get("order", 1))
+    w(f"# The boundary of the volume {vol['name']!r}, meshed directly")
+    _build_getfem(model, vol, mesh, w, command="generate surface")
+    top = w.top
+    w("surface = m")
+    w("")
+    w("# A tetrahedron under each triangle (its vertex 0 inside the volume, its face 0 the")
+    w("# triangle): the boundary selections of the volume are located on them")
+    w("_P = surface.pts()")
+    w("_pid, _idx = surface.pid_from_cvid(surface.cvid())")
+    w(f"_T = _pid.reshape(surface.nbcvs(), -1)[:, [0, {K}, -1]].T   # the vertices of the triangles")
+    w("_A, _B, _C = _P[:, _T[0]], _P[:, _T[1]], _P[:, _T[2]]")
+    w("_G = (_A + _B + _C) / 3")
+    w("_N = np.cross((_B - _A).T, (_C - _A).T).T")
+    w("_e = np.sqrt(np.linalg.norm(_N, axis=0)) / 3")
+    w("_N /= np.linalg.norm(_N, axis=0)")
+    w(f"_inward = {top}.distance(_G - 1e-3 * _e * _N) < {top}.distance(_G + 1e-3 * _e * _N)")
+    w("_apex = _G + np.where(_inward, -1.0, 1.0) * _e * _N")
+    w("m = gf.Mesh('empty', 3)")
+    w("m.add_convex(gf.GeoTrans('GT_PK(3,1)'), np.stack([_apex, _A, _B, _C], axis=1))")
+    inherited = M.inherited_selections(model, geom)
+    wanted = inherited + [n for n in [src.get("selection")] if n and n not in inherited]
+    _selections_code(vol, vtable, wanted, w)
+    w("")
+    if src.get("selection") and src["selection"] != M.BOUNDARY:
+        w(f"# Its boundary: the faces of {src['selection']!r}, as a surface mesh")
+        w(f"FACES = SEL[{src['selection']!r}][1]")
+    else:
+        w("# Its boundary: all its outer faces, as a surface mesh")
+        w("FACES = np.vstack([m.cvid(), np.zeros(m.nbcvs(), int)])")
+    w("FACES = FACES[:, FACES[1] == 0]   # the triangles")
+    w("if FACES.shape[1] == 0:")
+    w("    raise RuntimeError('no face to make the surface of')")
+    w("_others = np.setdiff1d(surface.cvid(), FACES[0])")
+    w("if _others.size:")
+    w("    surface.del_convex(_others)")
+    w(f"for k, name in enumerate({inherited!r}):")
+    w("    ids = SEL[name][1]")
+    w("    cv = np.intersect1d(ids[0, ids[1] == 0], FACES[0]) if ids.size else ids")
+    w("    if cv.size:")
+    w(f"        surface.set_region({M.INHERITED_REGION} + k, cv)")
+    w("surface.optimize_structure()")
     w("m = surface")
 
 

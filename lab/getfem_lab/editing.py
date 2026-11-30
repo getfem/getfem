@@ -1635,8 +1635,9 @@ def fields(model: dict, path: Path) -> list[Field]:
                               ((None, "all (its whole boundary)"),) + tuple(_choices(bsel)),
                               help="A boundary selection of the geometry: its faces only (an open surface)",
                               op="boundary_faces"),
-                        Field(base, "", "info", help="A surface: the 3D geometry is meshed with the parameters "
-                                                     "of the mesh, then its faces are taken. Its boundary "
+                        Field(base, "", "info", help="A surface: its boundary meshed directly with the parameters "
+                                                     "of the mesh by the GetFEM mesher; by the other meshers, the "
+                                                     "3D geometry meshed, then its faces taken. Its boundary "
                                                      "selections are built-in selections (parts) of the "
                                                      "surface; the selection 'boundary' is the edge of an "
                                                      "open surface.")]

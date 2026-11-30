@@ -197,10 +197,12 @@ to the interpreter that runs the computations (`getfem.util_version()`).
     axis (an angle range; the curve must not touch the axis), meshed in
     quadrangles;
   - `boundary` (3D): the boundary of another geometry, a 3D solid, or the
-    faces of one of its boundary selections (an open surface): the solid
-    is meshed with the parameters of the mesh, its faces taken
-    (`gf.Mesh('faces')`); its boundary selections are built-in selections
-    of the surface. See `examples/heated_tray.json`.
+    faces of one of its boundary selections (an open surface): meshed
+    directly with the parameters of the mesh by the GetFEM mesher
+    (`gf.Mesh('generate surface')`, without the volume); by Gmsh and
+    Netgen, the solid is meshed, its faces taken (`gf.Mesh('faces')`); its
+    boundary selections are built-in selections of the surface. See
+    `examples/heated_tray.json`.
 
   Their meshes are built by the meshing script (a curve: elements of the
   element size, the nodes of the arcs on them; a surface: the mesh of its
