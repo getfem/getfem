@@ -18,7 +18,7 @@ if MUMPS
 subdir_static_contact_gears=static_contact_gears
 endif
 
-SUBDIRS = icare delaminated_crack aposteriori xfem_stab_unilat_contact      \
-	  bimaterial_crack_test mixed_elastostatic xfem_contact crack_plate \
+SUBDIRS = icare aposteriori xfem_stab_unilat_contact      \
+	  bimaterial_crack_test xfem_contact crack_plate \
 	  $(subdir_static_contact_gears) test_plasticity \
 	  continuum_mechanics

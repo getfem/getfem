@@ -1303,10 +1303,8 @@ src/Makefile                                                            \
 tests/Makefile                                                          \
 contrib/Makefile                                                        \
 contrib/icare/Makefile                                                  \
-contrib/delaminated_crack/Makefile                                      \
 contrib/bimaterial_crack_test/Makefile                                  \
 contrib/xfem_stab_unilat_contact/Makefile                               \
-contrib/mixed_elastostatic/Makefile                                     \
 contrib/xfem_contact/Makefile                                           \
 contrib/crack_plate/Makefile                                            \
 contrib/aposteriori/Makefile                                            \
