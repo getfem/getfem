@@ -26,7 +26,7 @@ LZ = 1.0;		% size in Z.
 %%%%%   discretisation parameters  :                     	      %%%%%
 K = 1;                  % Finite element degree.
 KI = 2;                 % Integration degree
-INTEGRATION = 17;       % 0 = exact integration.
+INTEGRATION = 17;       % (exact integration removed)
 			% 1 = Newton Cotes of degree KI
 			% 2 = Gauss for segment of degree KI
 			% 3 = composite with Newton cotes, order 2*K, KI decomp

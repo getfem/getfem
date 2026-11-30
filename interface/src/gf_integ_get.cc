@@ -29,7 +29,7 @@ using namespace getfemint;
 
 static void check_not_exact(getfem::pintegration_method im) {
   if (im->type() != getfem::IM_APPROX)
-    THROW_ERROR("this has no meaning for exact integration methods");
+    THROW_ERROR("this has no meaning for IM_NONE");
 }
 
 
@@ -68,10 +68,11 @@ template <typename T> static inline void dummy_func(T &) {}
 static void
 build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@RDATTR b = ('is_exact')
-    Return 0 if the integration is an approximate one.@*/
+    Return 0 (exact integration methods have been removed in GetFEM 6.0,
+    all methods are approximate ones).@*/
   sub_command
     ("is_exact", 0, 0, 0, 1,
-     out.pop().from_scalar(im->type() != getfem::IM_APPROX ? 1. : 0.);
+     out.pop().from_scalar(0.);
      );
 
 
@@ -90,8 +91,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     Count the points for the volume integration, and points for
     surface integration on each face of the reference convex.
 
-    Only for approximate methods, this has no meaning for exact
-    integration methods!@*/
+    Only for approximate methods (not for IM_NONE).@*/
   sub_command
     ("nbpts", 0, 0, 0, 1,
      check_not_exact(im);
@@ -105,8 +105,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@GET Pp = ('pts')
     Return the list of integration points
 
-    Only for approximate methods, this has no meaning for exact
-    integration methods!@*/
+    Only for approximate methods (not for IM_NONE).@*/
   sub_command
     ("pts", 0, 0, 0, 1,
      check_not_exact(im);
@@ -117,8 +116,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@GET Pf = ('face_pts',F)
     Return the list of integration points for a face.
 
-    Only for approximate methods, this has no meaning for exact
-    integration methods!@*/
+    Only for approximate methods (not for IM_NONE).@*/
   sub_command
     ("face_pts", 1, 1, 0, 1,
      check_not_exact(im);
@@ -135,8 +133,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@GET Cp = ('coeffs')
     Returns the coefficients associated to each integration point.
 
-    Only for approximate methods, this has no meaning for exact
-    integration methods!@*/
+    Only for approximate methods (not for IM_NONE).@*/
   sub_command
     ("coeffs", 0, 0, 0, 1,
      check_not_exact(im);
@@ -148,8 +145,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@GET Cf = ('face_coeffs',F)
     Returns the coefficients associated to each integration of a face.
 
-    Only for approximate methods, this has no meaning for exact
-    integration methods!@*/
+    Only for approximate methods (not for IM_NONE).@*/
   sub_command
     ("face_coeffs", 1, 1, 0, 1,
      check_not_exact(im);
@@ -179,7 +175,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     ("display", 0, 0, 0, 0,
      infomsg() << "gfInteg object " << getfem::name_of_int_method(im);
      if (im->type() != getfem::IM_APPROX)
-       infomsg() << "Exact method in dimension " << int(imdim) << endl;
+       infomsg() << "IM_NONE" << endl;
      else
        infomsg() << "Cubature method in dimension " << int(imdim)
                  << " with " << pai->nb_points_on_convex()
@@ -210,9 +206,7 @@ void gf_integ_get(getfemint::mexargs_in& in,
     getfem::papprox_integration
       pai = im->type() == getfem::IM_APPROX ? im->approx_method() : 0;
     size_type imdim = 0;
-    if (im->type() == getfem::IM_EXACT)
-      imdim = im->exact_method()->dim();
-    else if (im->type() == getfem::IM_APPROX)
+    if (im->type() == getfem::IM_APPROX)
       imdim = im->approx_method()->dim();
     subcmd->run(in, out, im, pai, imdim);
   } else

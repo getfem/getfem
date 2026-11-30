@@ -57,9 +57,9 @@ function check_oo(iverbose,idebug)
   gfassert('mf1.qdim==2');
   gfassert('mf1.mesh.dim==1');
   gfassert('mf1.mesh.pts(2)==1.1');
-  asserterr('set(m1,''fem'',gfFem(''FEM_PK(1,2)''),gfInteg(''IM_EXACT_SIMPLEX(1)''))');
+  asserterr('set(m1,''fem'',gfFem(''FEM_PK(1,2)''),gfInteg(''IM_GAUSS1D(4)''))');
   set(mf1,'fem',gfFem('FEM_PK(1,2)')); 
-  set(mim,'integ',gfInteg('IM_EXACT_SIMPLEX(1)'));
+  set(mim,'integ',gfInteg('IM_GAUSS1D(4)'));
   gfassert('mf1.nbdof==162');
   e=get(mf1.mesh,'outer faces'); gfassert('e(1,:)==[1 40]');
   e=get(mf1.mesh,'outer faces', 1:mf1.mesh.nbcvs-2); gfassert('e(1,:)==[1 38]');

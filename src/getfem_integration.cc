@@ -40,60 +40,13 @@ namespace getfem {
     return std::make_shared<integration_method>();
   }
 
-  long_scalar_type poly_integration::int_poly(const base_poly &P) const {
-    long_scalar_type res = 0.0;
-    if (P.size() > int_monomials.size()) {
-      std::vector<long_scalar_type> *hum = &int_monomials;
-      size_type i = P.size(), j = int_monomials.size();
-      hum->resize(i);
-      bgeot::power_index mi(P.dim()); mi[P.dim()-1] = P.degree();
-      for (size_type k = i; k > j; --k, --mi)
-        (*hum)[k-1] = int_monomial(mi);
-    }
-    base_poly::const_iterator it = P.begin(), ite = P.end();
-    std::vector<long_scalar_type>::const_iterator itb = int_monomials.begin();
-    for ( ; it != ite; ++it, ++itb) {
-      res += long_scalar_type(*it) * long_scalar_type(*itb);
-    }
-    return res;
-  }
-
-  long_scalar_type
-    poly_integration::int_poly_on_face(const base_poly &P,short_type f) const {
-    long_scalar_type res = 0.0;
-    std::vector<long_scalar_type> *hum = &(int_face_monomials[f]);
-    if (P.size() > hum->size()) {
-      size_type i = P.size(), j = hum->size();
-      hum->resize(i);
-      bgeot::power_index mi(P.dim()); mi[P.dim()-1] = P.degree();
-      for (size_type k = i; k > j; --k, --mi)
-        (*hum)[k-1] = int_monomial_on_face(mi, f);
-    }
-    base_poly::const_iterator it = P.begin(), ite = P.end();
-    std::vector<long_scalar_type>::const_iterator itb = hum->begin();
-    for ( ; it != ite; ++it, ++itb)
-      res += long_scalar_type(*it) * long_scalar_type(*itb);
-    return res;
-  }
-
   /* ******************************************************************** */
-  /* integration on simplex                                               */
+  /* Exact integral of a monomial on the reference simplex of dimension    */
+  /* n (used to build the Newton-Cotes formulae).                          */
   /* ******************************************************************** */
 
-  struct simplex_poly_integration_ : public poly_integration {
-
-    long_scalar_type int_monomial(const bgeot::power_index &power) const;
-
-    long_scalar_type int_monomial_on_face(const bgeot::power_index &power,
-                                          short_type f) const;
-
-    simplex_poly_integration_(bgeot::pconvex_structure c)
-      { cvs = c;  int_face_monomials.resize(c->nb_faces()); }
-  };
-
-
-  long_scalar_type
-  simplex_poly_integration_::int_monomial(const bgeot::power_index &power) const{
+  static long_scalar_type
+  simplex_int_monomial(const bgeot::power_index &power, dim_type n) {
     long_scalar_type res = LONG_SCAL(1);
     short_type fa = 1;
     bgeot::power_index::const_iterator itm = power.begin(),
@@ -102,143 +55,8 @@ namespace getfem {
       for (int k = 1; k <= *itm; ++k, ++fa)
         res *= long_scalar_type(k) / long_scalar_type(fa);
 
-    for (int k = 0; k < cvs->dim(); k++) { res /= long_scalar_type(fa); fa++; }
+    for (int k = 0; k < n; k++) { res /= long_scalar_type(fa); fa++; }
     return res;
-  }
-
-  long_scalar_type simplex_poly_integration_::int_monomial_on_face
-  (const bgeot::power_index &power, short_type f) const {
-    long_scalar_type res = LONG_SCAL(0);
-
-    if (f == 0 || power[f-1] == 0.0) {
-      res = (f == 0) ? sqrt(long_scalar_type(cvs->dim())) : LONG_SCAL(1);
-      short_type fa = 1;
-      bgeot::power_index::const_iterator itm = power.begin(),
-        itme = power.end();
-      for ( ; itm != itme; ++itm)
-        for (int k = 1; k <= *itm; ++k, ++fa)
-          res *= long_scalar_type(k) / long_scalar_type(fa);
-
-      for (int k = 1; k < cvs->dim(); k++) { res/=long_scalar_type(fa); fa++; }
-    }
-    return res;
-  }
-
-  static pintegration_method
-  exact_simplex(im_param_list &params,
-                std::vector<dal::pstatic_stored_object> &dependencies) {
-    GMM_ASSERT1(params.size() == 1, "Bad number of parameters : "
-                << params.size() << " should be 1.");
-    GMM_ASSERT1(params[0].type() == 0, "Bad type of parameters");
-    int n = int(::floor(params[0].num() + 0.01));
-    GMM_ASSERT1(n > 0 && n < 100 && double(n) == params[0].num(),
-                "Bad parameters");
-    dependencies.push_back(bgeot::simplex_structure(dim_type(n)));
-    ppoly_integration ppi = std::make_shared<simplex_poly_integration_>
-      (bgeot::simplex_structure(dim_type(n)));
-    return std::make_shared<integration_method>(ppi);
-  }
-
-  /* ******************************************************************** */
-  /* integration on direct product of convex structures                   */
-  /* ******************************************************************** */
-
-  struct plyint_mul_structure_ : public poly_integration {
-    ppoly_integration cv1, cv2;
-
-    long_scalar_type int_monomial(const bgeot::power_index &power) const;
-
-    long_scalar_type int_monomial_on_face(const bgeot::power_index &power,
-                                          short_type f) const;
-
-    plyint_mul_structure_(ppoly_integration a, ppoly_integration b);
-  };
-
-  long_scalar_type plyint_mul_structure_::int_monomial
-  (const bgeot::power_index &power) const {
-    bgeot::power_index mi1(cv1->dim()), mi2(cv2->dim());
-    std::copy(power.begin(), power.begin() + cv1->dim(), mi1.begin());
-    std::copy(power.begin() + cv1->dim(), power.end(), mi2.begin());
-    return cv1->int_monomial(mi1) * cv2->int_monomial(mi2);
-  }
-
-  long_scalar_type plyint_mul_structure_::int_monomial_on_face
-  (const bgeot::power_index &power, short_type f) const {
-    bgeot::power_index mi1(cv1->dim()), mi2(cv2->dim());
-    std::copy(power.begin(), power.begin() + cv1->dim(), mi1.begin());
-    std::copy(power.begin() + cv1->dim(), power.end(), mi2.begin());
-    short_type nfx = cv1->structure()->nb_faces();
-    if (f < nfx)
-      return cv1->int_monomial_on_face(mi1,f) * cv2->int_monomial(mi2);
-    else
-      return cv1->int_monomial(mi1)
-             * cv2->int_monomial_on_face(mi2, short_type(f-nfx));
-  }
-
-  plyint_mul_structure_::plyint_mul_structure_(ppoly_integration a,
-                                               ppoly_integration b) {
-    cv1 = a; cv2 = b;
-    cvs = bgeot::convex_product_structure(cv1->structure(),
-                                          cv2->structure());
-    int_face_monomials.resize(cvs->nb_faces());
-  }
-
-  static pintegration_method
-  product_exact(im_param_list &params,
-                std::vector<dal::pstatic_stored_object> &dependencies) {
-    GMM_ASSERT1(params.size() == 2, "Bad number of parameters : "
-                << params.size() << " should be 2.");
-    GMM_ASSERT1(params[0].type() == 1 && params[1].type() == 1,
-                "Bad type of parameters");
-    pintegration_method a = params[0].method();
-    pintegration_method b = params[1].method();
-    GMM_ASSERT1(a->type() == IM_EXACT && b->type() == IM_EXACT,
-                "Bad parameters");
-    dependencies.push_back(a); dependencies.push_back(b);
-    dependencies.push_back(bgeot::convex_product_structure(a->structure(),
-                                                           b->structure()));
-    ppoly_integration ppi = std::make_shared<plyint_mul_structure_>
-      (a->exact_method(), b->exact_method());
-    return  std::make_shared<integration_method>(ppi);
-  }
-
-  /* ******************************************************************** */
-  /* integration on parallelepiped.                                       */
-  /* ******************************************************************** */
-
-  static pintegration_method
-  exact_parallelepiped(im_param_list &params,
-                       std::vector<dal::pstatic_stored_object> &) {
-    GMM_ASSERT1(params.size() == 1, "Bad number of parameters : "
-                << params.size() << " should be 1.");
-    GMM_ASSERT1(params[0].type() == 0, "Bad type of parameters");
-    int n = int(::floor(params[0].num() + 0.01));
-    GMM_ASSERT1(n > 0 && n < 100 && double(n) == params[0].num(),
-                "Bad parameters");
-
-    std::stringstream name;
-    if (n == 1)
-      name << "IM_EXACT_SIMPLEX(1)";
-    else
-      name << "IM_PRODUCT(IM_EXACT_PARALLELEPIPED(" << n-1
-           << "),IM_EXACT_SIMPLEX(1)))";
-    return int_method_descriptor(name.str());
-  }
-
-  static pintegration_method
-  exact_prism(im_param_list &params,
-              std::vector<dal::pstatic_stored_object> &) {
-    GMM_ASSERT1(params.size() == 1, "Bad number of parameters : "
-                << params.size() << " should be 1.");
-    GMM_ASSERT1(params[0].type() == 0, "Bad type of parameters");
-    int n = int(::floor(params[0].num() + 0.01));
-    GMM_ASSERT1(n > 1 && n < 100 && double(n) == params[0].num(),
-                "Bad parameters");
-
-    std::stringstream name;
-    name << "IM_PRODUCT(IM_EXACT_SIMPLEX(" << n-1
-         << "),IM_EXACT_SIMPLEX(1))";
-    return int_method_descriptor(name.str());
   }
 
   /* ********************************************************************* */
@@ -324,7 +142,7 @@ namespace getfem {
     GMM_ASSERT1(*key_of_stored_object(pai->structure())
                 == *key_of_stored_object(structure()->faces_structure()[f]),
                 "structures missmatch");
-    GMM_ASSERT1(ppi->type() == IM_APPROX, "Impossible with an exact method.");
+    GMM_ASSERT1(ppi->type() == IM_APPROX, "Impossible with IM_NONE.");
 
     dim_type N = pai->structure()->dim();
     scalar_type det = 1.0;
@@ -566,10 +384,6 @@ namespace getfem {
     if (nc == 0)
       add_point(c, scalar_type(1));
     else {
-      std::stringstream name;
-      name << "IM_EXACT_SIMPLEX(" << int(nc) << ")";
-      ppoly_integration ppi = int_method_descriptor(name.str())->exact_method();
-
       c.fill(scalar_type(0.0));
       if (k == 0)
         c.fill(1.0 / scalar_type(nc+1));
@@ -612,12 +426,12 @@ namespace getfem {
       for (size_type r = 0; r < R; ++r) {
 //         if (nc == 1) {
 //           if (r < (R+1)/2) {
-//             F[r] = ppi->int_monomial(base[R-1-r]);
+//             F[r] = simplex_int_monomial(base[R-1-r], nc);
 //             cout << "F[" << r << "] = " << F[r] << endl;
 //           }
 //         }
 //         else {
-          F[r] = ppi->int_monomial(base[r]);
+          F[r] = simplex_int_monomial(base[r], nc);
           //cout << "F[" << r << "] = " << F[r] << endl;
 //         }
         for (size_type q = 0; q < R; ++q) {
@@ -760,19 +574,6 @@ namespace getfem {
     return p;
   }
 
-  static pintegration_method
-  product_which(im_param_list &params,
-                std::vector<dal::pstatic_stored_object> &dependencies) {
-    GMM_ASSERT1(params.size() == 2, "Bad number of parameters : "
-                << params.size() << " should be 2.");
-    GMM_ASSERT1(params[0].type() == 1 && params[1].type() == 1,
-                "Bad type of parameters");
-    pintegration_method a = params[0].method();
-    pintegration_method b = params[1].method();
-    if (a->type() == IM_EXACT || b->type() == IM_EXACT)
-      return product_exact(params, dependencies);
-    else return product_approx(params, dependencies);
-  }
 
 
   /* ********************************************************************* */
@@ -1111,10 +912,7 @@ namespace getfem {
   struct im_naming_system : public dal::naming_system<integration_method> {
     im_naming_system() : dal::naming_system<integration_method>("IM") {
       add_suffix("NONE",im_none);
-      add_suffix("EXACT_SIMPLEX", exact_simplex);
-      add_suffix("PRODUCT", product_which);
-      add_suffix("EXACT_PARALLELEPIPED",exact_parallelepiped);
-      add_suffix("EXACT_PRISM", exact_prism);
+      add_suffix("PRODUCT", product_approx);
       add_suffix("GAUSS1D", gauss1d);
       add_suffix("NC", Newton_Cotes);
       add_suffix("NC_PARALLELEPIPED", Newton_Cotes_para);
@@ -1155,93 +953,6 @@ namespace getfem {
 
   /* Fonctions pour la ref. directe.                                     */
 
-  pintegration_method exact_simplex_im(size_type n) {
-    THREAD_SAFE_STATIC pintegration_method pim = nullptr;
-    THREAD_SAFE_STATIC size_type d = -2;
-    if (d != n) {
-      std::stringstream name;
-      name << "IM_EXACT_SIMPLEX(" << n << ")";
-      pim = int_method_descriptor(name.str());
-      d = n;
-    }
-    return pim;
-  }
-
-  pintegration_method exact_parallelepiped_im(size_type n) {
-    THREAD_SAFE_STATIC pintegration_method pim = nullptr;
-    THREAD_SAFE_STATIC size_type d = -2;
-    if (d != n) {
-      std::stringstream name;
-      name << "IM_EXACT_PARALLELEPIPED(" << n << ")";
-      pim = int_method_descriptor(name.str());
-      d = n;
-    }
-    return pim;
-  }
-
-  pintegration_method exact_prism_im(size_type n) {
-    THREAD_SAFE_STATIC pintegration_method pim = nullptr;
-    THREAD_SAFE_STATIC size_type d = -2;
-    if (d != n) {
-      std::stringstream name;
-      name << "IM_EXACT_PRISM(" << n << ")";
-      pim = int_method_descriptor(name.str());
-      d = n;
-    }
-    return pim;
-  }
-
-  pintegration_method exact_classical_im(bgeot::pgeometric_trans pgt) {
-    return classical_exact_im(pgt);
-  }
-
-  static pintegration_method classical_exact_im(bgeot::pconvex_structure cvs) {
-    cvs = bgeot::basic_structure(cvs);
-    THREAD_SAFE_STATIC bgeot::pconvex_structure cvs_last = nullptr;
-    THREAD_SAFE_STATIC pintegration_method im_last = nullptr;
-    bool found = false;
-
-    if (cvs_last == cvs)
-      return im_last;
-
-    size_type n = cvs->dim();
-    size_type nbp = cvs->nb_points();
-    std::stringstream name;
-
-    /* Identifying P1-simplexes.                                          */
-
-    if (nbp == n+1)
-      if (cvs == bgeot::simplex_structure(dim_type(n)))
-        { name << "IM_EXACT_SIMPLEX("; found = true; }
-
-    /* Identifying Q1-parallelepiped.                                     */
-
-    if (!found && nbp == (size_type(1) << n))
-      if (cvs == bgeot::parallelepiped_structure(dim_type(n)))
-        { name << "IM_EXACT_PARALLELEPIPED("; found = true; }
-
-    /* Identifying Q1-prisms.                                             */
-
-    if (!found && nbp == 2 * n)
-      if (cvs == bgeot::prism_P1_structure(dim_type(n)))
-        { name << "IM_EXACT_PRISM("; found = true; }
-
-    // To be completed
-
-    if (found) {
-      name << int(n) << ')';
-      im_last = int_method_descriptor(name.str());
-      cvs_last = cvs;
-      return im_last;
-    }
-
-    GMM_ASSERT1(false, "This element is not taken into account. Contact us");
-  }
-
-
-  pintegration_method classical_exact_im(bgeot::pgeometric_trans pgt) {
-    return classical_exact_im(pgt->structure());
-  }
 
   static pintegration_method
   classical_approx_im_(bgeot::pconvex_structure cvs, dim_type degree) {
@@ -1308,7 +1019,17 @@ namespace getfem {
      max. error */
   scalar_type test_integration_error(papprox_integration pim, dim_type order) {
     short_type dim = pim->dim();
-    pintegration_method exact = classical_exact_im(pim->structure());
+    bgeot::pconvex_structure cvs = bgeot::basic_structure(pim->structure());
+    size_type nbp = cvs->nb_points();
+    int kind = -1; // 0 : simplex, 1 : parallelepiped, 2 : prism
+    if (nbp == size_type(dim+1) && cvs == bgeot::simplex_structure(dim))
+      kind = 0;
+    else if (nbp == (size_type(1) << dim)
+             && cvs == bgeot::parallelepiped_structure(dim))
+      kind = 1;
+    else if (nbp == size_type(2*dim) && cvs == bgeot::prism_P1_structure(dim))
+      kind = 2;
+    GMM_ASSERT1(kind >= 0, "This element is not taken into account");
     opt_long_scalar_type error(0);
     for (bgeot::power_index idx(dim); idx.degree() <= order; ++idx) {
       opt_long_scalar_type sum(0), realsum;
@@ -1318,7 +1039,18 @@ namespace getfem {
           prod *= pow(opt_long_scalar_type(pim->point(i)[d]), idx[d]);
         sum += prod;
       }
-      realsum = exact->exact_method()->int_monomial(idx);
+      // exact integral of the monomial on the reference element
+      if (kind == 0)
+        realsum = simplex_int_monomial(idx, dim_type(dim));
+      else {
+        size_type ds = (kind == 1) ? 0 : dim-1; // simplex part for prisms
+        bgeot::power_index idxs(ds);
+        for (size_type d = 0; d < ds; ++d) idxs[d] = idx[d];
+        realsum = (ds > 0) ? simplex_int_monomial(idxs, dim_type(ds))
+                           : long_scalar_type(1);
+        for (size_type d = ds; d < dim; ++d)
+          realsum /= long_scalar_type(idx[d] + 1);
+      }
       error = std::max(error, gmm::abs(realsum-sum));
     }
     return bgeot::to_scalar(error);

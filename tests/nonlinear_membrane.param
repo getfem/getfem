@@ -130,7 +130,6 @@ VONMISES_FEM_TYPE = 'FEM_PK_DISCONTINUOUS(2,1)';%must be discontinuous!, ! degre
 %INTEGRATION = 'IM_TETRAHEDRON(6)'
 INTEGRATION = 'IM_TRIANGLE(3)'; % quadrature rule for polynomials up	PK fem
                                % to degree 6 on triangles
-%INTEGRATION = 'IM_EXACT_SIMPLEX(2)'; % exact integration on triangles
 %INTEGRATION = 'IM_NC(2,6)';     % newton-cotes of degree 6 on triangles
 %INTEGRATION = 'IM_NC_PARALLELEPIPED(2,6)'; % newton-cotes, degree 6,	QK fem
                                           % quadrangles 

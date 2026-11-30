@@ -39,15 +39,8 @@ void gf_integ(getfemint::mexargs_in& in, getfemint::mexargs_out& out) {
     description of finite element and integration methods for a complete
     reference):
 
-     - IM_EXACT_SIMPLEX(n) :
-       Exact integration on simplices (works only with linear geometric
-       transformations and PK @tfem's).
      - IM_PRODUCT(A,B) :
        Product of two integration methods.
-     - IM_EXACT_PARALLELEPIPED(n) :
-       Exact integration on parallelepipeds.
-     - IM_EXACT_PRISM(n) :
-       Exact integration on prisms.
      - IM_GAUSS1D(k) :
        Gauss method on the segment, order `k=1,3,...,99`.
      - IM_NC(n,k) :
@@ -80,9 +73,8 @@ void gf_integ(getfemint::mexargs_in& in, getfemint::mexargs_out& out) {
 
      - I = INTEG:INIT('IM_GAUSS_PARALLELEPIPED(2,5)')
 
-    Note that 'exact integration' should be avoided in general, since they
-    only apply to linear geometric transformations, are quite slow, and
-    subject to numerical stability problems for high degree @tfem's. @*/
+    Note that the exact integration methods (IM_EXACT_SIMPLEX, ...) have
+    been removed in GetFEM 6.0. @*/
   std::string cmd = in.pop().to_string();
   out.pop().from_object_id
     (store_integ_object(getfem::int_method_descriptor(cmd)), INTEG_CLASS_ID);

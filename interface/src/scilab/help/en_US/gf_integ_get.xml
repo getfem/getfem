@@ -40,7 +40,8 @@
     <listitem>
     <para><literal>b = gf_integ_get(integ I, 'is_exact')</literal></para>
 
-    <para>       Return 0 if the integration is an approximate one.
+    <para>       Return 0 (exact integration methods have been removed in GetFEM 6.0,
+    all methods are approximate ones).
     </para>
     </listitem>
 

@@ -14,10 +14,8 @@ Description
 ^^^^^^^^^^^
 
 The CUBATURE module gives access to the numerical integration methods on
-reference elements. In fact it does not only contain some cubature formulas
-because it also give access to some exact integration methods. However, the exact
-integration methods are only usable for polynomial element and affine geometric
-transformations. This explain why exact integration methods are not widely used.
+reference elements (the exact integration methods of polynomials have been
+removed in |gf| 6.0).
 The description of cubature formulas is done either directly in the file
 :file:`getfem_integration.h` or via a description file in the directory
 ``cubature`` of |gf|. The addition of new cubature formulas is then very simple,

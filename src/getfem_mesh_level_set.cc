@@ -400,7 +400,6 @@ struct Chrono {
     
     size_type n = pgt->structure()->dim();
     size_type nbtotls = primary.card() + secondary.card();
-    pintegration_method exactint = classical_exact_im(pgt);
     GMM_ASSERT1(nbtotls <= 16,
 		"An element is cut by more than 16 level_set, aborting");
 

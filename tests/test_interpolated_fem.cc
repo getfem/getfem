@@ -112,7 +112,6 @@ void lap_pb::init(void) {
   char meth[500];
   getfem::pintegration_method ppi;
   switch (integration) {
-  case 0  : snprintf(meth, 499, "IM_EXACT_SIMPLEX(%d)", int(N)); break;
   case 1  : snprintf(meth, 499, "IM_NC(%d, %d)", int(N), int(KI)); break;
   case 2  : snprintf(meth, 499, "IM_GAUSS1D(%d)", int(KI)); break;
   case 3  : snprintf(meth, 499, "IM_STRUCTURED_COMPOSITE(IM_NC(%d, %d), %d)",
