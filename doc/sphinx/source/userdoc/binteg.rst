@@ -52,26 +52,12 @@ A non exhaustive list (see :ref:`ud-appendixb` or
 :file:`getfem/getfem_integration.h` for exhaustive lists) of integration methods
 is given below.
 
-Examples of exact integration methods:
-
 * ``"IM_NONE()"``:
   Dummy integration method (new in getfem++-1.7).
 
-* ``"IM_EXACT_SIMPLEX(n)"``:
-  Description of the exact integration of polynomials on the simplex of reference
-  of dimension ``n``.
-
 * ``"IM_PRODUCT(a, b)"``:
-  Description of the exact integration on the convex which is the direct product
+  Description of the integration on the convex which is the direct product
   of the convex in ``a`` and in ``b``.
-
-* ``"IM_EXACT_PARALLELEPIPED(n)"``:
-  Description of the exact integration of polynomials on the parallelepiped of
-  reference of dimension ``n``
-
-* ``"IM_EXACT_PRISM(n)"``:
-  Description of the exact integration of polynomials on the prism of reference of
-  dimension ``n``
 
 Examples of approximated integration methods:
 

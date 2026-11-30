@@ -24,7 +24,7 @@ t = [1 2 3 0;
 m = gf_mesh('pt2D',p,t);
 
 mf  = gf_mesh_fem(m,1);
-mim = gf_mesh_im(m,gf_integ('IM_EXACT_SIMPLEX(2)'));
+mim = gf_mesh_im(m,gf_integ('IM_TRIANGLE(3)'));
 
 mf3 = gf_mesh_fem(m,3);
 gf_mesh_fem_set(mf,'fem',gf_fem('FEM_PK(2,1)'));

@@ -19,8 +19,13 @@ The main changes are:
      ``getfem::generic_assembly`` has to be rewritten with
      ``getfem::ga_workspace`` (see :ref:`ud-gasm-high`).
 
-   * As a consequence, the exact integration methods (``IM_EXACT_SIMPLEX``,
-     ...) can no longer be used for assembly.
+   * The exact integration methods (``IM_EXACT_SIMPLEX``,
+     ``IM_EXACT_PARALLELEPIPED``, ``IM_EXACT_PRISM`` and ``IM_PRODUCT`` of
+     exact methods), which were only usable with the low-level generic
+     assembly, have been removed, together with the corresponding functions
+     (``classical_exact_im``, ``exact_simplex_im``, ...) and the
+     ``poly_integration`` class. In the interface, ``Integ.is_exact`` now
+     always returns 0.
 
    * The contact bricks between non-matching meshes
      (``add_integral_contact_between_nonmatching_meshes_brick`` and
@@ -44,6 +49,9 @@ The main changes are:
      ``"Prandtl Reuss"`` law instead (note that the threshold of the old
      brick was on the norm of the deviatoric stress, i.e.
      :math:`\sigma_y\sqrt{2/3}` in the Prandtl Reuss law).
+
+   * The contrib programs ``delaminated_crack`` and ``mixed_elastostatic``,
+     based on the old model bricks, have been removed.
 
    * The level-set based large sliding contact of
      :file:`getfem_level_set_contact.h` has been removed (use the large

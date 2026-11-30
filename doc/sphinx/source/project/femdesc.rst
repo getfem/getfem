@@ -232,8 +232,7 @@ where ``"name of trans"`` can be chosen among the following list.
 
   Description of the direct product of the two transformations ``a`` and ``b``
   keeping a linear transformation (this is a restriction of the previous
-  function). This allows, for instance, to use exact integrations on regular
-  meshes with parallelograms.
+  function).
 
 
 Finite element methods description

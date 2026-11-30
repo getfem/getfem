@@ -62,12 +62,9 @@ function check_integ(iverbose,idebug)
   gf_integ_get(im,'char');
   asserterr('gf_integ(''IM_TRIANGLE(0)'')');
   
-  im=gf_integ('IM_EXACT_SIMPLEX(3)');
-  dim = gf_integ_get(im,'dim');  
-  gfassert('dim==3');
-  ise = gf_integ_get(im,'is_exact');
-  gfassert('ise');
+  im=gf_integ('IM_NONE()');
   asserterr('gf_integ_get(im,''nbpts'')');
   gf_integ_get(im,'char');
   
-  asserterr('gf_integ(''IM_EXACT_SIMPLEX(0)'')');
+  % exact integration methods have been removed in GetFEM 6.0
+  asserterr('gf_integ(''IM_EXACT_SIMPLEX(3)'')');

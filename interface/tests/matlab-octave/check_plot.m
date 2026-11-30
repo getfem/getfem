@@ -24,9 +24,9 @@ mf3=gf_mesh_fem(m3,1);
 mf2v=gf_mesh_fem(m2,2);
 mf3v=gf_mesh_fem(m3,3);
 gf_mesh_fem_set(mf2 ,'fem',gf_fem('FEM_PK(2,2)'),gf_integ('IM_TRIANGLE(5)'));
-gf_mesh_fem_set(mf22,'fem',gf_fem('FEM_QK(2,2)'),gf_integ('IM_EXACT_PARALLELEPIPED(2)'));
+gf_mesh_fem_set(mf22,'fem',gf_fem('FEM_QK(2,2)'),gf_integ('IM_GAUSS_PARALLELEPIPED(2,4)'));
 gf_mesh_fem_set(mf2v,'fem',gf_fem('FEM_PK(2,1)'),gf_integ('IM_TRIANGLE(5)'));
-gf_mesh_fem_set(mf3 ,'fem',gf_fem('FEM_QK(3,1)'),gf_integ('IM_EXACT_PARALLELEPIPED(3)'));
+gf_mesh_fem_set(mf3 ,'fem',gf_fem('FEM_QK(3,1)'),gf_integ('IM_GAUSS_PARALLELEPIPED(3,2)'));
 gf_mesh_fem_set(mf3v,'fem',gf_fem('FEM_QK(3,1)'),gf_integ('IM_NC_PARALLELEPIPED(3,2)'));
 
 U2 = gf_mesh_fem_get(mf2,'eval',{'x.*y'});

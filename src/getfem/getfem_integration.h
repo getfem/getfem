@@ -31,14 +31,11 @@
 /**@file getfem_integration.h
    @author  Yves Renard <Yves.Renard@insa-lyon.fr>
    @date December 17, 2000.
-   @brief Integration methods (exact and approximated) on convexes
+   @brief Integration methods (approximated) on convexes
 
    @section im_list List of integration methods for getfem::int_method_descriptor
 
-   - "IM_EXACT_SIMPLEX(n)"             : exact integration on simplexes.
    - "IM_PRODUCT(IM1, IM2)"            : product of two integration methods
-   - "IM_EXACT_PARALLELEPIPED(n)"      : exact integration on parallelepipeds
-   - "IM_EXACT_PRISM(n)"               : exact integration on prisms
    - "IM_GAUSS1D(K)"                   : Gauss method on the segment, 
                                          order K=1, 3, 5, 7, ..., 99.
    - "IM_GAUSSLOBATTO1D(K)"            : Gauss-Lobatto method on the segment, 
@@ -104,43 +101,6 @@
 
 namespace getfem
 {
-  /** Description of an exact integration of polynomials.
-   *  This class is not to be manipulate by itself. Use ppoly_integration and
-   *  the functions written to produce the basic descriptions.
-   */
-  class poly_integration {
-    protected :
-
-      bgeot::pconvex_structure cvs;
-
-      mutable std::vector<long_scalar_type> int_monomials;
-      mutable std::vector< std::vector<long_scalar_type> > int_face_monomials;
-
-    public :
-
-      /// Dimension of convex of reference.
-      dim_type dim(void) const { return cvs->dim(); }
-      /// {Structure of convex of reference.  
-      bgeot::pconvex_structure structure(void) const { return cvs; }
-
-      virtual long_scalar_type int_monomial(const bgeot::power_index &power)
-        const = 0;
-      virtual long_scalar_type int_monomial_on_face(const bgeot::power_index
-                                                    &power, short_type f) const = 0;
-
-      /// Evaluate the integral of the polynomial P on the reference element.
-      long_scalar_type int_poly(const base_poly &P) const;
-      /** Evaluate the integral of the polynomial P on the face f of the
-       *    reference element.
-       */
-      long_scalar_type int_poly_on_face(const base_poly &P,
-                                        short_type f) const;
-
-      virtual ~poly_integration() {}
-
-  };
-
-  typedef std::shared_ptr<const poly_integration> ppoly_integration;
 
    /** Description of an approximate integration of polynomials of
    *  several variables on a reference element.
@@ -234,35 +194,26 @@ namespace getfem
   /**
      the list of main integration method types 
   */
-  typedef enum { IM_APPROX, IM_EXACT, IM_NONE } integration_method_type;
+  typedef enum { IM_APPROX, IM_NONE } integration_method_type;
 
   /**
      this structure is not intended to be used directly. It is built via
      the int_method_descriptor() function
   */
   class integration_method : virtual public dal::static_stored_object {
-    ppoly_integration ppi; /* for exact integrations */
     papprox_integration pai; /* for approximate integrations (i.e. cubatures) */
     integration_method_type im_type;
-    void remove() { pai =  papprox_integration(); ppi = ppoly_integration(); }
+    void remove() { pai =  papprox_integration(); }
 
   public:
     integration_method_type type(void) const { return im_type; }
     const papprox_integration &approx_method(void) const { return pai; }
-    const ppoly_integration &exact_method(void) const { return ppi; }
 
     void set_approx_method(papprox_integration paii)
     { remove(); pai = paii; im_type = IM_APPROX; }
-    void set_exact_method(ppoly_integration ppii)
-    { remove(); ppi = ppii; im_type = IM_EXACT; }
 
     bgeot::pstored_point_tab pintegration_points(void) const { 
-      if (type() == IM_EXACT) {
-        size_type n = ppi->structure()->dim();
-        std::vector<base_node> spt(1); spt[0] = base_node(n);
-        return store_point_tab(spt);
-      }
-      else if (type() == IM_APPROX)
+      if (type() == IM_APPROX)
         return pai->pintegration_points();
       else GMM_ASSERT1(false, "IM_NONE has no points");
     }
@@ -272,17 +223,11 @@ namespace getfem
 
     bgeot::pconvex_structure structure(void) const { 
       switch (type()) {
-      case IM_EXACT: return ppi->structure();
       case IM_APPROX: return pai->structure();
       case IM_NONE: GMM_ASSERT1(false, "IM_NONE has no structure");
       default: GMM_ASSERT3(false, "");
       }
       return 0;
-    }
-
-    integration_method(ppoly_integration p) {
-      DAL_STORED_OBJECT_DEBUG_CREATED(this, "Exact integration method");
-      ppi = p; im_type = IM_EXACT;
     }
 
     integration_method(papprox_integration p) {
@@ -315,11 +260,6 @@ namespace getfem
   std::string name_of_int_method(pintegration_method p);
   
   /**
-     return an exact integration method for convex type handled by pgt.
-     If pgt is not linear, classical_exact_im will fail.
-  */
-  pintegration_method classical_exact_im(bgeot::pgeometric_trans pgt);
-  /**
      try to find an approximate integration method for the geometric
      transformation pgt which is able to integrate exactly polynomials
      of degree <= "degree". It may return a higher order integration
@@ -327,14 +267,6 @@ namespace getfem
   */
   pintegration_method classical_approx_im(bgeot::pgeometric_trans pgt, dim_type degree);
 
-  /// return IM_EXACT_SIMPLEX(n)
-  pintegration_method exact_simplex_im(size_type n);
-  /// return IM_EXACT_PARALLELEPIPED(n)
-  pintegration_method exact_parallelepiped_im(size_type n);
-  /// return IM_EXACT_PRISM(n)
-  pintegration_method exact_prism_im(size_type n);
-  /// use classical_exact_im instead.
-  pintegration_method exact_classical_im(bgeot::pgeometric_trans pgt) IS_DEPRECATED;
   /// return IM_NONE
   pintegration_method im_none(void);
 

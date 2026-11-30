@@ -96,9 +96,7 @@ static void check_method(const std::string& im_name, getfem::pintegration_method
 			 getfem::classical_fem(pgt,short_type(k-k/2)));
 
   // Elementary "mass" matrices between mf1 and mf2 on the element and on
-  // each face, computed with GWFL (exact integration methods are not
-  // supported by GWFL, so they are skipped).
-  if (ppi->type() != getfem::IM_APPROX) { cout << "skipped\n"; return; }
+  // each face, computed with GWFL.
   getfem::mesh_im mim(m);
   mim.set_integration_method(m.convex_index(), ppi);
   size_type n1 = mf1.nb_dof(), n2 = mf2.nb_dof();
@@ -251,18 +249,10 @@ static void check_methods() {
     check_method(s,ppi,k,bgeot::simplex_geotrans(1,1));
     snprintf(s,511,"IM_NC(1,%d)",int(k)); ppi = getfem::int_method_descriptor(s);
     check_method(s,ppi,k,bgeot::simplex_geotrans(1,1));
-    snprintf(s,511,"IM_EXACT_SIMPLEX(1)"); ppi = getfem::int_method_descriptor(s);
-    check_method(s,ppi,k,bgeot::simplex_geotrans(1,1));
   }
 
   
 
-  for (size_type d=2; d < 5; ++d) {
-    for (size_type k=0; k < 7-d; ++k) {
-      snprintf(s,511,"IM_EXACT_SIMPLEX(%d)",int(d)); ppi = getfem::int_method_descriptor(s);
-      check_method(s,ppi,k,bgeot::simplex_geotrans(d,1));
-    }
-  }
 
   for (std::vector<size_type>::const_iterator it = TRIANGLE_D().begin(); it != TRIANGLE_D().end(); ++it) {
     snprintf(s,511,"IM_TRIANGLE(%d)",int(*it)); ppi = getfem::int_method_descriptor(s);
@@ -301,8 +291,6 @@ static void check_methods() {
     default: kmax = 3; break;
     }
     for (size_type k=0; k < kmax; ++k) {
-      snprintf(s,511,"IM_EXACT_PARALLELEPIPED(%d)",int(d)); ppi = getfem::int_method_descriptor(s);
-      check_method(s,ppi,k,bgeot::parallelepiped_linear_geotrans(d));
       snprintf(s,511,"IM_GAUSS_PARALLELEPIPED(%d,%d)",int(d),int(k)); ppi = getfem::int_method_descriptor(s);
       check_method(s,ppi,k,bgeot::parallelepiped_linear_geotrans(d));
       snprintf(s,511,"IM_NC_PARALLELEPIPED(%d,%d)",int(d),int(k)); ppi = getfem::int_method_descriptor(s);
@@ -331,11 +319,6 @@ static void check_methods() {
 
   for (size_type d=2; d < 5; ++d) {
     for (size_type k=0; k < 7-d; ++k) {
-      snprintf(s,511,"IM_EXACT_PRISM(%d)",int(d));
-      ppi = getfem::int_method_descriptor(s);
-      
-      check_method(s, getfem::int_method_descriptor(s), k,
-		   bgeot::prism_linear_geotrans(d));
       snprintf(s,511,"IM_NC_PRISM(%d,%d)", int(d),int(k));
       ppi = getfem::int_method_descriptor(s);
       check_method(s, getfem::int_method_descriptor(s), k,

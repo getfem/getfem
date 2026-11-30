@@ -9,7 +9,7 @@ mf = gf_mesh_fem(m,1);
 gf_mesh_fem_set(mf,'fem',gf_fem('FEM_QK(2,2)'));
 
 % assign the same integration method on all convexes
-mim=gf_mesh_im(m, gf_integ('IM_EXACT_PARALLELEPIPED(2)'));
+mim=gf_mesh_im(m, gf_integ('IM_GAUSS_PARALLELEPIPED(2,4)'));
 
 % detect the border of the mesh
 border = gf_mesh_get(m,'outer faces');

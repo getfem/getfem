@@ -10,10 +10,7 @@
 Appendix B. Cubature method list
 ================================
 
-For more information on cubature formulas, the reader is referred to [EncyclopCubature]_ for instance. The integration methods are of two kinds. Exact integrations of polynomials and
-approximated integrations (cubature formulas) of any function. The exact
-integration can only be used if all the elements are polynomial and if the
-geometric transformation is linear.
+For more information on cubature formulas, the reader is referred to [EncyclopCubature]_ for instance. The integration methods are approximated integrations (cubature formulas). The exact integration methods of polynomials (``IM_EXACT_SIMPLEX``, ``IM_EXACT_PARALLELEPIPED`` and ``IM_EXACT_PRISM``) have been removed in |gf| 6.0.
 
 A descriptor on an integration method is given by the function::
 
@@ -25,36 +22,18 @@ The program ``integration`` located in the ``tests`` directory lists and checks
 the degree of each integration method.
 
 
-Exact Integration methods
--------------------------
+Dummy and product integration methods
+-------------------------------------
 
-|gf| furnishes a set of exact integration methods. This means that polynomials are integrated exactly. However, their use is (very) limited and not recommended. Since |gf| 6.0 and the removal of the low-level generic assembly, they cannot be used for assembly (the generic weak form language only supports approximate integration methods) and are only available for the direct integration of polynomials.
-
-The list of available exact integration methods is the following
-
-  .. list-table:: Exact Integration Methods
+  .. list-table:: Dummy and product integration methods
      :widths: 40 60
      :header-rows: 0
 
      * - ``"IM_NONE()"``
        - Dummy integration method.
-     * - ``"IM_EXACT_SIMPLEX(n)"``
-       - Description of the exact integration of polynomials on the simplex of
-         reference of dimension ``n``.
      * - ``"IM_PRODUCT(a, b)"``
-       - Description of the exact integration on the convex which is the direct
-         product of the convex in ``a`` and in ``b``.
-     * - ``"IM_EXACT_PARALLELEPIPED(n)"``
-       - Description of the exact integration of polynomials on the parallelepiped
-         of reference of dimension ``n``.
-     * - ``"IM_EXACT_PRISM(n)"``
-       - Description of the exact integration of polynomials on the prism of
-         reference of dimension ``n``
-
-Even though a description of exact integration method exists on
-parallelepipeds or prisms, most of the time the geometric transformations
-on such elements are
-nonlinear and the exact integration cannot be used.
+       - Integration method on the convex which is the direct product of the
+         convex in ``a`` and in ``b`` (product of the two cubature formulas).
 
 
 
