@@ -111,7 +111,8 @@ Geometry sources
 Meshers and compatible sources
 ------------------------------
 - structured : box               {"divisions": [...], "element": "simplex" | "quad"}
-- getfem     : box, csg          {"h": size, "order": 1}   (GetFEM experimental mesher)
+- getfem     : box, csg          {"h": size, "order": 1, "element": "simplex" | "quad"}
+               (GetFEM experimental mesher; quad: its simplices split)
 - gmsh       : box, csg, cad     {"size": size, "order": 1}
 - import     : mesh_file         (no parameter)
 getfem, gmsh and netgen (box, csg, cad; not in layers): local sizes
@@ -2260,8 +2261,9 @@ def _validate_mesh(model, mesh, where, errors):
         errors.append(f"{where}.element: 'simplex' or 'quad' expected")
     elif element == "quad":
         if mesher == "getfem":
-            errors.append(f"{where}.element: the GetFEM mesher makes triangles and tetrahedra only "
-                          "(quadrangles: Gmsh or Netgen)")
+            if stype not in ("box", "csg"):
+                errors.append(f"{where}.element: quadrangles with the GetFEM mesher for a box or a "
+                              "constructive geometry only")
         elif dim != 2 and not layers:
             errors.append(f"{where}.element: quadrangles in 2D; in 3D, hexahedra by layers only "
                           "(an extrusion or a revolution)")
@@ -2352,7 +2354,7 @@ def _validate_refine(model, geom, mesh, where, errors) -> None:
             errors.append(f"{w}.selection: unknown selection {name!r}")
         if isinstance(times, bool) or not isinstance(times, int) or not 1 <= times <= MAX_REFINE:
             errors.append(f"{w}.times: an integer from 1 to {MAX_REFINE} expected")
-        if name != ALL and mesh.get("element") == "quad":
+        if name != ALL and mesh.get("element") == "quad" and mesh.get("mesher") != "getfem":
             errors.append(f"{w}.selection: a local refinement splits triangles and tetrahedra only "
                           "(quadrangles: refine 'all')")
 

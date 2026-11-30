@@ -367,7 +367,10 @@ Gmsh/OpenCASCADE), `mesh_file` (a `.msh` mesh used as the geometry).
 
 **Quadrangles and hexahedra**: `"element": "quad"` gives quadrangles in 2D
 with Gmsh (Blossom recombination, then a subdivision: quadrangles only) or
-Netgen (quad dominated). A 3D extrusion or revolution can be meshed **in
+Netgen (quad dominated); with the GetFEM mesher (a box or a constructive
+geometry), quadrangles in 2D and hexahedra in 3D, each triangle being split
+into three quadrangles and each tetrahedron into four hexahedra
+(`gf.Mesh('parallelepipeds')`, after the refinements). A 3D extrusion or revolution can be meshed **in
 layers** (`"layers": n`, with any of the three meshers): its profile is
 meshed in 2D, then extruded or turned about the axis in n layers by GetFEM
 (`gf.Mesh('prismatic')`), which gives prisms, or hexahedra from

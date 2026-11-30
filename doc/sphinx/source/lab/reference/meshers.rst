@@ -101,6 +101,9 @@ getfem
    * - Geometric order
      - ``order``
      - one of ``1`` (1 (straight)), ``2`` (2 (curved)), ``3``
+   * - Elements
+     - ``element``
+     - one of ``simplex`` (triangles), ``quad`` (quadrangles). Quadrangles: each triangle of the GetFEM mesher split into three quadrangles (by its center of gravity and the middles of its sides); hexahedra: each tetrahedron split into four (in layers: the quadrangles of the profile extruded)
    * - Layers
      - ``layers``
      - number or expression of parameters. 0: free tetrahedra. Otherwise the profile is meshed in 2D, then extruded in this number of layers: prisms, or hexahedra with quadrangles.

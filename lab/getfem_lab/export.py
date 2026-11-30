@@ -322,6 +322,8 @@ ELEMENTS["GT_PRODUCT(GT_PK(1,1),GT_PK(1,1))"] = ELEMENTS["GT_QK(2,1)"]
 ELEMENTS["GT_QK(2,2)"] = (10, [0, 2, 8, 6, 1, 5, 7, 3, 4], "CPS8", [0, 2, 8, 6, 1, 5, 7, 3], [0, 2, 6, 8])
 ELEMENTS["GT_PRODUCT(GT_PK(1,2),GT_PK(1,2))"] = ELEMENTS["GT_QK(2,2)"]
 ELEMENTS["GT_LINEAR_PRODUCT(GT_LINEAR_PRODUCT(GT_PK(1,1),GT_PK(1,1)),GT_PK(1,1))"] = ELEMENTS["GT_QK(3,1)"]
+# (the layers of the quadrangles of the GetFEM mesher)
+ELEMENTS["GT_PRODUCT(GT_PRODUCT(GT_PK(1,1),GT_PK(1,1)),GT_PK(1,1))"] = ELEMENTS["GT_QK(3,1)"]
 # Gmsh element types of the faces: (number of vertices, order) -> type
 FACE_TYPES = {(1, 1): 15, (2, 1): 1, (2, 2): 8, (3, 1): 2, (3, 2): 9, (4, 1): 3}
 
