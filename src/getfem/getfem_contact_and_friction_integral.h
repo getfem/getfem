@@ -38,7 +38,6 @@
 #define GETFEM_CONTACT_AND_FRICTION_INTEGRAL_H__
 
 #include "getfem_models.h"
-#include "getfem_assembling_tensors.h"
 #include "getfem_generic_assembly.h"
 
 namespace getfem {
@@ -324,7 +323,10 @@ namespace getfem {
                                          K_UU_FRICT_V5
   };
 
-  class contact_nonlinear_term : public nonlinear_elem_term {
+  /** Local contact terms. Used by the GWFL operators Contact_term_<option>
+      (no interpolation context is needed, the state is set with
+      set_state).  */
+  class contact_nonlinear_term {
 
   protected:
     // the following variables are used in the compute method and their values
@@ -384,10 +386,7 @@ namespace getfem {
     virtual void friction_law(scalar_type p, scalar_type &tau, scalar_type &tau_grad);
 
     virtual void compute(fem_interpolation_context&, bgeot::base_tensor &t);
-    virtual void prepare(fem_interpolation_context& /*ctx*/, size_type /*nb*/)
-    { GMM_ASSERT1(false, "the prepare method has to be reimplemented in "
-                         "a derived class"); }
-
+    virtual ~contact_nonlinear_term() {}
   };
 
 
@@ -428,94 +427,6 @@ namespace getfem {
   /** Integral of the base functions of the scalar fem `mf`. */
   void asm_contact_base_integral(base_vector &V, const mesh_im &mim,
                                  const mesh_fem &mf, const mesh_region &rg);
-
-
-  class contact_nonmatching_meshes_nonlinear_term : public contact_nonlinear_term {
-
-    // temporary variables to be used inside the prepare method
-    base_vector coeff; // of variable size
-    base_matrix grad;  // of size 1xN
-
-  public:
-    const mesh_fem &mf_u1;      // displacements on the non-mortar side
-    const mesh_fem &mf_u2;      // displacements of the mortar side projected on the non-mortar side
-    const mesh_fem *pmf_lambda; // Lagrange multipliers defined on the non-mortar side
-    const mesh_fem *pmf_coeff;  // coefficient of friction defined on the non-mortar side
-    base_vector U1, U2, lambda, friction_coeff, tau_adhesion, tresca_limit, WT1, WT2;
-
-    template <typename VECT1>
-    contact_nonmatching_meshes_nonlinear_term
-    (size_type option_, scalar_type r_,
-     const mesh_fem &mf_u1_, const VECT1 &U1_,
-     const mesh_fem &mf_u2_, const VECT1 &U2_,
-     const mesh_fem *pmf_lambda_ = 0, const VECT1 *lambda_ = 0,
-     const mesh_fem *pmf_coeff_ = 0, const VECT1 *f_coeffs_ = 0,
-     scalar_type alpha_ = scalar_type(1),
-     const VECT1 *WT1_ = 0, const VECT1 *WT2_ = 0
-    )
-      : contact_nonlinear_term(mf_u1_.linked_mesh().dim(), option_, r_,
-                               (f_coeffs_ == 0), alpha_
-                              ),
-        mf_u1(mf_u1_), mf_u2(mf_u2_),
-        pmf_lambda(pmf_lambda_), pmf_coeff(pmf_coeff_),
-        U1(mf_u1.nb_basic_dof()), U2(mf_u2.nb_basic_dof()),
-        lambda(0), friction_coeff(0), tau_adhesion(0), tresca_limit(0),
-        WT1(0), WT2(0)
-    {
-
-      GMM_ASSERT1(mf_u2.linked_mesh().dim() == N,
-                  "incompatible mesh dimensions for the given mesh_fem's");
-
-      mf_u1.extend_vector(U1_, U1);
-      mf_u2.extend_vector(U2_, U2);
-
-      if (pmf_lambda) {
-        lambda.resize(pmf_lambda->nb_basic_dof());
-        pmf_lambda->extend_vector(*lambda_, lambda);
-      }
-
-      if (!contact_only) {
-        if (!pmf_coeff) {
-          f_coeff = (*f_coeffs_)[0];
-          if (gmm::vect_size(*f_coeffs_) > 1) tau_adh = (*f_coeffs_)[1];
-          if (gmm::vect_size(*f_coeffs_) > 2) tresca_lim = (*f_coeffs_)[2];
-        }
-        else {
-          size_type ncoeffs = gmm::vect_size(*f_coeffs_)/pmf_coeff->nb_dof();
-          GMM_ASSERT1(ncoeffs >= 1 && ncoeffs <= 3, "Wrong vector dimension for friction coefficients");
-          gmm::resize(friction_coeff, pmf_coeff->nb_basic_dof());
-          pmf_coeff->extend_vector(gmm::sub_vector(*f_coeffs_, gmm::sub_slice(0,pmf_coeff->nb_dof(),ncoeffs)),
-                                   friction_coeff);
-          if (ncoeffs > 1) {
-            gmm::resize(tau_adhesion, pmf_coeff->nb_basic_dof());
-            pmf_coeff->extend_vector(gmm::sub_vector(*f_coeffs_, gmm::sub_slice(1,pmf_coeff->nb_dof(),ncoeffs)),
-                                     tau_adhesion);
-          }
-          if (ncoeffs > 2) {
-            gmm::resize(tresca_limit, pmf_coeff->nb_basic_dof());
-            pmf_coeff->extend_vector(gmm::sub_vector(*f_coeffs_, gmm::sub_slice(2,pmf_coeff->nb_dof(),ncoeffs)),
-                                     tresca_limit);
-          }
-        }
-        if (WT1_ && WT2_ && gmm::vect_size(*WT1_) && gmm::vect_size(*WT2_)) {
-          WT1.resize(mf_u1.nb_basic_dof());
-          mf_u1.extend_vector(*WT1_, WT1);
-          WT2.resize(mf_u2.nb_basic_dof());
-          mf_u2.extend_vector(*WT2_, WT2);
-        }
-      }
-
-      gmm::resize(grad, 1, N);
-
-      GMM_ASSERT1(mf_u1.get_qdim() == N, "wrong qdim for the 1st mesh_fem");
-      GMM_ASSERT1(mf_u2.get_qdim() == N, "wrong qdim for the 2nd mesh_fem");
-    }
-
-    // this method prepares all necessary data for the compute method
-    // of the base class
-    virtual void prepare(fem_interpolation_context& ctx, size_type nb);
-
-  };
 
 
   /** Specific assembly procedure for the use of an Uzawa algorithm to solve
@@ -619,6 +530,21 @@ namespace getfem {
   }
 
 
+  void asm_nonmatching_meshes_normal_source_term_
+  (base_vector &R, const mesh_im &mim, const mesh_fem &mf_u1,
+   const mesh_fem &mf_u2_proj, const mesh_fem &mf_lambda,
+   const base_vector &lambda, const mesh_region &rg);
+
+  scalar_type asm_nonmatching_meshes_contact_area_
+  (const mesh_im &mim, const mesh_fem &mf_u1, const base_vector &U1,
+   const mesh_fem &mf_u2_proj, const base_vector &U2_proj,
+   const mesh_region &rg, scalar_type threshold_factor,
+   const mesh_fem *mf_lambda, const base_vector *lambda,
+   scalar_type threshold_pressure_factor);
+
+  /** Normal source term for the contact between non-matching meshes.
+      `mf_u2_proj` should be a mesh_fem built with a projected_fem
+      (see getfem_projected_fem.h). */
   template<typename VEC>
   void asm_nonmatching_meshes_normal_source_term
   (VEC &R, const mesh_im &mim,
@@ -626,27 +552,11 @@ namespace getfem {
    const getfem::mesh_fem &mf_u2_proj,
    const getfem::mesh_fem &mf_lambda, const VEC &lambda,
    const mesh_region &rg) {
-
-    bool contact_only = (mf_lambda.get_qdim() == 1);
-
-    VEC U1, U2_proj;
-    gmm::resize(U1, mf_u1.nb_dof());
-    gmm::resize(U2_proj, mf_u2_proj.nb_dof());
-    scalar_type dummy_r(0);
-    VEC dummy_f_coeff; gmm::resize(dummy_f_coeff,1);
-    contact_nonmatching_meshes_nonlinear_term
-      nterm(RHS_U_V1, dummy_r, mf_u1, U1, mf_u2_proj, U2_proj, &mf_lambda, &lambda,
-            0, contact_only ? 0 : &dummy_f_coeff);
-
-    getfem::generic_assembly assem;
-    assem.set("V(#1)+=comp(NonLin(#1,#1,#2,#3).vBase(#1))(i,:,i)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2_proj);
-    assem.push_mf(mf_lambda);
-    assem.push_nonlinear_term(&nterm);
-    assem.push_vec(R);
-    assem.assembly(rg);
+    base_vector R_(gmm::vect_size(R)), lambda_(gmm::vect_size(lambda));
+    gmm::copy(lambda, lambda_);
+    asm_nonmatching_meshes_normal_source_term_
+      (R_, mim, mf_u1, mf_u2_proj, mf_lambda, lambda_, rg);
+    gmm::add(R_, R);
   }
 
   template<typename VEC>
@@ -657,85 +567,12 @@ namespace getfem {
    const mesh_region &rg, scalar_type threshold_factor=0.0,
    const getfem::mesh_fem *mf_lambda=0, const VEC *lambda=0,
    scalar_type threshold_pressure_factor=0.0) {
-
-    if (!rg.get_parent_mesh())
-      rg.from_mesh(mim.linked_mesh());
-    getfem::mesh_fem mf_ca(mf_u1.linked_mesh());
-    mf_ca.set_classical_finite_element(rg.index(),1);
-
-    VEC mesh_size(mf_ca.nb_dof());
-    VEC mesh_size2(mf_ca.nb_dof());
-    { // assemble an estimator of the mesh size
-      base_vector mesh_size2_(mf_ca.nb_dof());
-      asm_contact_base_integral(mesh_size2_, mim, mf_ca, rg);
-      gmm::copy(mesh_size2_, mesh_size2);
-      for (dal::bv_visitor_c dof(mf_ca.basic_dof_on_region(rg));
-           !dof.finished(); ++dof)
-        mesh_size[dof] = sqrt(mesh_size2[dof]);
-    }
-
-    VEC threshold(mf_ca.nb_dof());
-    if (mf_lambda && lambda) {
-      VEC pressure(mf_ca.nb_dof());
-      VEC dummy_f_coeff(1);
-      bool contact_only = (mf_lambda->get_qdim() == 1);
-      contact_nonmatching_meshes_nonlinear_term
-        nterm_pressure(CONTACT_PRESSURE, 0., mf_u1, U1, mf_u2_proj, U2_proj,
-                       mf_lambda, lambda, 0, contact_only ? 0 : &dummy_f_coeff);
-
-      getfem::generic_assembly assem_pressure;
-      assem_pressure.set("V(#4)+=comp(NonLin(#1,#1,#2,#3).Base(#4))(i,:)");
-      assem_pressure.push_mi(mim);
-      assem_pressure.push_mf(mf_u1);
-      assem_pressure.push_mf(mf_u2_proj);
-      assem_pressure.push_mf(*mf_lambda);
-      assem_pressure.push_mf(mf_ca);
-      assem_pressure.push_nonlinear_term(&nterm_pressure);
-      assem_pressure.push_vec(pressure);
-      assem_pressure.assembly(rg);
-      for (dal::bv_visitor_c dof(mf_ca.basic_dof_on_region(rg));
-           !dof.finished(); ++dof)
-        pressure[dof] /= mesh_size2[dof];
-
-      // in areas where pressure is clearly non-zero set a low threshold
-      // in order to avoid false negative contact detection
-      scalar_type threshold_pressure(threshold_pressure_factor *
-                                     gmm::vect_norminf(pressure));
-      gmm::copy(gmm::scaled(mesh_size, scalar_type(-1)), threshold);
-      for (getfem::mr_visitor v(rg); !v.finished(); ++v) {
-        size_type nbdof = mf_ca.nb_basic_dof_of_face_of_element(v.cv(), v.f());
-        mesh_fem::ind_dof_face_ct::const_iterator
-          itdof = mf_ca.ind_basic_dof_of_face_of_element(v.cv(), v.f()).begin();
-        bool all_positive = true;
-        for (size_type k=0; k < nbdof; ++k, ++itdof)
-          if (pressure[*itdof] < threshold_pressure) { all_positive = false; break; }
-        if (!all_positive) {
-          itdof = mf_ca.ind_basic_dof_of_face_of_element(v.cv(), v.f()).begin();
-          for (size_type k=0; k < nbdof; ++k, ++itdof)
-            threshold[*itdof] = threshold_factor * mesh_size[*itdof];
-        }
-      }
-    }
-    else
-      gmm::copy(gmm::scaled(mesh_size, threshold_factor), threshold);
-
-
-    // compute the total contact area
-    // remark: the CONTACT_FLAG option misuses lambda as a threshold field
-    contact_nonmatching_meshes_nonlinear_term
-      nterm(CONTACT_FLAG, 0., mf_u1, U1, mf_u2_proj, U2_proj, &mf_ca, &threshold);
-
-    getfem::generic_assembly assem;
-    assem.set("V()+=comp(NonLin(#1,#1,#2,#3))(i)");
-    assem.push_mi(mim);
-    assem.push_mf(mf_u1);
-    assem.push_mf(mf_u2_proj);
-    assem.push_mf(mf_ca);
-    assem.push_nonlinear_term(&nterm);
-    std::vector<scalar_type> v(1);
-    assem.push_vec(v);
-    assem.assembly(rg);
-    return v[0];
+    base_vector U1_(gmm::vect_size(U1)), U2_(gmm::vect_size(U2_proj)), l_;
+    gmm::copy(U1, U1_); gmm::copy(U2_proj, U2_);
+    if (lambda) { gmm::resize(l_, gmm::vect_size(*lambda)); gmm::copy(*lambda, l_); }
+    return asm_nonmatching_meshes_contact_area_
+      (mim, mf_u1, U1_, mf_u2_proj, U2_, rg, threshold_factor, mf_lambda,
+       lambda ? &l_ : 0, threshold_pressure_factor);
   }
 
 

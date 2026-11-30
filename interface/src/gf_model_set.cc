@@ -2117,7 +2117,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     vector field described on a finite element method for variable
     coefficients. `region` is an optional mesh region on which the term
     is added. If it is not specified, it is added on the whole mesh.
-    This brick use the low-level generic assembly.
+    Since GetFEM 6.0, this brick is a GWFL term (the variable should have
+    the same dimension as the mesh).
     Returns the brick index in the model.@*/
   sub_command
     ("add nonlinear elasticity brick", 4, 5, 0, 1,
@@ -2334,53 +2335,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@SET ind = ('add elastoplasticity brick', @tmim mim ,@str projname, @str varname, @str previous_dep_name, @str datalambda, @str datamu, @str datathreshold, @str datasigma[, @int region])
-    Old (obsolete) brick which do not use the high level generic
-    assembly. Add a nonlinear elastoplastic term to the model relatively
-    to the variable `varname`, in small deformations, for an isotropic
-    material and for a quasistatic model. `projname` is the type of
-    projection that used: only the Von Mises projection is
-    available with 'VM' or 'Von Mises'.
-    `datasigma` is the variable representing the constraints on the material.
-    `previous_dep_name` represents the displacement at the previous time step.
-    Moreover, the finite element method on which `varname` is described
-    is an K ordered mesh_fem, the `datasigma` one have to be at least
-    an K-1 ordered mesh_fem.
-    `datalambda` and `datamu` are the Lame coefficients of the studied
-    material.
-    `datathreshold` is the plasticity threshold of the material.
-    The three last variables could be constants or described on the
-    same finite element method.
-    `region` is an optional mesh region on which the term is added.
-    If it is not specified, it is added on the whole mesh.
-    Return the brick index in the model.@*/
-  sub_command
-    ("add elastoplasticity brick", 8, 9, 0, 1,
-     getfem::mesh_im *mim = to_meshim_object(in.pop());
-     std::string projname = in.pop().to_string();
-     std::string varname = in.pop().to_string();
-     std::string previous_dep = in.pop().to_string();
-     std::string datalambda = in.pop().to_string();
-     std::string datamu = in.pop().to_string();
-     std::string datathreshold = in.pop().to_string();
-     std::string datasigma = in.pop().to_string();
-     size_type region = size_type(-1);
-
-     // getfem::VM_projection proj(0);
-     if (in.remaining()) region = in.pop().to_integer();
-     size_type ind = config::base_index() +
-     add_elastoplasticity_brick
-     (*md, *mim,
-      abstract_constraints_projection_from_name(projname),
-      varname, previous_dep, datalambda, datamu,
-      datathreshold, datasigma,
-      region);
-
-     workspace().set_dependence(md, mim);
-     out.pop().from_integer(int(ind));
-     );
-
-
   /*@SET ind = ('add finite strain elastoplasticity brick', @tmim mim , @str lawname, @str unknowns_type [, @str varnames, ...] [, @str params, ...] [, @int region = -1])
     Add a finite strain elastoplasticity brick to the model.
     For the moment there is only one supported law defined through
@@ -2488,7 +2442,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     condition between the finite element method describing the pressure and the
     primal variable has to be satisfied. `region` is an optional mesh region on
     which the term is added. If it is not specified, it is added on the
-    whole mesh. Return the brick index in the model.@*/
+    whole mesh. Deprecated: identical to 'add finite strain
+    incompressibility brick'. Return the brick index in the model.@*/
   sub_command
     ("add nonlinear incompressibility brick", 3, 4, 0, 1,
      getfem::mesh_im *mim = to_meshim_object(in.pop());

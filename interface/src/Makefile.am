@@ -45,7 +45,6 @@ PSEUDO_MFUNCTIONS =                \
 	gf_cont_struct.cc          \
 	gf_cont_struct_get.cc      \
 	gf_cvstruct_get.cc         \
-	gf_eltm.cc                 \
 	gf_geotrans.cc             \
 	gf_geotrans_get.cc         \
 	gf_levelset.cc             \

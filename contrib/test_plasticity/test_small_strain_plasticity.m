@@ -149,11 +149,8 @@ switch (option)
       set(md, 'add initialized data', 'theta', [theta]);
       set(md, 'add im data', 'Epn', mim_data);
       set(md, 'add small strain elastoplasticity brick', mim, 'Prandtl Reuss', 'displacement only', 'u', 'xi', 'Epn', 'lambda', 'mu', 'sigma_y', 'theta', 'timestep');
-    else      
-      % Declare that sigma is a data of the system on mf_sigma
-      set(md, 'add fem data', 'sigma', mf_sigma);
-      % Add old plasticity brick on u
-      set(md, 'add elastoplasticity brick', mim, 'VM', 'u', 'Previous_u', 'lambda', 'mu', 'sigma_y', 'sigma');
+    else
+      error('The old elastoplasticity brick has been removed in GetFEM 6.0, use use_small_strain_pl_brick = true');
     end
     
   case 2
@@ -355,11 +352,6 @@ for step=1:size(t,2),
       case 1
         if (use_small_strain_pl_brick)
             get(md, 'small strain elastoplasticity next iter', mim, 'Prandtl Reuss', 'displacement only', 'u', 'xi', 'Epn', 'lambda', 'mu', 'sigma_y', 'theta', 'timestep');
-        else
-          get(md, 'elastoplasticity next iter', mim, 'u', 'Previous_u', 'VM', 'lambda', 'mu', 'sigma_y', 'sigma');
-          plast = get(md, 'compute plastic part', mim, mf_vm, 'u', 'Previous_u', 'VM', 'lambda', 'mu', 'sigma_y', 'sigma');
-          % Compute Von Mises or Tresca stress
-          VM = get(md, 'compute elastoplasticity Von Mises or Tresca', 'sigma', mf_vm, 'Von Mises');
         end
       case 2
         if (use_small_strain_pl_brick)
@@ -401,8 +393,7 @@ for step=1:size(t,2),
     
     % Compute Von Mises and plastic part for graphical post-treatment
     if (do_plot)
-      if (option == 1 && ~use_small_strain_pl_brick) 
-        sigma1 = 'sigma';
+      if (false)
       else
         Ep = strcat('Norm(Epn)');
         sigma1 = '(lambda*Trace(Sym(Grad_u))*Id(meshdim) + 2*mu*(Sym(Grad_u)-Epn))';

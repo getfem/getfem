@@ -318,8 +318,22 @@ bool membrane_problem::solve  (plain_vector &U,getfem::base_vector &VM) {
   getfem::model md;
   md.add_fem_variable("u", mf_u);
 
+  if (p[3] == 0) p[3] = p[0]/(2*(1+p[1])); // default shear modulus
   md.add_initialized_fixed_size_data("params", p);
-  add_nonlinear_elasticity_brick(md,  mim, "u", pl, "params");  
+  // Membrane (orthotropic Saint-Venant Kirchhoff with pretension) law of
+  // getfem::membrane_elastic_law written in GWFL, since the displacement
+  // (dimension 3) has not the dimension of the mesh (2).
+  GMM_ASSERT1(NMesh == 2 && NFem == 3, "Membrane law for a 2D mesh in 3D");
+  md.add_macro("F", "([1,0;0,1;0,0]+Grad_u)");
+  md.add_macro("E", "(0.5*(F'*F-Id(2)))");
+  md.add_macro("nuYX", "(params(1)*params(2)/params(3))");
+  md.add_macro("den", "(1-params(2)*nuYX)");
+  md.add_macro("G", "params(4)");
+  md.add_macro("S", "[params(1)*E(1,1)/den+params(2)*params(1)*E(2,2)/den"
+               "+params(5), 2*G*E(1,2); 2*G*E(2,1), "
+               "params(2)*params(1)*E(1,1)/den+params(3)*E(2,2)/den"
+               "+params(6)]");
+  getfem::add_nonlinear_term(md, mim, "(F*S):Grad_Test_u");
   
   // Defining the volumic source term.
   unsigned int src_type =  unsigned(PARAM.int_value("src_type","type of source term, 0 for volumic, 1 if src term if applied to neumann bdy"));

@@ -14,57 +14,54 @@ function varargout = %objid_e(varargin)
     // gfCvStruct
     varargout = gf_cvstruct_get(gf_obj,other_param);
   case 2 then
-    // gfEltm
-    // No gf_eltm_get function
-  case 3 then
     // gfFem
     varargout = gf_fem_get(gf_obj,other_param);
-  case 4 then
+  case 3 then
     // gfGeoTrans
     varargout = gf_geotrans_get(gf_obj,other_param);
-  case 5 then
+  case 4 then
     // gfGlobalFunction
     varargout = gf_global_function_get(gf_obj,other_param);
-  case 6 then
+  case 5 then
     // gfInteg
     varargout = gf_integ_get(gf_obj,other_param);
-  case 7 then
+  case 6 then
     // gfLevelSet
     varargout = gf_levelset_get(gf_obj,other_param);
-  case 8 then
+  case 7 then
     // gfMesh
     varargout = gf_mesh_get(gf_obj,other_param);
-  case 9 then
+  case 8 then
     // gfMeshFem
     varargout = gf_mesh_fem_get(gf_obj,other_param);
-  case 10 then
+  case 9 then
     // gfMeshIm
     varargout = gf_mesh_im_get(gf_obj,other_param);
-  case 11 then
+  case 10 then
     // gfMeshIm
     varargout = gf_mesh_im_data_get(gf_obj,other_param);
-  case 12 then
+  case 11 then
     // gfMeshLevelSet
     varargout = gf_mesh_levelset_get(gf_obj,other_param);
-  case 13 then
+  case 12 then
     // gfMesherObject
     varargout = gf_mesher_object_get(gf_obj,other_param);
-  case 14 then
+  case 13 then
     // gfModel
     varargout = gf_model_get(gf_obj,other_param);
-  case 15 then
+  case 14 then
     // gfMumpsContext
     varargout = gf_mumps_context_get(gf_obj,other_param);
-  case 16 then
+  case 15 then
     // gfPrecond
     varargout = gf_precond_get(gf_obj,other_param);
-  case 17 then
+  case 16 then
     // gfSlice
     varargout = gf_slice_get(gf_obj,other_param);
-  case 18 then
+  case 17 then
     // gfSpmat
     varargout = gf_spmat_get(gf_obj,other_param);
-  case 19 then
+  case 18 then
     // gfPoly
     // No gf_poly_get function
   else

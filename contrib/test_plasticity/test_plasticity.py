@@ -51,13 +51,13 @@ m=gf.Mesh('triangles grid', np.arange(0, L + 0.01, 4), np.arange(0, H + 0.01, 2)
 
 mim=gf.MeshIm(m, gf.Integ('IM_TRIANGLE(6)'))
 mfu=gf.MeshFem(m,2)
-mfsigma=gf.MeshFem(m,4)
+mfxi=gf.MeshFem(m)
 mfd=gf.MeshFem(m)
 mf0=gf.MeshFem(m)
 mfdu=gf.MeshFem(m)
 
 mfu.set_fem(gf.Fem('FEM_PK(2,1)'))
-mfsigma.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(2,1)'))
+mfxi.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(2,1)'))
 mfd.set_fem(gf.Fem('FEM_PK(2,1)'))
 mf0.set_fem(gf.Fem('FEM_PK(2,0)'))
 mfdu.set_fem(gf.Fem('FEM_PK_DISCONTINUOUS(2,1)'))
@@ -79,12 +79,21 @@ m.set_region(2,fright)
 
 md = gf.Model('real')
 md.add_fem_variable('u', mfu)
-md.add_fem_data('previous_u', mfu)
-md.add_fem_data('sigma', mfsigma)
+md.add_fem_data('Previous_u', mfu)
+md.add_fem_data('xi', mfxi)
+md.add_fem_data('Previous_xi', mfxi)
 md.add_initialized_data('lambda', Lambda)
 md.add_initialized_data('mu', Mu)
-md.add_initialized_data('von_mises_threshold', von_mises_threshold)
-md.add_elastoplasticity_brick(mim, 'VM', 'u', 'previous_u', 'lambda', 'mu', 'von_mises_threshold', 'sigma')
+# The threshold of the old (removed) elastoplasticity brick was on the norm
+# of the deviatoric stress (|dev(sigma)| <= threshold) while Prandtl-Reuss
+# law uses |dev(sigma)| <= sqrt(2/3)*sigma_y, hence the sqrt(3/2) factor.
+md.add_initialized_data('von_mises_threshold', von_mises_threshold*np.sqrt(3./2.))
+md.add_initialized_data('theta', [1.])
+md.add_im_data('Epn', gf.MeshImData(mim, -1, [2, 2]))
+md.set_time_step(1.)
+plast_args = ('Prandtl Reuss', 'displacement only', 'u', 'xi', 'Epn',
+              'lambda', 'mu', 'von_mises_threshold', 'theta', 'timestep')
+md.add_small_strain_elastoplasticity_brick(mim, *plast_args)
 md.add_initialized_data('VolumicData', [0,0])
 md.add_source_term_brick(mim, 'u', 'VolumicData')
 md.add_Dirichlet_condition_with_multipliers(mim, 'u', mfu, 1)
@@ -101,9 +110,8 @@ for step in range(0, nbstep):
     md.set_variable('VolumicData', [F[step,0],F[step,1]])
     md.solve('noisy', 'lsearch', 'simplest',  'alpha min', 0.8, 'max_iter', 100, 'max_res', 1e-6)
     U = md.variable('u')
-    md.elastoplasticity_next_iter(mim, 'u', 'previous_u', 'VM', 'lambda', 'mu', 'von_mises_threshold', 'sigma');
-    
-    VM = md.compute_elastoplasticity_Von_Mises_or_Tresca('sigma', mfdu, 'Von Mises')
+    md.small_strain_elastoplasticity_next_iter(mim, *plast_args)
+    VM = md.small_strain_elastoplasticity_Von_Mises(mim, mfdu, *plast_args)
 
     #subplot(2,1,1);
     #gf_plot(mfdu,VM,'deformed_mesh','on', 'deformation',U,'deformation_mf',mfu,'refine', 4, 'deformation_scale',1);

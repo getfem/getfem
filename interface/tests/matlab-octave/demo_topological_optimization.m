@@ -67,7 +67,7 @@ while(1)
   mf = gf_mesh_fem('partial', mf_basic, ind);
 
 
-  S = gf_asm('volumic','V()+=comp()',mim);
+  S = gf_asm('generic', mim, 0, '1', -1);
   disp('remaining surface :'); disp(S);
 
 

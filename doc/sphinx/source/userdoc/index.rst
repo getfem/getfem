@@ -21,7 +21,6 @@ User documentation of the library
    binteg
    rmesh
    gasm_high
-   gasm_low
    asm
    interMM
    ifem

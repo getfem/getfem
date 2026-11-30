@@ -30,7 +30,6 @@ Files
    :file:`permutations.h`, "Allows to iterate on permutations. Only used in :file:`getfem_integration.cc`."
    :file:`bgeot_small_vector.h` and :file:`bgeot_small_vector.cc`, "Defines a vector of low dimension mainly used to represent mesh nodes. Optimized operations."
    :file:`bgeot_tensor.h`, "Arbitrary order tensor. Used in assembly."
-   :file:`bgeot_sparse_tensors.h` and :file:`bgeot_sparse_tensors.cc`, "Arbitrary order sparse tensor. Used in the low-level generic assembly."
    :file:`getfem_omp.h` and :file:`getfem_omp.cc`, "Tools for multithreaded, OpenMP and Boost based parallelization."
    :file:`getfem_export.h` and :file:`getfem_export.cc`, "Export in pos and vtk formats"
    :file:`getfem_superlu.h` and :file:`getfem_superlu.cc`, "Interface with Superlu (the included version or an external one)"

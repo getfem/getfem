@@ -125,9 +125,9 @@ set(md, 'add initialized fem data', 'mu', mf_data, mu);
 set(md, 'add initialized fem data', 'von_mises_threshold', mf_data, von_mises_threshold);
 
 
-  
-  
-if (with_hardening)
+% Elastoplasticity (with or without hardening, H = 0 without) written
+% with GWFL (the old low-level elastoplasticity brick was removed in 6.0)
+if (true)
   N = gf_mesh_get(m, 'dim');
   gf_model_set(md, 'add fem data', 'Previous_u', mf_u);
   mim_data = gf_mesh_im_data(mim, -1, [N, N]);
@@ -158,13 +158,6 @@ if (with_hardening)
   
   gf_model_set(md, 'add nonlinear term', mim, strcat(expr_sigma, ':Grad_Test_u'));
   % gf_model_set(md, 'add finite strain elasticity brick', mim, 'SaintVenant Kirchhoff', 'u', '[lambda; mu]');
-else
-  gf_model_set(md, 'add fem data', 'previous_u', mf_u);
-  % Declare that sigma is a data of the system on mf_sigma
-  set(md, 'add fem data', 'sigma', mf_sigma);
-  % Add plasticity brick on u
-  set(md, 'add elastoplasticity brick', mim, 'VM', 'u', 'previous_u', 'lambda', 'mu', 'von_mises_threshold', 'sigma');
-end
 
 % Add homogeneous Dirichlet condition to u on the left hand side of the domain
 set(md, 'add Dirichlet condition with multipliers', mim, 'u', mf_u, 1);
@@ -194,7 +187,7 @@ for step=1:size(t,2),
     
     % Compute new plasticity constraints used to compute 
     % the Von Mises or Tresca stress
-    if (with_hardening)
+    if (true)
       sigma_0 = gf_model_get(md, 'variable', 'sigma');
       sigma = gf_model_get(md, 'interpolation', expr_sigma, mim_data);
       U_0 = gf_model_get(md, 'variable', 'Previous_u');
@@ -223,11 +216,6 @@ for step=1:size(t,2),
       sigma = (sigma - (1-alpha)*sigma_0)/alpha;
       gf_model_set(md, 'variable', 'sigma', sigma);
       gf_model_set(md, 'variable', 'Previous_u', U);
-    else
-      get(md, 'elastoplasticity next iter', mim, 'u', 'previous_u', 'VM', 'lambda', 'mu', 'von_mises_threshold', 'sigma');
-      plast = get(md, 'compute plastic part', mim, mf_vm, 'u', 'previous_u', 'VM', 'lambda', 'mu', 'von_mises_threshold', 'sigma');
-      % Compute Von Mises or Tresca stress
-      VM = get(md, 'compute elastoplasticity Von Mises or Tresca', 'sigma', mf_vm, 'Von Mises');
     end
        
        

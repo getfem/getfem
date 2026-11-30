@@ -403,12 +403,6 @@ source_file = locale/project/libdesc_misc.pot
 source_lang = en
 type = PO
 
-[getfem-doc.project--libdesc_low_gen_assemb]
-file_filter = source/locale/<lang>/LC_MESSAGES/project/libdesc_low_gen_assemb.po
-source_file = locale/project/libdesc_low_gen_assemb.pot
-source_lang = en
-type = PO
-
 [getfem-doc.project--libdesc_interface]
 file_filter = source/locale/<lang>/LC_MESSAGES/project/libdesc_interface.po
 source_file = locale/project/libdesc_interface.pot

@@ -51,7 +51,6 @@ namespace getfemint {
   */
   typedef enum { CONT_STRUCT_CLASS_ID,
                  CVSTRUCT_CLASS_ID,
-                 ELTM_CLASS_ID,
                  FEM_CLASS_ID,
                  GEOTRANS_CLASS_ID,
                  GLOBAL_FUNCTION_CLASS_ID,
@@ -709,12 +708,6 @@ namespace getfemint {
   id_type store_cvstruct_object(const pconvex_structure &shp);
   pconvex_structure to_cvstruct_object(const mexarg_in &p);
 
-  // Functions for ELTM_CLASS_ID
-  getfemint_declare_getfem_class(mat_elem_type)
-  typedef std::shared_ptr<const getfem::mat_elem_type> pmat_elem_type;
-  bool is_eltm_object(const mexarg_in &p);
-  id_type store_eltm_object(const pmat_elem_type &shp);
-  pmat_elem_type to_eltm_object(const mexarg_in &p);
 
   // Functions for FEM_CLASS_ID
   getfemint_declare_getfem_class(virtual_fem)

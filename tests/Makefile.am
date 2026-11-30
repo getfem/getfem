@@ -37,7 +37,6 @@ check_PROGRAMS =             \
   test_slice                 \
   integration                \
   geo_trans_inv              \
-  test_mat_elem              \
   test_interpolation         \
   test_assembly              \
   test_assembly_assignment   \
@@ -67,7 +66,7 @@ check_PROGRAMS =             \
 
 CLEANFILES = \
   laplacian.res laplacian.mesh laplacian.dataelt                      \
-  elasto_static.mesh test_mesh.mesh toto.mat test_mat_elem.mesh       \
+  elasto_static.mesh test_mesh.mesh toto.mat                          \
   helmholtz.vtk helmholtz.vtu plate.mesh plate.vtk                    \
   nonlinear_elastostatic.mesh                                         \
   nonlinear_elastostatic.mf nonlinear_elastostatic.mfd                \
@@ -103,7 +102,6 @@ test_interpolated_fem_SOURCES = test_interpolated_fem.cc
 test_internal_variables_SOURCES = test_internal_variables.cc
 test_element_curvature_SOURCES = test_element_curvature.cc
 test_condensation_SOURCES = test_condensation.cc
-test_mat_elem_SOURCES = test_mat_elem.cc
 test_slice_SOURCES = test_slice.cc
 test_range_basis_SOURCES = test_range_basis.cc
 schwarz_additive_SOURCES = schwarz_additive.cc
@@ -136,7 +134,6 @@ TESTS =                         \
   geo_trans_inv.pl              \
   test_mesh.pl                  \
   test_interpolation.pl         \
-  test_mat_elem.pl              \
   test_slice.pl                 \
   integration.pl                \
   test_assembly.pl              \
@@ -193,7 +190,6 @@ EXTRA_DIST =                                         \
   test_mesh_im_level_set.pl                          \
   thermo_elasticity_electrical_coupling.pl           \
   thermo_elasticity_electrical_coupling.param        \
-  test_mat_elem.pl                                   \
   test_mesh_generation.pl                            \
   crack.pl                                           \
   crack.param                                        \

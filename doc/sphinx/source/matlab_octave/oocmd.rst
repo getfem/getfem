@@ -92,7 +92,7 @@ Hence you should always try to store data in |octv| / |mlab| arrays instead of
 repetitively calling the getfem functions.
 
 Available object types are :envvar:`gfCvStruct`, :envvar:`gfGeoTrans`,
-:envvar:`gfEltm`, :envvar:`gfInteg`, :envvar:`gfFem`, :envvar:`gfMesh`,
+:envvar:`gfInteg`, :envvar:`gfFem`, :envvar:`gfMesh`,
 :envvar:`gfMeshFem`, :envvar:`gfMeshIm`, :envvar:`gfMdBrick`,
 :envvar:`gfMdState`, :envvar:`gfModel`, :envvar:`gfSpmat`, :envvar:`gfPrecond`,
 :envvar:`gfMumpsContext`, and :envvar:`gfSlice`.

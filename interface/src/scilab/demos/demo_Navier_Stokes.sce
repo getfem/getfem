@@ -81,15 +81,17 @@ FD = Fd;
 U  = zeros(gf_mesh_fem_get(mf_u, 'nbdof'), 1); // initial condition
 
 M  = gf_asm('mass matrix',mim,mf_u) / Dt;
-K  = nu*gf_asm('volumic','M(#1,#1)+=comp(vGrad(#1).vGrad(#1))(:,i,j,:,i,j)', mim, mf_u);
+nbdu = gf_mesh_fem_get(mf_u, 'nbdof'); nbdp = gf_mesh_fem_get(mf_p, 'nbdof');
+nbdf = gf_mesh_fem_get(mf_f, 'nbdof');
+K  = nu*gf_asm('generic', mim, 2, 'Grad_Test_u:Grad_Test2_u', -1, 'u', 1, mf_u, zeros(nbdu,1));
 F  = gf_asm('volumic source',mim,mf_u,mf_f,Fd); //#1 methode d'elmt fini 1, vBase vecteur de base de methode d'EF 1, vGrad grad vect
-Kp = gf_asm('volumic','M(#1,#1)+=comp(Grad(#1).Grad(#1))(:,i,:,i)', mim, mf_p);
-D  = gf_asm('volumic','M(#1,#2)+=comp(Base(#1).vGrad(#2))(:,:,i,i)', mim, mf_p, mf_u) / Dt;
-B  = gf_asm('volumic','M(#1,#2)+=comp(vBase(#1).Grad(#2))(:,i,:,i)', mim, mf_u, mf_p);
+Kp = gf_asm('generic', mim, 2, 'Grad_Test_p.Grad_Test2_p', -1, 'p', 1, mf_p, zeros(nbdp,1));
+D  = gf_asm('generic', mim, 2, 'Test_p*Div_Test2_u', -1, 'p', 1, mf_p, zeros(nbdp,1), 'u', 1, mf_u, zeros(nbdu,1), 'select_output', 'p', 'u') / Dt;
+B  = gf_asm('generic', mim, 2, 'Test_u.Grad_Test2_p', -1, 'p', 1, mf_p, zeros(nbdp,1), 'u', 1, mf_u, zeros(nbdu,1), 'select_output', 'u', 'p');
 
 // for the vorticity computation
 Mo  = gf_asm('mass matrix', mim, mf_f);
-MVo = gf_asm('volumic','t=comp(Base(#1).vGrad(#2));M(#1,#2)+=t(:,:,1,2)-t(:,:,2,1)', mim, mf_f, mf_u);
+MVo = gf_asm('generic', mim, 2, 'Test_f*(Grad_Test2_u(1,2)-Grad_Test2_u(2,1))', -1, 'f', 1, mf_f, zeros(nbdf,1), 'u', 1, mf_u, zeros(nbdu,1), 'select_output', 'f', 'u');
 
 
 UBOUND = gf_mesh_fem_get(mf_u, 'dof on region', 1);// supplies the list of dofs on the boundary
@@ -107,7 +109,7 @@ for t=0:Dt:T
   
   if (scheme == 1) then
     
-    C = gf_asm('volumic','a=data(#1);M(#1,#1)+=comp(vBase(#1).vGrad(#1).vBase(#1))(i,j,:,k,j,:,k).a(i)', mim,mf_u, U);
+    C = gf_asm('generic', mim, 2, '((Grad_Test_u*w).Test2_u)', -1, 'u', 1, mf_u, zeros(nbdu,1), 'w', 0, mf_u, U);
     A = M + K + C;
     L = F + M * U;
   
@@ -130,8 +132,8 @@ for t=0:Dt:T
   
   elseif (scheme == 2) then
       
-      C = gf_asm('volumic','a=data(#1);M(#1,#1)+=comp(vBase(#1).vGrad(#1).vBase(#1))(i,j,:,k,j,:,k).a(i)', mim,mf_u, U);
-      C = C+gf_asm('volumic','a=data(#1);M(#1,#1)+=comp(vBase(#1).vGrad(#1).vBase(#1))(:,i,j,k,k,:,i).a(j)', mim,mf_u, U)/2;
+      C = gf_asm('generic', mim, 2, '((Grad_Test_u*w).Test2_u)', -1, 'u', 1, mf_u, zeros(nbdu,1), 'w', 0, mf_u, U);
+      C = C+gf_asm('generic', mim, 2, 'Div_w*(Test_u.Test2_u)', -1, 'u', 1, mf_u, zeros(nbdu,1), 'w', 0, mf_u, U)/2;
       
       A = [M+K+C, (-Dt*D)'; -Dt*D, zeros(Ndofp)];
       L = F + M * U;

@@ -46,8 +46,10 @@ function check_asm(iverbose,idebug)
   gf_mesh_fem_set(mf,'fem', gf_fem('FEM_PK(2,1)'));
   gf_mesh_fem_set(mf3,'fem', gf_fem('FEM_PK(2,2)'));
   gf_mesh_im_set(mim,'integ',gf_integ('IM_TRIANGLE(3)'));
-  v=gf_asm('volumic','V(#1)+=comp(Base(#1).Base(#1)(i))',mim,mf);
-  asserterr('gf_asm(''volumic'',''V(#1)+=comp(Base(#2))'',mf)');
+  nbd = gf_mesh_fem_get(mf, 'nbdof'); nbd3 = gf_mesh_fem_get(mf3, 'nbdof');
+  % (the low-level 'volumic'/'boundary' assembly was removed in GetFEM 6.0)
+  v=gf_asm('generic', mim, 1, 'Test_u', -1, 'u', 1, mf, zeros(nbd,1));
+  asserterr('gf_asm(''generic'', mim, 1, ''Test_w'', -1, ''u'', 1, mf, zeros(nbd,1))');
   a = gf_compute(mf,v','l2 norm',mim);
   b = gf_compute(mf,1i*v','l2 norm',mim);
   gfassert('a==b');
@@ -55,40 +57,13 @@ function check_asm(iverbose,idebug)
   b = gf_compute(mf,1i*v','h1 norm',mim);
   gfassert('a==b');
   
-  X=gf_asm('volumic','V(#1,#2)+=comp(Base(#1).Base(#1))',mim,mf,mf);
-  gfassert('max(abs((X-X'')))<1e-15');
-  X=gf_asm('volumic','V(#1,#1,#1,#1)+=comp(Base(#1).Base(#1).Base(#1).Base(#1))',mim,mf);
-  gfassert('size(X)==[4 4 4 4]');
-  X=gf_asm('volumic','M(#1,#2)+=comp(Grad(#1).vBase(#2))(:,z,:,i)',mim,mf,mf3);
+  X=gf_asm('generic', mim, 2, 'Test_u*Test2_u', -1, 'u', 1, mf, zeros(nbd,1));
+  gfassert('max(max(abs((X-X''))))<1e-15');
+  X=gf_asm('generic', mim, 2, '(Grad_Test_u(1)+Grad_Test_u(2))*(Test2_w(1)+Test2_w(2)+Test2_w(3))', -1, 'u', 1, mf, zeros(nbd,1), 'w', 1, mf3, zeros(nbd3,1), 'select_output', 'u', 'w');
   gfassert('size(X)==[4 27]');
-  gfassert('abs(sum(sum(abs(X)))-10.5) < 8e-15');
-  asserterr('gf_asm(''volumic'',''V(#1)+=comp(Base(#1))'',mim,mf3)');
-  X=gf_asm('volumic','V(qdim(#1),#1)+=comp(vBase(#1)){2,1}',mim,mf3);
-  for i=1:size(X,1)
-    for  j=1:size(X,2)
-       if (abs(X(i,j)) < 1E-10)
-           X(i,j) = 0;
-       end
-    end
-  end
-  gfassert('nnz(X)==15');
-  xnnz=find(X);
-  zz=[10 14 18 28 32 36 37 41 45 55 59 63 64 68 72];
-  gfassert('xnnz(:)==zz(:)');
-  X2=gf_asm('volumic','V(3,#1)+=comp(vBase(#1)){2,1}',mim,mf3);
-  for i=1:size(X2,1)
-    for  j=1:size(X2,2)
-       if (abs(X2(i,j)) < 1E-10)
-           X2(i,j) = 0;
-       end
-    end
-  end
-  gfassert('X2==X');
-  X=gf_asm('volumic','V(#1,mdim(#1),mdim(#1))+=comp(Hess(#1))',mim,mf);
+  asserterr('gf_asm(''generic'', mim, 1, ''Test_w'', -1, ''w'', 1, mf3, zeros(nbd3,1))');
+  X=gf_asm('generic', mim, 1, 'Norm_sqr(Hess_Test_u)', -1, 'u', 1, mf, zeros(nbd,1));
   gfassert('X==0');
-  X=gf_asm('volumic','V(#1,qdim(#1),mdim(#1),mdim(#1))+=comp(vHess(#1))',mim,mf3);
-  gfassert('abs(sum(sum(sum(sum(X))))) < 1e-14');
-  asserterr('gf_asm(''volumic'',''V(#1)+=1'')');
   
   H=[.1 .1 0 0; 0 0 0 0; 0 0 0 1]; R=[4 0 1];
   [HH,RR]=gf_spmat_get(sparse(H),'dirichlet nullspace',R);

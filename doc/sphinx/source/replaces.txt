@@ -53,7 +53,6 @@
 .. |gf_vtu_export| replace:: ``getfem::vtu_export``
 .. |gf_dx_export| replace:: ``getfem::dx_export``
 .. |gf_pos_export| replace:: ``getfem::pos_export``
-.. |gf_gasm| replace:: ``getfem::generic_assembly``
 .. |bg_bn| replace:: ``bgeot::base_node``
 .. |bg_gt| replace:: ``bgeot::geometric_trans``
 .. |bg_pgt| replace:: ``bgeot::pgeometric_trans``

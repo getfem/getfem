@@ -492,7 +492,6 @@ lines = glob.glob('gf_*.cc')
 os.chdir(current_dir)
 
 objects = set()
-objects.add('eltm');
 commands = set()
 for l in lines:
     name = l.strip()[3:].split('.cc')[0]; # extract command or object name
@@ -1211,7 +1210,6 @@ elif (option == 'matlab-doc'):
   print('`geotrans`             geometric transformation descriptor (or ')
   print('                       gfGeoTrans object)')
   print('`fem`                  fem descriptor (or gfFem object)')
-  print('`eltm`                 elementary matrix descriptor (or gfEltm object)')
   print('`integ`                integration method descriptor (or gfInteg object)')
   print('`model`                model descriptor (or gfModel object)')
   print('`global_function`      global function descriptor')
@@ -1499,13 +1497,6 @@ elif (option == 'scilab-com'):
   mfile.write('      </varlistentry>\n\n')
 
   mfile.write('      <varlistentry>\n')
-  mfile.write('        <term>eltm</term>\n')
-  mfile.write('        <listitem>\n')
-  mfile.write('          <para>elementary matrix descriptor (or gfEltm object)</para>\n')
-  mfile.write('        </listitem>\n')
-  mfile.write('      </varlistentry>\n\n')
-
-  mfile.write('      <varlistentry>\n')
   mfile.write('        <term>integ</term>\n')
   mfile.write('        <listitem>\n')
   mfile.write('          <para>integration method descriptor (or gfInteg object)</para>\n')
@@ -1742,7 +1733,6 @@ elif (option == 'scilab-doc-rst'):
   print('`geotrans`             geometric transformation descriptor (or ')
   print('                       gfGeoTrans object)')
   print('`fem`                  fem descriptor (or gfFem object)')
-  print('`eltm`                 elementary matrix descriptor (or gfEltm object)')
   print('`integ`                integration method descriptor (or gfInteg object)')
   print('`model`                model descriptor (or gfModel object)')
   print('`global_function`      global function descriptor')
@@ -1995,7 +1985,6 @@ def generic_destructor(self, destructible=True):
   non_destructible_objects.add('integ');
   non_destructible_objects.add('global_function');
   non_destructible_objects.add('mesher_object');
-  non_destructible_objects.add('eltm');
   non_destructible_objects.add('cvstruct');
   for o in ob:
     src_dir = directory + '/gf_' + o + '.cc'

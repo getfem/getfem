@@ -30,7 +30,6 @@ Functions
 * ``gf_mesh`` : creates a new |mlab_m| object.
 * ``gf_mesh_get`` : retrieve information from a |mlab_m| object.
 * ``gf_mesh_set`` : modify a |mlab_m| object.
-* ``gf_eltm`` : define an elementary matrix.
 * ``gf_fem`` : define a |mlab_fem|.
 * ``gf_fem_get`` : retrieve information from a |mlab_fem| object.
 * ``gf_integ`` : define a integration method.
@@ -140,7 +139,7 @@ used by the handle). Instead, you should use::
 
 There are two kinds of |gfm| objects:
 
-* static ones, which can not be deleted: ELTM, FEM, INTEG, GEOTRANS and CVSTRUCT.
+* static ones, which can not be deleted: FEM, INTEG, GEOTRANS and CVSTRUCT.
   Hopefully their memory consumption is very low.
 * dynamic ones, which can be destroyed, and are handled by the ``gf_workspace``
   function: MESH, MESHFEM, MESHIM, SLICE, SPMAT, PRECOND.

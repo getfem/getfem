@@ -18,6 +18,7 @@
 
 ===========================================================================*/
 
+#include "getfem/getfem_generic_assembly.h"
 #include "crack_bilaplacian.h"
 #include "getfem/getfem_regular_meshes.h"
 #include "getfem/getfem_assembling.h" /* import assembly methods (and norms comp.) */
@@ -45,6 +46,27 @@ return P[0];
 
 // functions for assembling the constraints of the integral matching 
   
+/* Assembly of a matrix with GWFL, Test_r for the rows (on mf_r) and
+   Test2_c for the columns (on mf_c). */
+template<typename MAT>
+static void asm_matrix_gwfl(MAT &H, const getfem::mesh_im &mim,
+                            const getfem::mesh_fem &mf_r,
+                            const getfem::mesh_fem &mf_c,
+                            const std::string &expr,
+                            const getfem::mesh_region &rg) {
+  size_type nr = mf_r.nb_dof(), nc = mf_c.nb_dof();
+  getfem::ga_workspace workspace;
+  gmm::sub_interval Ir(0, nr), Ic(nr, nc);
+  getfem::base_vector r(nr), c(nc);
+  workspace.add_fem_variable("r", mf_r, Ir, r);
+  workspace.add_fem_variable("c", mf_c, Ic, c);
+  workspace.add_expression(expr, mim, rg);
+  getfem::model_real_sparse_matrix K(nr+nc, nr+nc);
+  workspace.set_assembled_matrix(K);
+  workspace.assembly(2);
+  gmm::add(gmm::sub_matrix(K, Ir, Ic), H);
+}
+
 template<typename MAT, typename VECT1, typename VECT2>
 void asm_normal_derivative_dirichlet_constraints_bis
 (MAT &H, VECT1 &R, const getfem::mesh_im &mim, const getfem::mesh_fem &mf_u,
@@ -58,18 +80,12 @@ void asm_normal_derivative_dirichlet_constraints_bis
   GMM_ASSERT1(mf_r.get_qdim() == 1, 
               "invalid data mesh fem (Qdim=1 required)");
   if (version & getfem::ASMDIR_BUILDH) {
-    const char *s;
     if (mf_u.get_qdim() == 1 && mf_mult.get_qdim() == 1)
-      s = "M(#1,#2)+=comp(Grad(#1).Normal().Grad(#2).Normal())(:,i,i,:,j,j)";
+      asm_matrix_gwfl(H, mim, mf_mult, mf_u,
+                      "(Grad_Test_r.Normal)*(Grad_Test2_c.Normal)", rg);
     else
-      s = "M(#1,#2)+=comp(vGrad(#1).Normal().vGrad(#2).Normal())(:,j,i,i,:,j,k,k);";
-      
-    getfem::generic_assembly assem(s);
-    assem.push_mi(mim);
-    assem.push_mf(mf_mult);
-    assem.push_mf(mf_u);
-    assem.push_mat(H);
-    assem.assembly(rg);
+      asm_matrix_gwfl(H, mim, mf_mult, mf_u,
+                      "(Grad_Test_r*Normal).(Grad_Test2_c*Normal)", rg);
     gmm::clean(H, gmm::default_tol(magn_type())
                * gmm::mat_maxnorm(H) * magn_type(1000));
   }
@@ -97,13 +113,7 @@ void asm_constraint_gradient_vectorial_mult
   rg.from_mesh(mim.linked_mesh()).error_if_not_faces();
   if (version & getfem::ASMDIR_BUILDH) {
     assert(mf_u.get_qdim() == 1 && mf_mult.get_qdim() == 2);
-    const char *s = "M(#1,#2)+=comp(vBase(#1).Grad(#2))(:,i,:,i)";
-    getfem::generic_assembly assem(s);
-    assem.push_mi(mim);
-    assem.push_mf(mf_mult);
-    assem.push_mf(mf_u);
-    assem.push_mat(H);
-    assem.assembly(rg);
+    asm_matrix_gwfl(H, mim, mf_mult, mf_u, "Test_r.Grad_Test2_c", rg);
     gmm::clean(H, gmm::default_tol(magn_type())
                * gmm::mat_maxnorm(H) * magn_type(1000));
   }

@@ -806,10 +806,7 @@ void navier_stokes_problem::solve_PREDICTION_CORRECTION2() {
   sparse_matrix HD(nbdof_Dir_Out_Cylinder, nbdof_u);
   {
     sparse_matrix A(mf_mult.nb_dof(), nbdof_u);
-    getfem::generic_assembly assem;
-    assem.set("M(#2,#1)+=comp(vBase(#2).vBase(#1))(:,i,:,i);");
-    assem.push_mi(mim); assem.push_mf(mf_u); assem.push_mf(mf_mult);
-    assem.push_mat(A); assem.assembly(mpidirrg);
+    getfem::asm_mass_matrix(A, mim, mf_mult, mf_u, mpidirrg);
     gmm::copy(gmm::sub_matrix(A, SUB_CT_DIR, I1), HD);
   }
   cout << "Nb of Dirichlet constraints without cylinder : " << nbdof_Dir_Out_Cylinder << endl;
@@ -836,10 +833,7 @@ void navier_stokes_problem::solve_PREDICTION_CORRECTION2() {
   sparse_matrix HDC(nbdof_Dir_On_Cylinder, nbdof_u);
   {
     sparse_matrix A(mf_mult.nb_dof(), nbdof_u);
-    getfem::generic_assembly assem;
-    assem.set("M(#2,#1)+=comp(vBase(#2).vBase(#1))(:,i,:,i);");
-    assem.push_mi(mim); assem.push_mf(mf_u); assem.push_mf(mf_mult);
-    assem.push_mat(A); assem.assembly(mpidircylrg);
+    getfem::asm_mass_matrix(A, mim, mf_mult, mf_u, mpidircylrg);
     gmm::copy(gmm::sub_matrix(A, SUB_CT_DIR_CYL, I1), HDC);
   }
   cout << "Nb of Dirichlet constraints on cylinder : " << nbdof_Dir_On_Cylinder << endl;
@@ -867,10 +861,7 @@ void navier_stokes_problem::solve_PREDICTION_CORRECTION2() {
   sparse_matrix HNR(nbdof_nonref, nbdof_u);
   {
     sparse_matrix A(mf_mult.nb_dof(), nbdof_u);
-    getfem::generic_assembly assem;
-    assem.set("M(#2,#1)+=comp(vBase(#2).vBase(#1))(:,i,:,i);");
-    assem.push_mi(mim); assem.push_mf(mf_u); assem.push_mf(mf_mult);
-    assem.push_mat(A); assem.assembly(mpinonrefrg);
+    getfem::asm_mass_matrix(A, mim, mf_mult, mf_u, mpinonrefrg);
     gmm::copy(gmm::sub_matrix(A, SUB_CT_NONREF, I1), HNR);
   }
 

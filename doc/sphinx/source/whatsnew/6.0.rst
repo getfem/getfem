@@ -1,0 +1,59 @@
+.. include:: ../replaces.txt
+
+************************
+  What's New in |gf| 6.0
+************************
+
+Not yet released.
+
+The main changes are:
+
+   * The low-level generic assembly (``getfem::generic_assembly``, files
+     :file:`getfem_assembling_tensors.h`, :file:`bgeot_sparse_tensors.h`,
+     :file:`getfem_mat_elem.h` and :file:`getfem_mat_elem_type.h`), deprecated
+     for several years, has been removed. All assembly is now performed with
+     the generic weak form language (GWFL). In particular, the
+     ``getfem::nonlinear_elem_term`` objects no longer exist. The file
+     :file:`getfem_assembling.h` no longer includes
+     :file:`getfem_assembling_tensors.h`: a program which used
+     ``getfem::generic_assembly`` has to be rewritten with
+     ``getfem::ga_workspace`` (see :ref:`ud-gasm-high`).
+
+   * As a consequence, the exact integration methods (``IM_EXACT_SIMPLEX``,
+     ...) can no longer be used for assembly.
+
+   * The contact bricks between non-matching meshes
+     (``add_integral_contact_between_nonmatching_meshes_brick`` and
+     ``add_penalized_contact_between_nonmatching_meshes_brick``) are now
+     written with GWFL. A bug in the tangent matrix of the frictional
+     versions (coupling terms between the two bodies counted twice, or
+     cancelling each other for the option 2 of the integral brick) has been
+     fixed.
+
+   * ``add_nonlinear_elasticity_brick`` is now based on GWFL (the
+     hyperelastic law object is wrapped into a GWFL operator). It is
+     restricted to a displacement having the dimension of the mesh.
+     ``add_nonlinear_incompressibility_brick`` is now identical to
+     ``add_finite_strain_incompressibility_brick``.
+
+   * The old elastoplasticity brick for isotropic perfect plasticity
+     (``add_elastoplasticity_brick``, ``elastoplasticity_next_iter``,
+     ``compute_elastoplasticity_Von_Mises_or_Tresca``,
+     ``compute_plastic_part`` and the ``VM_projection`` object) has been
+     removed. Use ``add_small_strain_elastoplasticity_brick`` with the
+     ``"Prandtl Reuss"`` law instead (note that the threshold of the old
+     brick was on the norm of the deviatoric stress, i.e.
+     :math:`\sigma_y\sqrt{2/3}` in the Prandtl Reuss law).
+
+   * The level-set based large sliding contact of
+     :file:`getfem_level_set_contact.h` has been removed (use the large
+     sliding contact bricks instead).
+
+   * Interface (Python, Octave/Matlab, Scilab): the low-level assembly
+     commands ``asm('volumic', ...)`` and ``asm('boundary', ...)``, the
+     command ``asm('nonlinear elasticity', ...)`` and the ``Eltm`` object
+     (with ``MeshIm.eltm``) have been removed. Use ``asm('generic', ...)``
+     instead. The model commands ``'add elastoplasticity brick'``,
+     ``'elastoplasticity next iter'``, ``'compute plastic part'`` and
+     ``'compute elastoplasticity Von Mises or Tresca'`` have been removed
+     (see above).
