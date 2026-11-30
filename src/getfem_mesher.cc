@@ -339,6 +339,8 @@ namespace getfem {
 
     gmm::dense_matrix<scalar_type> W;
     bgeot::mesh_structure edges_mesh;
+    // only the boundary is kept (the outer faces of the mesh)
+    bool surface;
 
     std::vector<size_type> attracted_points;
     std::vector<base_node> attractor_points;
@@ -349,8 +351,8 @@ namespace getfem {
            scalar_type h0_,
            mesh &m, const std::vector<base_node> &fixed_points,
            int noise, size_type itm, int pref,
-           scalar_type dph, scalar_type btf)
-      : dist(dist_), edge_len(edge_len_),
+           scalar_type dph, scalar_type btf, bool surface_ = false)
+      : dist(dist_), edge_len(edge_len_), surface(surface_),
         uniform_size(dynamic_cast<const mvf_constant *>(&edge_len_) != nullptr),
         dist_point_hull(dph),
         boundary_threshold_flatness(btf), iter_max(itm), prefind(pref),
@@ -808,7 +810,20 @@ namespace getfem {
       if (frozen) {
         if (cts.card()) {
           base_node P = pts[ip];
-          if (pure_multi_constraint_projection(P, cts)) pts[ip] = P;
+          if (pure_multi_constraint_projection(P, cts)
+              || gmm::abs((*dist)(P)) < 1e-8*h0) { pts[ip] = P; return; }
+          // the constraints are no more the right ones (two coincident
+          // constraints of which one is not on the boundary any more):
+          // the point is projected on the boundary, with its new constraints
+          P = pts[ip];
+          if (try_projection(P)) {
+            dal::bit_vector new_cts;
+            (*dist)(P, new_cts);
+            if (new_cts.card()) {
+              pts[ip] = P;
+              pts_attr[ip] = get_attr(pts_attr[ip]->fixed, new_cts);
+            }
+          }
         }
         return;
       }
@@ -1186,7 +1201,7 @@ namespace getfem {
       (*dist)(Q, bv);
       if (gmm::abs((*dist)(Q)) > 1e-8*h0 || !bv.card()) return;
       for (size_type k=0; k <= N; ++k)
-        if (gmm::vect_dist2(Q, pts[t(k,i)]) < h0/4) return;
+        if (gmm::vect_dist2(Q, pts[t(k,i)]) < local_h(Q)/4) return;
       recovery_pts.push_back(Q); recovery_cts.push_back(bv);
     }
 
@@ -1202,8 +1217,8 @@ namespace getfem {
       }
       dal::bit_vector bv;
       if (gmm::abs((*dist)(Q, bv)) > 1e-8*h0 || !bv.card()) return;
-      if (gmm::vect_dist2(Q, pts[ia]) < h0/4
-          || gmm::vect_dist2(Q, pts[ib]) < h0/4) return;
+      if (gmm::vect_dist2(Q, pts[ia]) < local_h(Q)/4
+          || gmm::vect_dist2(Q, pts[ib]) < local_h(Q)/4) return;
       recovery_pts.push_back(Q); recovery_cts.push_back(bv);
     }
 
@@ -1232,9 +1247,11 @@ namespace getfem {
     size_type insert_recovery_points() {
       size_type nb = 0;
       for (size_type j = 0; j < recovery_pts.size(); ++j) {
-        bool far = true;
+        bool far = !(surface && near_edge(recovery_pts[j], recovery_cts[j],
+                                          scalar_type(0.3)));
         for (size_type i = 0; far && i < pts.size(); ++i)
-          if (gmm::vect_dist2(pts[i], recovery_pts[j]) < h0/4) far = false;
+          if (gmm::vect_dist2(pts[i], recovery_pts[j])
+              < local_h(recovery_pts[j])/4) far = false;
         if (far) {
           pts.push_back(recovery_pts[j]);
           pts_attr.push_back(get_attr(false, recovery_cts[j]));
@@ -1257,7 +1274,7 @@ namespace getfem {
         if (d > 0 || !getfem::try_projection(*dist, Q, true)) continue;
         dal::bit_vector bv;
         if (gmm::abs((*dist)(Q, bv)) > 1e-8*h0 || !bv.card()) continue;
-        if (-d < h0/3) {
+        if (-d < local_h(Q)/3) {
           pts[ip] = Q; pts_attr[ip] = get_attr(false, bv); changed = true;
         } else {
           recovery_pts.push_back(Q); recovery_cts.push_back(bv);
@@ -1654,7 +1671,8 @@ namespace getfem {
             }
             
             
-            if (okA && gmm::vect_dist2(PA, pts[iA]) < h0*0.75) {
+            scalar_type hA = local_h(PA);
+            if (okA && gmm::vect_dist2(PA, pts[iA]) < hA*0.75) {
               
               if (tree_empty) {
                 for (size_type i=0; i < pts.size(); ++i)
@@ -1664,7 +1682,7 @@ namespace getfem {
               
               base_node bmin = PA, bmax = PA;
               for (size_type k = 0; k < N; ++k)
-                { bmin[k] -= h0/1.8; bmax[k] += h0/1.8; }
+                { bmin[k] -= hA/1.8; bmax[k] += hA/1.8; }
               tree.points_in_box(neighbors, bmin, bmax);
               for (size_type k=0; k < neighbors.size(); ++k) {
                 if (neighbors[k].i != iA && neighbors[k].i != iB)
@@ -1801,7 +1819,7 @@ namespace getfem {
             for (size_type d = 0; d < N; ++d)
               P[d] = pts[ip][d] + lambda * X[ip*N+d];
             scalar_type dd = (*dist)(P);
-            if (dd < 0 && (dd < -h0/4 || dd < d0)) {
+            if (dd < 0 && (dd < -local_h(P)/4 || dd < d0)) {
               maxd = std::max(maxd, gmm::vect_dist2(P, pts[ip]));
               pts[ip] = P; break;
             }
@@ -1814,12 +1832,259 @@ namespace getfem {
     }
 
 
-    // ------------------------------------------------------------------
-    // Sharp features of the boundary, sampled before the meshing: the
-    // corners (points on N constraints) and, in 3D, the edges (curves on
-    // two constraints). They are added as fixed points, so that the
-    // iterations do not have to find them.
-    // ------------------------------------------------------------------
+    // The points of the faces of the boundary (on one constraint) are
+    // thinned so that no two of them are nearer than r h(x), the fixed
+    // points (corners, edges) having the priority: the points snapped on
+    // the boundary from a random distribution (with a size function) are
+    // clustered.
+    // For the meshes of the boundary only: the points of the boundary are
+    // replaced by a Poisson disk sampling of it (no two points closer than
+    // r h(x)), the corners and the points on the edges being kept, and the
+    // inner points too close to the boundary are removed. The points which
+    // are snapped to the boundary from a graded distribution in the volume
+    // follow the size function badly: too many where the elements grow
+    // fast, too few where they do not.
+    void resample_boundary(scalar_type r) {
+      scalar_type hmin = boundary_hmin();
+      scalar_type c = r * hmin;                  // cells of the hash grid
+      std::map<std::vector<long>, std::vector<base_node> > grid;
+      auto key = [&](const base_node &P) {
+        std::vector<long> kk(N);
+        for (size_type k = 0; k < N; ++k) kk[k] = long(std::floor(P[k] / c));
+        return kk;
+      };
+      auto near = [&](const base_node &P, scalar_type rr) {
+        std::vector<long> k0 = key(P), kk(N);
+        long w = long(std::ceil(rr / c));
+        size_type nc = 1;
+        for (size_type k = 0; k < N; ++k) nc *= size_type(2*w+1);
+        for (size_type j = 0; j < nc; ++j) {
+          for (size_type k = 0, q = j; k < N; ++k, q /= size_type(2*w+1))
+            kk[k] = k0[k] + long(q % size_type(2*w+1)) - w;
+          auto it = grid.find(kk);
+          if (it != grid.end())
+            for (const base_node &Q : it->second)
+              if (gmm::vect_dist2(P, Q) < rr) return true;
+        }
+        return false;
+      };
+
+      // the fixed points are kept, the other points of the boundary and
+      // the inner points closer to it than h(x)/2 are removed
+      std::vector<base_node> pts2;
+      std::vector<const pt_attribute*> attr2;
+      for (size_type ip = 0; ip < pts.size(); ++ip) {
+        bool keep = pts_attr[ip]->fixed
+          || (pts_attr[ip]->constraints.card() == 0
+              && (*dist)(pts[ip]) < -scalar_type(0.5) * local_h(pts[ip]));
+        if (keep) { pts2.push_back(pts[ip]); attr2.push_back(pts_attr[ip]); }
+        if (pts_attr[ip]->fixed) grid[key(pts[ip])].push_back(pts[ip]);
+      }
+
+      // dense samples of the boundary: the points of a grid of step hmin/3
+      // (hmin/10 on a curve, in 2D) close to the boundary, projected on it,
+      // out of the edges, taken in a pseudo random order (a random
+      // sequential packing, about as dense as the optimal one for r = 0.8,
+      // while the order of the grid gives a square pattern, far less dense)
+      std::vector<base_node> cand;
+      std::vector<dal::bit_vector> cand_cts;
+      dal::bit_vector co;
+      for (const base_node &P : near_boundary_grid(hmin / scalar_type(N == 2 ? 10 : 3))) {
+        base_node Q = P;
+        if (!try_projection(Q) || gmm::abs((*dist)(Q)) > geps) continue;
+        co.clear();
+        for (size_type k = 0; k < constraints.size(); ++k)
+          if (gmm::abs((*(constraints[k]))(Q)) < geps) co.add(k);
+        if (co.card() == 0) continue;
+        if (co.card() > 1) {   // coincident constraints, or an edge
+          if (independent_normals(Q, co)) continue;  // already sampled
+          size_type k0 = co.first_true(); co.clear(); co.add(k0);
+        }
+        cand.push_back(Q); cand_cts.push_back(co);
+      }
+      unsigned long rnd = 2468013579UL;
+      for (size_type i = cand.size(); i > 1; --i) {   // Fisher-Yates
+        rnd = (rnd * 6364136223846793005UL + 1442695040888963407UL);
+        size_type j = size_type((rnd >> 17) % i);
+        std::swap(cand[i-1], cand[j]); std::swap(cand_cts[i-1], cand_cts[j]);
+      }
+      size_type nb_new = 0;
+      for (size_type i = 0; i < cand.size(); ++i) {
+        if (near(cand[i], r * local_h(cand[i]))) continue;
+        grid[key(cand[i])].push_back(cand[i]);
+        pts2.push_back(cand[i]); attr2.push_back(get_attr(false, cand_cts[i]));
+        ++nb_new;
+      }
+      if (noisy > 0) cout << "Boundary resampled: " << pts.size() << " -> "
+                          << pts2.size() << " points, " << nb_new
+                          << " on the boundary\n";
+      pts.swap(pts2); pts_attr.swap(attr2);
+    }
+
+    // whether the point P of a face (constraints cts) is nearer than
+    // r h(P) to an edge of the boundary
+    bool near_edge(const base_node &P, const dal::bit_vector &cts,
+                   scalar_type r) {
+      if (cts.card() != 1) return false;
+      size_type c = cts.first_true();
+      scalar_type rr = r * local_h(P);
+      for (size_type k = 0; k < constraints.size(); ++k) {
+        if (k == c || gmm::abs((*(constraints[k]))(P)) >= rr) continue;
+        base_node Q = P;
+        dal::bit_vector ck; ck.add(c); ck.add(k);
+        if (on_feature(Q, ck) && gmm::vect_dist2(P, Q) < rr) return true;
+      }
+      return false;
+    }
+
+    // The points of the faces nearer than r h(x) to an edge or a corner
+    // of the boundary are removed (they make flat elements, which are
+    // removed, leaving a corner or an edge out of the mesh).
+    void remove_points_near_features(scalar_type r) {
+      std::vector<base_node> pts2;
+      std::vector<const pt_attribute*> attr2;
+      for (size_type ip = 0; ip < pts.size(); ++ip) {
+        bool near = !pts_attr[ip]->fixed
+          && near_edge(pts[ip], pts_attr[ip]->constraints, r);
+        if (!near) { pts2.push_back(pts[ip]); attr2.push_back(pts_attr[ip]); }
+      }
+      if (noisy > 0 && pts2.size() < pts.size())
+        cout << pts.size() - pts2.size()
+             << " points too near the edges removed\n";
+      pts.swap(pts2); pts_attr.swap(attr2);
+    }
+
+    base_small_vector facet_normal(size_type a, size_type b, size_type c) {
+      base_small_vector u = pts[b] - pts[a], v = pts[c] - pts[a], n(3);
+      n[0] = u[1]*v[2] - u[2]*v[1];
+      n[1] = u[2]*v[0] - u[0]*v[2];
+      n[2] = u[0]*v[1] - u[1]*v[0];
+      return n;
+    }
+
+    // quality of the triangle (a, b, c) of the boundary, 4 sqrt(3) area /
+    // (sum of the squared lengths of the edges): 1 for an equilateral
+    // triangle, negative when its orientation is not the one of n0
+    scalar_type facet_quality(size_type a, size_type b, size_type c,
+                              const base_small_vector &n0) {
+      base_small_vector n = facet_normal(a, b, c);
+      scalar_type l = gmm::vect_dist2_sqr(pts[a], pts[b])
+        + gmm::vect_dist2_sqr(pts[b], pts[c])
+        + gmm::vect_dist2_sqr(pts[c], pts[a]);
+      scalar_type q = scalar_type(2) * sqrt(scalar_type(3))
+        * gmm::vect_norm2(n) / std::max(l, scalar_type(1e-300));
+      return (gmm::vect_sp(n, n0) > 0) ? q : -q;
+    }
+
+    // Improvement of the triangles of a mesh of the boundary (3D): edge
+    // flips between nearly coplanar triangles (not across a sharp edge),
+    // and smoothing of the points of the faces, kept on their constraint,
+    // a move being accepted only if it improves the worst of the
+    // triangles around the point.
+    void optimize_surface(std::vector<size_type> &T) {
+      size_type nbt = T.size() / 3;
+      scalar_type cos_flat = cos(scalar_type(10) * M_PI / scalar_type(180));
+      auto unit = [](base_small_vector n) {
+        scalar_type r = gmm::vect_norm2(n);
+        if (r > 0) n /= r;
+        return n;
+      };
+      for (size_type round = 0; round < 10; ++round) {
+        // edge flips
+        size_type nb_flips = 0;
+        for (size_type pass = 0; pass < 3; ++pass) {
+          std::map<std::pair<size_type, size_type>, std::vector<size_type> >
+            edges;
+          for (size_type i = 0; i < nbt; ++i)
+            for (size_type k = 0; k < 3; ++k) {
+              size_type a = T[3*i+k], b = T[3*i+(k+1)%3];
+              edges[std::make_pair(std::min(a,b), std::max(a,b))].push_back(i);
+            }
+          std::vector<bool> touched(nbt, false);
+          size_type nf = 0;
+          for (auto &e : edges) {
+            if (e.second.size() != 2) continue;
+            size_type i1 = e.second[0], i2 = e.second[1];
+            if (touched[i1] || touched[i2]) continue;
+            size_type a = e.first.first, b = e.first.second, c = 0, d = 0;
+            // (a, b, c) and (b, a, d) with the orientation of the triangles
+            size_type k1 = 0;
+            while (T[3*i1+k1] != a) ++k1;
+            bool ab = (T[3*i1+(k1+1)%3] == b);
+            if (!ab) std::swap(a, b);
+            for (size_type k = 0; k < 3; ++k) {
+              if (T[3*i1+k] != a && T[3*i1+k] != b) c = T[3*i1+k];
+              if (T[3*i2+k] != a && T[3*i2+k] != b) d = T[3*i2+k];
+            }
+            if (c == d || edges.count(std::make_pair(std::min(c,d),
+                                                     std::max(c,d))))
+              continue;
+            base_small_vector n1 = unit(facet_normal(a, b, c));
+            base_small_vector n2 = unit(facet_normal(b, a, d));
+            if (gmm::vect_sp(n1, n2) < cos_flat) continue;
+            base_small_vector n0 = unit(n1 + n2);
+            scalar_type q_old = std::min(facet_quality(a, b, c, n0),
+                                         facet_quality(b, a, d, n0));
+            scalar_type q_new = std::min(facet_quality(c, d, b, n0),
+                                         facet_quality(d, c, a, n0));
+            if (q_new <= q_old * scalar_type(1.05)) continue;
+            // the new edge stays near the boundary
+            base_node M = (pts[c] + pts[d]) / scalar_type(2);
+            if (gmm::abs((*dist)(M))
+                > scalar_type(0.05) * gmm::vect_dist2(pts[c], pts[d]))
+              continue;
+            T[3*i1] = c; T[3*i1+1] = d; T[3*i1+2] = b;
+            T[3*i2] = d; T[3*i2+1] = c; T[3*i2+2] = a;
+            touched[i1] = touched[i2] = true;
+            ++nf;
+          }
+          nb_flips += nf;
+          if (nf == 0) break;
+        }
+        // smoothing
+        std::vector<std::vector<size_type> > ball(pts.size());
+        for (size_type i = 0; i < nbt; ++i)
+          for (size_type k = 0; k < 3; ++k) ball[T[3*i+k]].push_back(i);
+        size_type nb_moves = 0;
+        for (size_type ip = 0; ip < pts.size(); ++ip) {
+          if (ball[ip].empty() || pts_attr[ip]->fixed
+              || pts_attr[ip]->constraints.card() != 1) continue;
+          base_small_vector n0(3);
+          base_node G(3);
+          scalar_type area = 0, q_old = 1;
+          for (size_type i : ball[ip]) {
+            base_small_vector n = facet_normal(T[3*i], T[3*i+1], T[3*i+2]);
+            scalar_type ar = gmm::vect_norm2(n);
+            n0 += n;
+            G += (ar / scalar_type(3)) * (pts[T[3*i]] + pts[T[3*i+1]]
+                                          + pts[T[3*i+2]]);
+            area += ar;
+          }
+          if (area <= 0) continue;
+          G /= area; n0 = unit(n0);
+          for (size_type i : ball[ip])
+            q_old = std::min(q_old, facet_quality(T[3*i], T[3*i+1],
+                                                  T[3*i+2], n0));
+          base_node P0 = pts[ip];
+          for (scalar_type lambda = 1; lambda > 0.1; lambda /= 2) {
+            base_node P = P0 + lambda * (G - P0);
+            if (!pure_multi_constraint_projection(P, pts_attr[ip]->constraints)
+                || gmm::abs((*dist)(P)) > 1e-8*h0) continue;
+            pts[ip] = P;
+            scalar_type q_new = 1;
+            for (size_type i : ball[ip])
+              q_new = std::min(q_new, facet_quality(T[3*i], T[3*i+1],
+                                                    T[3*i+2], n0));
+            if (q_new > q_old) { ++nb_moves; break; }
+            pts[ip] = P0;
+          }
+        }
+        if (noisy > 0)
+          cout << "Surface optimization, round " << round << ": " << nb_flips
+               << " flips, " << nb_moves << " moves\n";
+        if (nb_flips == 0 && nb_moves == 0) break;
+      }
+    }
 
     scalar_type local_h(const base_node &P) {
       return h0 * (uniform_size ? scalar_type(1)
@@ -2014,15 +2279,59 @@ namespace getfem {
       return res;
     }
 
+    // the points of a grid of step s nearer to the boundary than s
+    std::vector<base_node> near_boundary_grid(scalar_type s) {
+      std::vector<base_node> res;
+      scalar_type H = std::max(h0, s);
+      std::vector<size_type> nx(N);
+      size_type nbc = 1, nbf = 1, nsf = size_type(std::ceil(H / s));
+      for (size_type k = 0; k < N; ++k) {
+        nx[k] = 1 + size_type(std::ceil((bounding_box_max[k]
+                                         - bounding_box_min[k]) / H));
+        nbc *= nx[k]; nbf *= nsf;
+      }
+      base_node C(N), P(N);
+      for (size_type i = 0; i < nbc; ++i) {
+        for (size_type k = 0, q = i; k < N; ++k) {
+          C[k] = bounding_box_min[k] + (scalar_type(q % nx[k]) + scalar_type(0.5)) * H;
+          q /= nx[k];
+        }
+        if (gmm::abs((*dist)(C)) > H * sqrt(scalar_type(N))) continue;
+        for (size_type j = 0; j < nbf; ++j) {
+          for (size_type k = 0, q = j; k < N; ++k, q /= nsf)
+            P[k] = C[k] - H / scalar_type(2) + (scalar_type(q % nsf) + scalar_type(0.5)) * s;
+          if (gmm::abs((*dist)(P)) <= s) res.push_back(P);
+        }
+      }
+      return res;
+    }
+
+    // the smallest size of the elements near the boundary
+    scalar_type boundary_hmin() {
+      scalar_type hmin = h0;
+      for (size_type ip = 0; ip < pts.size(); ++ip)
+        if (pts_attr[ip]->constraints.card()
+            || (*dist)(pts[ip]) > -local_h(pts[ip]))
+          hmin = std::min(hmin, local_h(pts[ip]));
+      return hmin;
+    }
+
     void add_boundary_features() {
       size_type nbpt = pts.size();
       std::vector<feature_pt> corners, edges;
       std::vector<base_node> edge_lines; // the traced polylines
+      // the seeds: the points near the boundary, and for a mesh of the
+      // boundary, whose inner points are sparse, a grid near the boundary
+      std::vector<base_node> seed(pts.begin(), pts.begin() + nbpt);
+      if (surface) {
+        std::vector<base_node> g = near_boundary_grid(boundary_hmin() / 2);
+        seed.insert(seed.end(), g.begin(), g.end());
+      }
       // corners: projections of the points near several constraints on N
       // of them
-      for (size_type ip = 0; ip < nbpt; ++ip) {
-        if ((*dist)(pts[ip]) < -local_h(pts[ip])) continue;
-        dal::bit_vector nc = near_constraints(pts[ip], local_h(pts[ip]));
+      for (size_type ip = 0; ip < seed.size(); ++ip) {
+        if ((*dist)(seed[ip]) < -local_h(seed[ip])) continue;
+        dal::bit_vector nc = near_constraints(seed[ip], local_h(seed[ip]));
         if (nc.card() < N) continue;
         std::vector<size_type> v;
         for (dal::bv_visitor k(nc); !k.finished(); ++k) v.push_back(k);
@@ -2034,9 +2343,9 @@ namespace getfem {
           if (depth == N) {
             dal::bit_vector cts;
             for (size_type k = 0; k < N; ++k) cts.add(sel[k]);
-            base_node Q = pts[ip];
+            base_node Q = seed[ip];
             if (on_feature(Q, cts)
-                && gmm::vect_dist2(Q, pts[ip]) < 1.5*local_h(pts[ip]))
+                && gmm::vect_dist2(Q, seed[ip]) < 1.5*local_h(seed[ip]))
               add_feature(corners, Q, 1e-6*h0);
             return;
           }
@@ -2050,17 +2359,17 @@ namespace getfem {
       if (N == 3) {
         std::map<std::pair<size_type, size_type>, std::vector<base_node> >
           seeds, done;
-        for (size_type ip = 0; ip < nbpt; ++ip) {
-          if ((*dist)(pts[ip]) < -local_h(pts[ip])) continue;
-          dal::bit_vector nc = near_constraints(pts[ip], local_h(pts[ip]));
+        for (size_type ip = 0; ip < seed.size(); ++ip) {
+          if ((*dist)(seed[ip]) < -local_h(seed[ip])) continue;
+          dal::bit_vector nc = near_constraints(seed[ip], local_h(seed[ip]));
           std::vector<size_type> v;
           for (dal::bv_visitor k(nc); !k.finished(); ++k) v.push_back(k);
           for (size_type i = 0; i < v.size(); ++i)
             for (size_type j = i+1; j < v.size(); ++j) {
               dal::bit_vector ab; ab.add(v[i]); ab.add(v[j]);
-              base_node Q = pts[ip];
+              base_node Q = seed[ip];
               if (on_feature(Q, ab)
-                  && gmm::vect_dist2(Q, pts[ip]) < 1.5*local_h(pts[ip]))
+                  && gmm::vect_dist2(Q, seed[ip]) < 1.5*local_h(seed[ip]))
                 seeds[std::make_pair(v[i], v[j])].push_back(Q);
             }
         }
@@ -2156,6 +2465,7 @@ namespace getfem {
       // find the edges and corners of the boundary.
       bool boundary_first = (N == 3 && prefind != 3);
       if (boundary_first) add_boundary_features();
+      if (surface) resample_boundary(scalar_type(N == 2 ? 0.75 : 0.8));
       std::vector<base_node> pts2(pts.size(),base_node(N));
       size_type count = 0, count_id = 0, count_ct = 0;
       bool pt_changed = false;
@@ -2251,10 +2561,14 @@ namespace getfem {
 
           if (noisy > 0) cout << "Mesher: " << count << " iterations\n";
           control_mesh_surface();
-          if (N >= 3 && prefind != 3) odt_smoothing(boundary_first ? 30 : 10);
+          // (t is rebuilt by the smoothing)
+          if (surface) remove_points_near_features(scalar_type(0.3));
+          // (a few sweeps for a mesh of the boundary: its inner elements only
+          // have to be valid)
+          if (N >= 3 && prefind != 3) odt_smoothing(surface ? 5 : boundary_first ? 30 : 10);
           final_triangulation();
 
-          if (prefind != 3) optimize_quality();
+          if (prefind != 3 && !surface) optimize_quality();
 
           // ajout d'un point au barycentre des elements trop plats :
           size_type nbpt = pts.size();
@@ -2272,7 +2586,7 @@ namespace getfem {
           if (pts.size() != nbpt) {
             control_mesh_surface();
             final_triangulation();
-            if (prefind != 3) optimize_quality();
+            if (prefind != 3 && !surface) optimize_quality();
           }
           break;
         }
@@ -2281,8 +2595,69 @@ namespace getfem {
       } while (true);
 
       m.clear();
-      adapt_mesh(m,K);
-      check_boundary_faces(m);
+      if (!surface) {
+        adapt_mesh(m,K);
+        check_boundary_faces(m);
+      } else {
+        // the mesh of the outer faces: the facets (triangles in 3D) of the
+        // boundary of the mesh, oriented outward, improved, then with
+        // their nodes (curved for K > 1)
+        adapt_mesh(m,1);
+        check_boundary_faces(m);
+        getfem::mesh_region border_faces;
+        getfem::outer_faces_of_mesh(m, border_faces);
+        std::vector<size_type> T;
+        for (getfem::mr_visitor it(border_faces); !it.finished(); ++it) {
+          mesh::ind_pt_face_ct fp = m.ind_points_of_face_of_convex(it.cv(),
+                                                                   it.f());
+          // the outward normal: away from the opposite vertex
+          size_type iopp = size_type(-1);
+          for (size_type k = 0; k <= N; ++k) {
+            size_type ip = m.ind_points_of_convex(it.cv())[k];
+            if (std::find(fp.begin(), fp.end(), ip) == fp.end()) iopp = ip;
+          }
+          std::vector<size_type> f(fp.begin(), fp.end());
+          if (N == 3) {
+            base_small_vector n = facet_normal(f[0], f[1], f[2]);
+            if (gmm::vect_sp(n, pts[iopp] - pts[f[0]]) > 0)
+              std::swap(f[1], f[2]);
+          }
+          T.insert(T.end(), f.begin(), f.end());
+        }
+        if (N == 3) optimize_surface(T);
+        m.clear();
+        for (size_type ip=0; ip < pts.size(); ++ip) {
+          bgeot::small_vector<scalar_type> P = pts[ip];
+          while (m.add_point(P) != ip) {
+            bgeot::small_vector<scalar_type> Z(N); gmm::fill_random(Z);
+            gmm::add(gmm::scaled(Z, h0/1000.0), P);
+          }
+        }
+        bgeot::pgeometric_trans pgt1 = bgeot::simplex_geotrans(dim_type(N-1), 1);
+        bgeot::pgeometric_trans pgt
+          = bgeot::simplex_geotrans(dim_type(N-1), short_type(K));
+        std::vector<base_node> fpts(N), nodes(pgt->nb_points());
+        for (size_type i = 0; i < T.size(); i += N) {
+          for (size_type k = 0; k < N; ++k) fpts[k] = pts[T[i+k]];
+          for (size_type k = 0; k < pgt->nb_points(); ++k)
+            nodes[k] = pgt1->transform(pgt->convex_ref()->points()[k], fpts);
+          m.add_convex_by_points(pgt, nodes.begin());
+        }
+        if (K > 1) {
+          dal::bit_vector ptdone;
+          for (dal::bv_visitor cv(m.convex_index()); !cv.finished(); ++cv) {
+            std::vector<size_type> ipts(m.ind_points_of_convex(cv).begin(),
+                                        m.ind_points_of_convex(cv).end());
+            interpolate_face(m, ptdone, ipts, pgt->structure());
+          }
+        }
+        // without the inner points
+        mesh ms;
+        for (dal::bv_visitor cv(m.convex_index()); !cv.finished(); ++cv)
+          ms.add_convex_by_points(pgt, m.points_of_convex(cv).begin());
+        m.clear();
+        m.copy_from(ms);
+      }
       // m.write_to_file("toto.mesh");
       m.optimize_structure();
 
@@ -2350,6 +2725,55 @@ namespace getfem {
                   scalar_type boundary_threshold_flatness) {
     mesher mg(K, dist, edge_len, h0, m, fixed_points, noise,
               iter_max, prefind, dist_point_hull, boundary_threshold_flatness);
+  }
+
+  // The size of the elements for a surface mesh: h0 edge_len(P) on the
+  // boundary, growing as h0 + slope d(P) inside (d: distance to the
+  // boundary), relative to hmax.
+  struct mvf_surface_sizes : public mesher_virtual_function {
+    const mesher_signed_distance &dist;
+    const mesher_virtual_function &edge_len;
+    scalar_type h0, hmax, slope;
+    mvf_surface_sizes(const mesher_signed_distance &d,
+                      const mesher_virtual_function &e, scalar_type h,
+                      scalar_type hm, scalar_type s)
+      : dist(d), edge_len(e), h0(h), hmax(hm), slope(s) {}
+    scalar_type operator()(const base_node &P) const override {
+      scalar_type d = gmm::abs(dist(P));
+      return std::min(scalar_type(1),
+                      std::min(h0 * edge_len(P), h0 + slope * d) / hmax);
+    }
+  };
+
+  void build_surface_mesh(mesh &m, const pmesher_signed_distance& dist,
+                          scalar_type h0,
+                          const mesher_virtual_function &edge_len,
+                          const std::vector<base_node> &fixed_points,
+                          size_type K, int noise, size_type iter_max,
+                          int prefind, scalar_type dist_point_hull,
+                          scalar_type boundary_threshold_flatness) {
+    // the volume is meshed with elements growing away from the boundary
+    // (up to 8 h0, less in a thin domain), then its outer faces are kept
+    base_node bmin, bmax;
+    dist->bounding_box(bmin, bmax);
+    scalar_type ext = gmm::vect_dist2(bmin, bmax);
+    for (size_type k = 0; k < bmin.size(); ++k)
+      ext = std::min(ext, bmax[k] - bmin[k]);
+    scalar_type hmax = std::max(h0, std::min(8 * h0, ext / 2));
+    mvf_surface_sizes sizes(*dist, edge_len, h0, hmax, 0.5);
+    mesher mg(K, dist, sizes, hmax, m, fixed_points, noise, iter_max,
+              prefind, dist_point_hull, boundary_threshold_flatness, true);
+  }
+
+  void build_surface_mesh(mesh &m, const pmesher_signed_distance& dist,
+                          scalar_type h0,
+                          const std::vector<base_node> &fixed_points,
+                          size_type K, int noise, size_type iter_max,
+                          int prefind, scalar_type dist_point_hull,
+                          scalar_type boundary_threshold_flatness) {
+    build_surface_mesh(m, dist, h0, getfem::mvf_constant(1), fixed_points, K,
+                       noise, iter_max, prefind, dist_point_hull,
+                       boundary_threshold_flatness);
   }
 
   void mvf_point_sizes::add(const std::vector<base_node> &pts, scalar_type s) {
