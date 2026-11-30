@@ -1225,7 +1225,7 @@ def face_plane(surf, fid: int, shape: dict):
     if area.sum() <= 0:
         return None
     C = (X.mean(axis=1) * area[:, None]).sum(axis=0) / area.sum()
-    n = np.linalg.svd(X.reshape(-1, 3) - C)[2][-1]
+    n = np.linalg.svd(X.reshape(-1, 3) - C, full_matrices=False)[2][-1]   # (not the k x k U)
     lo, hi = G3.bounds(shape)
     size = float(np.linalg.norm(hi - lo)) or 1.0
     if np.max(np.abs((X.reshape(-1, 3) - C) @ n)) > 1e-6 * size:
