@@ -1,0 +1,210 @@
+{
+  "format_version": 3,
+  "name": "Plate with a hole in tension (quarter, symmetry)",
+  "parameters": [
+    {
+      "name": "L",
+      "value": 0.1,
+      "description": "half length of the plate"
+    },
+    {
+      "name": "H",
+      "value": 0.05,
+      "description": "half height of the plate"
+    },
+    {
+      "name": "a",
+      "value": 0.01,
+      "description": "radius of the hole"
+    },
+    {
+      "name": "h",
+      "value": 0.004,
+      "description": "element size (coarse mesh)"
+    },
+    {
+      "name": "S",
+      "value": 100000000.0,
+      "description": "applied stress"
+    }
+  ],
+  "materials": [
+    {
+      "name": "steel",
+      "properties": {
+        "E": 210000000000.0,
+        "nu": 0.3
+      }
+    }
+  ],
+  "geometries": [
+    {
+      "name": "quarter_plate",
+      "source": {
+        "type": "csg",
+        "dim": 2,
+        "shape": {
+          "type": "difference",
+          "of": [
+            {
+              "type": "rectangle",
+              "min": [
+                0.0,
+                0.0
+              ],
+              "max": [
+                "L",
+                "H"
+              ]
+            },
+            {
+              "type": "ball",
+              "center": [
+                0.0,
+                0.0
+              ],
+              "radius": "a"
+            }
+          ]
+        }
+      },
+      "selections": {
+        "symmetry_x": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0.0,
+              0.0
+            ],
+            "normal": [
+              1.0,
+              0.0
+            ]
+          }
+        },
+        "symmetry_y": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0.0,
+              0.0
+            ],
+            "normal": [
+              0.0,
+              1.0
+            ]
+          }
+        },
+        "loaded_edge": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              "L",
+              0.0
+            ],
+            "normal": [
+              1.0,
+              0.0
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "coarse",
+      "geometry": "quarter_plate",
+      "mesher": "getfem",
+      "h": "h",
+      "order": 2
+    },
+    {
+      "name": "fine",
+      "geometry": "quarter_plate",
+      "mesher": "gmsh",
+      "size": "h/4",
+      "order": 2
+    }
+  ],
+  "models": [
+    {
+      "name": "mechanics",
+      "variables": [
+        {
+          "name": "u",
+          "mesh": "coarse",
+          "fem": "lagrange",
+          "degree": 2,
+          "components": "dim"
+        }
+      ],
+      "modules": [
+        {
+          "type": "linear_elasticity",
+          "variable": "u",
+          "plane": "stress",
+          "properties": {
+            "E": [
+              {
+                "selection": "all",
+                "material": "steel"
+              }
+            ],
+            "nu": [
+              {
+                "selection": "all",
+                "material": "steel"
+              }
+            ]
+          },
+          "sources": [],
+          "conditions": [
+            {
+              "type": "roller",
+              "selection": "symmetry_x"
+            },
+            {
+              "type": "roller",
+              "selection": "symmetry_y"
+            },
+            {
+              "type": "traction",
+              "selection": "loaded_edge",
+              "value": [
+                "S",
+                0.0
+              ]
+            }
+          ]
+        }
+      ],
+      "terms": [],
+      "conditions": [],
+      "solver": {
+        "type": "auto"
+      },
+      "outputs": [
+        {
+          "name": "applied_force",
+          "expr": "(sigma*Normal)(1)",
+          "selection": "loaded_edge"
+        },
+        {
+          "name": "reaction_symmetry_x",
+          "expr": "(sigma*Normal)(1)",
+          "selection": "symmetry_x"
+        },
+        {
+          "name": "area",
+          "expr": "1",
+          "selection": "all"
+        }
+      ],
+      "vtu": "plate_hole_tension.vtu"
+    }
+  ]
+}

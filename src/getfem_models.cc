@@ -37,7 +37,8 @@ namespace getfem {
     init(); complex_version = comp_version;
     is_linear_ = is_symmetric_ = is_coercive_ = true;
     leading_dim = 0;
-    time_integration = 0; init_step = false; time_step = scalar_type(1);
+    time_integration = 0; init_step = false;
+    set_time_step(scalar_type(1)); // (the data "timestep", from the start)
     add_interpolate_transformation
       ("neighbour_elt", interpolate_transformation_neighbor_instance());
     add_interpolate_transformation
@@ -1142,6 +1143,31 @@ namespace getfem {
       else
         set_real_variable(varname)[0] = t;
     }
+  }
+
+  void model::set_time_step(scalar_type dt) {
+    // The data "timestep" of a real model (a reserved name of the assembly
+    // language: not checked), so that the terms using it are assembled
+    // again when it changes; the assembly language of a complex model has
+    // no data: there, timestep stays a constant of the expressions.
+    static const std::string varname("timestep");
+    time_step = dt;
+    if (is_complex()) return;
+    if (variables.find(varname) == variables.end()) {
+      variables.emplace(varname, var_description(false, false, 0, 0, 1));
+      bgeot::multi_index sizes(1);
+      sizes[0] = 1;
+      variables[varname].qdims = sizes;
+      variables[varname].set_size();
+    }
+    set_real_variable(varname)[0] = dt;
+  }
+
+  scalar_type model::get_time_step() const {
+    static const std::string varname("timestep");
+    if (!is_complex() && variables.find(varname) != variables.end())
+      return real_variable(varname)[0];
+    return time_step;
   }
 
   scalar_type model::get_time() {
@@ -2446,8 +2472,10 @@ namespace getfem {
                                           complex_type(-alpha2)),
                               gmm::sub_vector(crhs, I2));
             }
+            // (a disabled variable is a data: its coupling terms go to the rhs)
             if (term.is_matrix_term && brick.pbr->is_linear()
-                && (!is_linear() || (version & BUILD_WITH_LIN))
+                && (!is_linear() || (version & BUILD_WITH_LIN)
+                    || (!isg && !var2->is_enabled()))
                 && var1->is_enabled())
               gmm::mult_add(brick.cmatlist[j],
                             gmm::scaled(var2->complex_value[0],
@@ -2465,7 +2493,8 @@ namespace getfem {
                                      complex_type(alpha2)),
                          gmm::sub_vector(crhs, I2));
               if (brick.pbr->is_linear()
-                  && (!is_linear() || (version & BUILD_WITH_LIN)))
+                  && (!is_linear() || (version & BUILD_WITH_LIN)
+                      || (!isg && !var1->is_enabled())))
                  gmm::mult_add(gmm::conjugated(brick.cmatlist[j]),
                                gmm::scaled(var1->complex_value[0],
                                            complex_type(-alpha2)),
@@ -2506,8 +2535,10 @@ namespace getfem {
                                           complex_type(-alpha2)),
                               gmm::sub_vector(crhs, I2));
             }
+            // (a disabled variable is a data: its coupling terms go to the rhs)
             if (term.is_matrix_term && brick.pbr->is_linear()
-                && (!is_linear() || (version & BUILD_WITH_LIN))
+                && (!is_linear() || (version & BUILD_WITH_LIN)
+                    || (!isg && !var2->is_enabled()))
                 && var1->is_enabled())
               gmm::mult_add(brick.rmatlist[j],
                             gmm::scaled(var2->complex_value[0],
@@ -2525,7 +2556,8 @@ namespace getfem {
                          gmm::sub_vector(crhs, I2));
 
               if (brick.pbr->is_linear()
-                  && (!is_linear() || (version & BUILD_WITH_LIN)))
+                  && (!is_linear() || (version & BUILD_WITH_LIN)
+                      || (!isg && !var1->is_enabled())))
                 gmm::mult_add(gmm::transposed(brick.rmatlist[j]),
                               gmm::scaled(var1->complex_value[0],
                                           complex_type(-alpha2)),
@@ -2557,7 +2589,9 @@ namespace getfem {
             if (var1->is_enabled()
                 && term.is_matrix_term && brick.pbr->is_linear()) {
               bool affine_contrib(is_linear() && var2->is_affine_dependent);
-              bool linear_contrib(!is_linear() || (version & BUILD_WITH_LIN));
+              // (a disabled variable is a data: its coupling terms go to the rhs)
+              bool linear_contrib(!is_linear() || (version & BUILD_WITH_LIN)
+                                  || (!isg && !var2->is_enabled()));
               const auto &matj = brick.rmatlist[j];
               const auto vec_affine2 = gmm::scaled(var2->affine_real_value,
                                                    -alpha1);
@@ -2593,7 +2627,8 @@ namespace getfem {
                          vec_out2);
               if (term.is_matrix_term && brick.pbr->is_linear()) {
                 bool affine_contrib(is_linear() && var1->is_affine_dependent);
-                bool linear_contrib(!is_linear() || (version & BUILD_WITH_LIN));
+                bool linear_contrib(!is_linear() || (version & BUILD_WITH_LIN)
+                                    || (!isg && !var1->is_enabled()));
                 const auto matj_trans = gmm::transposed(brick.rmatlist[j]);
                 const auto vec_affine1 = gmm::scaled(var1->affine_real_value,
                                                      -alpha2);
