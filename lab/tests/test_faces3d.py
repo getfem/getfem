@@ -155,21 +155,21 @@ def test_mesh_script_and_mesh():
     U = {"type": "extrusion", "z": [0, 0.4], "profile": {"type": "polygon", "points": [
         [0, 0], [1, 0], [1, 1], [0.6, 1], [0.6, 0.3], [0.4, 0.3], [0.4, 1], [0, 1]]}}
     side = lambda k: {"shape": [], "face": "side", "profile": {"shape": [], "side": f"side{k}"}}  # noqa: E731
-    m = model_with(U, [side(4), side(5), {"shape": [], "face": "top"}], h=0.1)
+    m = model_with(U, [side(4), side(5), {"shape": [], "face": "top"}], h=0.2)
     with tempfile.TemporaryDirectory() as tmp:
         res = runner.run(m, tmp)
         assert res.ok, f"failed: {res.error}\n{res.stderr[-2000:]}"
         q = res.results["models"]["heat"]["quantities"]
     assert abs(q["picked"] - ((0.7 + 0.2) * 0.4 + 0.86)) < 1e-9
     # a revolution: the groove (a circle of the profile turned)
-    m = model_with(TUBE, [{"shape": [], "face": "side", "profile": {"shape": [1], "side": "circle"}}], h=0.1)
+    m = model_with(TUBE, [{"shape": [], "face": "side", "profile": {"shape": [1], "side": "circle"}}], h=0.15)
     with tempfile.TemporaryDirectory() as tmp:
         res = runner.run(m, tmp)
         assert res.ok, f"failed: {res.error}\n{res.stderr[-2000:]}"
         q = res.results["models"]["heat"]["quantities"]
     # half a torus surface (Pappus: length pi r, centroid at radius R - 2r/pi)
     r, R = 0.2, 1.0
-    assert abs(q["picked"] / (math.pi * r * 2 * math.pi * (R - 2 * r / math.pi)) - 1) < 5e-3
+    assert abs(q["picked"] / (math.pi * r * 2 * math.pi * (R - 2 * r / math.pi)) - 1) < 2e-3
 
 
 def test_picking_in_the_window():
