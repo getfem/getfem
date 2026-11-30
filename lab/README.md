@@ -322,7 +322,6 @@ itself (`app/qtplotter.py`) needs a real display.
 | `tests/test_geometry2d.py` | boundary pieces, `edges` selections on the mesh, evaluation of selections |
 | `tests/test_parameters.py` | parameters (evaluation, remeshing, physics) and user fields |
 | `tests/test_explicit.py` | the explicit schemes (Newmark beta = 0, explicit generalized-alpha): stability limit, lumped mass, second order, with implicit variables |
-| `tests/test_layers.py` | the layers of a graphic: arrows, isolines of another field (3D: on the boundary), validation, the settings panel |
 | `tests/test_plots.py` | the plots: along a segment (outside the domain, several times), in time (a point, an integral, an average), editing, the examples, the plot panel |
 | `tests/test_runge_kutta.py` | the explicit Runge-Kutta schemes (RK2, RK4): stability limits, orders of convergence at first and second order, a wave and a diffusion coupled, a quasi-static displacement |
 | `tests/test_pde.py` | the PDE module: manufactured solutions (both forms, scalar and vector), SUPG, orders in time |
@@ -338,8 +337,7 @@ itself (`app/qtplotter.py`) needs a real display.
 | `tests/test_refine.py` | refinements of the meshes: whole mesh by its mesher, selections by GetFEM |
 | `tests/test_sizes.py` | local sizes of the meshes: format, editing, scripts of the three meshers, meshes |
 | `tests/test_curves.py` | curves drawn as polygons (open or closed, in a plane in 3D), parametric curves |
-| `tests/test_curve_view.py` | view of the meshes of curves (lines, ends of the elements, fields) |
-| `tests/test_quality.py` | quality of the elements: measures, display in 2D and 3D, export |
+| `tests/test_view.py` | the views: curved elements (subdivision), meshes of curves (lines, ends of the elements, fields), quality of the elements (measures, display in 2D and 3D, export), layers of a graphic (arrows, isolines, the settings panel) |
 | `tests/test_ellipse.py` | ellipses: geometry, format, handles, drawing, mesh, solve |
 | `tests/test_polygon.py` | polygons: geometry, format, table, handles, drawing, mesh, solve |
 | `tests/test_geometry3d.py` | extrusion and revolution: format, editing, preview, mesh |

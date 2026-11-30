@@ -162,14 +162,14 @@ def test_3d_flattened():
 def test_3d_meshed():
     """The GetFEM mesher ('placed' cylinders): the volume, the area of the
     four ends; the Gmsh and Netgen scripts."""
-    m = model_with(PINS, 3, {"mesher": "getfem", "h": 0.06, "order": 1}, {"ends": ENDS},
+    m = model_with(PINS, 3, {"mesher": "getfem", "h": 0.12, "order": 2}, {"ends": ENDS},
                    [{"name": "ends_area", "expr": "1", "selection": "ends"}])
     assert M.validate(m) == []
     code = mesher.mesh_script(P.resolved(m), m["meshes"][0], "mesh")
     assert code.count("gf.MesherObject('placed'") == 3                   # the first copy is not moved
     q = solve(m)
-    assert abs(q["volume"] - (1 + 4 * 0.3 * math.pi * 0.04)) < 2e-2
-    assert abs(q["ends_area"] - 4 * math.pi * 0.04) < 2e-2
+    assert abs(q["volume"] - (1 + 4 * 0.3 * math.pi * 0.04)) < 2e-3         # (curved: order 2)
+    assert abs(q["ends_area"] - 4 * math.pi * 0.04) < 2e-3
     for name in ("gmsh", "netgen"):
         m2 = model_with(PINS, 3, {"mesher": name, "size": 0.1})
         code = mesher.mesh_script(P.resolved(m2), m2["meshes"][0], "mesh")

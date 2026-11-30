@@ -27,8 +27,6 @@ LAB_TESTS =                                     \
     tests/test_app.py                           \
     tests/test_boundary.py                      \
     tests/test_coupling.py                      \
-    tests/test_curved.py                        \
-    tests/test_curve_view.py                    \
     tests/test_curves.py                        \
     tests/test_doc.py                           \
     tests/test_editing.py                       \
@@ -50,7 +48,6 @@ LAB_TESTS =                                     \
     tests/test_param_surface.py                 \
     tests/test_parameters.py                    \
     tests/test_polygon.py                       \
-    tests/test_quality.py                       \
     tests/test_refine.py                        \
     tests/test_scene.py                         \
     tests/test_sizes.py                         \
@@ -58,11 +55,11 @@ LAB_TESTS =                                     \
     tests/test_splines.py                       \
     tests/test_transforms.py                    \
     tests/test_transient.py                     \
+    tests/test_view.py                          \
     tests/test_elastodynamics.py                \
     tests/test_explicit.py                      \
     tests/test_runge_kutta.py                   \
     tests/test_plots.py                         \
-    tests/test_layers.py                        \
     tests/test_partial_steps.py                 \
     tests/test_pde.py                           \
     tests/test_solvers.py                       \
