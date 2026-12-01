@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # Python GetFEM++ interface
 #
@@ -26,6 +26,7 @@
 """
 
 import os
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -38,7 +39,7 @@ resultspath = './exported_solutions'
 
 
 def call_test_plasticity():
-    return os.system("python test_small_strain_plasticity.py option"+
+    return os.system(sys.executable + " test_small_strain_plasticity.py option"+
         ("=%d NX=%d NT=%d Hi=%g Hk=%g theta=%g resultspath=%s load_type=%d order=%d do_export=%d"
          % (option, NX, NT, Hi, Hk, theta, resultspath, load_type, order, do_export)))
   
@@ -74,13 +75,13 @@ for order in [1, 2]:
         errors1 = (np.loadtxt(resname)).reshape(5,len(hrange),2)
 
     for option in [1, 2, 3, 4]:
-        print 'Experiments for option %d and order %d' % (option, order)
+        print('Experiments for option %d and order %d' % (option, order))
 
         for i in range(0, len(hrange)):
             NX = round(LX/hrange[i]); NT = NX;
             if (errors1[option, i, 1] < 0.):
                 if (call_test_plasticity() != 0):
-                    print 'Not converged solution'
+                    print('Not converged solution')
                     err_L2 = 400
                     err_H1 = 400
                     exit(1)
@@ -108,8 +109,8 @@ for order in [1, 2]:
                     err_H1 = gf.compute_H1_semi_dist(mf_u_ref, Ui, mim_ref,
                                                      mf_u_ref, U_ref)
 
-                print 'Error in L2 norm: %g' % err_L2
-                print 'Error in H1 semi-norm: %g' % err_H1
+                print('Error in L2 norm: %g' % err_L2)
+                print('Error in H1 semi-norm: %g' % err_H1)
                 errors1[option, i, 0] = err_L2 / norm_L2
                 errors1[option, i, 1] = np.sqrt(pow(err_H1,2)
                                                 +pow(err_L2,2))/norm_H1
@@ -129,8 +130,8 @@ for order in [1, 2]:
     l5, = ax1.loglog(hrange, 100.*errors1[5,:,0],linewidth=2,label='option = 5')
     ax1.legend(loc='best')
     ax1.set_xlabel('h')
-    ax1.set_ylabel('$L_2(\Omega)$ error in %')
-    ax1.set_title('$L_2(\Omega)$ error for perfect plasticity in $P_%d$'
+    ax1.set_ylabel(r'$L_2(\Omega)$ error in %')
+    ax1.set_title(r'$L_2(\Omega)$ error for perfect plasticity in $P_%d$'
                   % order)
     # ax1.axis([-0.2, 0.35, -15000, 25000])
     plt.draw()
@@ -145,8 +146,8 @@ for order in [1, 2]:
     ax2.loglog(hrange, 100.*errors1[5,:,1], linewidth=2, label='option = 5')
     ax2.legend(loc='best')
     ax2.set_xlabel('h')
-    ax2.set_ylabel('$H_1(\Omega)$ error in %')
-    ax2.set_title('$H_1(\Omega)$ error for perfect plasticity in $P_%d$'
+    ax2.set_ylabel(r'$H_1(\Omega)$ error in %')
+    ax2.set_title(r'$H_1(\Omega)$ error for perfect plasticity in $P_%d$'
                   % order)
     # ax2.axis([-0.2, 0.35, -15000, 25000])
     plt.draw()
@@ -181,13 +182,13 @@ for order in [1, 2]:
         errors1 = (np.loadtxt(resname)).reshape(2,len(hrange),2)
 
     for option in [3, 4]:
-        print 'Experiments for option %d and order %d' % (option, order)
+        print('Experiments for option %d and order %d' % (option, order))
 
         for i in range(0, len(hrange)):
             NX = round(LX/hrange[i]); NT = NX;
             if (errors1[option-3, i, 1] < 0.):
                 if (call_test_plasticity() != 0):
-                    print 'Not converged solution'
+                    print('Not converged solution')
                     err_L2 = 400
                     err_H1 = 400
                     exit(1)
@@ -215,8 +216,8 @@ for order in [1, 2]:
                     err_H1 = gf.compute_H1_semi_dist(mf_u_ref, Ui, mim_ref,
                                                      mf_u_ref, U_ref)
 
-                print 'Error in L2 norm: %g' % err_L2
-                print 'Error in H1 semi-norm: %g' % err_H1
+                print('Error in L2 norm: %g' % err_L2)
+                print('Error in H1 semi-norm: %g' % err_H1)
                 errors1[option-3, i, 0] = err_L2 / norm_L2
                 errors1[option-3, i, 1] = np.sqrt(pow(err_H1,2)
                                                 +pow(err_L2,2))/norm_H1
@@ -233,8 +234,8 @@ for order in [1, 2]:
     l2, = ax1.loglog(hrange, 100.*errors1[1,:,0],linewidth=2,label='option = 4')
     ax1.legend(loc='best')
     ax1.set_xlabel('h')
-    ax1.set_ylabel('$L_2(\Omega)$ error in %')
-    ax1.set_title('$L_2(\Omega)$ error for plasticity with hardening in $P_%d$'
+    ax1.set_ylabel(r'$L_2(\Omega)$ error in %')
+    ax1.set_title(r'$L_2(\Omega)$ error for plasticity with hardening in $P_%d$'
                   % order)
     # ax1.axis([-0.2, 0.35, -15000, 25000])
     plt.draw()
@@ -246,8 +247,8 @@ for order in [1, 2]:
     ax2.loglog(hrange, 100.*errors1[1,:,1], linewidth=2, label='option = 4')
     ax2.legend(loc='best')
     ax2.set_xlabel('h')
-    ax2.set_ylabel('$H_1(\Omega)$ error in %')
-    ax2.set_title('$H_1(\Omega)$ error for plasticity with hardening in $P_%d$'
+    ax2.set_ylabel(r'$H_1(\Omega)$ error in %')
+    ax2.set_title(r'$H_1(\Omega)$ error for plasticity with hardening in $P_%d$'
                   % order)
     # ax2.axis([-0.2, 0.35, -15000, 25000])
     plt.draw()
