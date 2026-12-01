@@ -158,8 +158,6 @@ namespace bgeot {
   pconvex_ref prism_incomplete_P2_of_reference();
   /** pyramidal element of reference of degree k (k = 1 or 2 only) */
   pconvex_ref pyramid_QK_of_reference(dim_type k);
-  IS_DEPRECATED pconvex_ref inline
-  pyramid_of_reference(dim_type k) { return pyramid_QK_of_reference(k); }
   /** incomplete quadratic pyramidal element of reference (13-node) */
   pconvex_ref pyramid_Q2_incomplete_of_reference();
   /** tensorial product of two convex ref.

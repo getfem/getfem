@@ -357,14 +357,6 @@ namespace getfem {
     }
 
 
-    void set_qdim_mn(dim_type M, dim_type N) IS_DEPRECATED
-    { set_qdim(M,N); }
-
-    /** for matrix fields, return the number of rows. */
-    dim_type get_qdim_m() const IS_DEPRECATED { return dim_type(mi[0]); }
-    /** for matrix fields, return the number of columns. */
-    dim_type get_qdim_n() const IS_DEPRECATED { return dim_type(mi[1]); }
-
 
     /** Set the finite element method of a convex.
         @param cv the convex number.
@@ -455,8 +447,6 @@ namespace getfem {
       return ind_dof_ct(dof_structure.ind_points_of_convex(cv),
                         dim_type(Qdim/fem_of_element(cv)->target_dim()));
     }
-    ind_dof_ct ind_dof_of_element(size_type cv) const IS_DEPRECATED
-    { return ind_basic_dof_of_element(cv); }
     virtual const std::vector<size_type> &
     ind_scalar_basic_dof_of_element(size_type cv) const
     { return dof_structure.ind_points_of_convex(cv); }
@@ -474,9 +464,6 @@ namespace getfem {
         (dof_structure.ind_points_of_face_of_convex(cv, f),
          dim_type(Qdim/fem_of_element(cv)->target_dim()));
     }
-    ind_dof_face_ct
-    ind_dof_of_face_of_element(size_type cv,short_type f) const IS_DEPRECATED
-    { return ind_basic_dof_of_face_of_element(cv, f); }
     /** Return the number of dof lying on the given convex face.
         @param cv the convex number.
         @param f the face number.
@@ -488,9 +475,6 @@ namespace getfem {
       return dof_structure.structure_of_convex(cv)->nb_points_of_face(f)
         * Qdim / pf->target_dim();
     }
-    size_type nb_dof_of_face_of_element(size_type cv,
-                                        short_type f) const IS_DEPRECATED
-    { return nb_basic_dof_of_face_of_element(cv, f); }
     /** Return the number of  degrees of freedom attached to a given convex.
         @param cv the convex number.
     */
@@ -498,8 +482,6 @@ namespace getfem {
       context_check(); if (!dof_enumeration_made) enumerate_dof();
       pfem pf = f_elems[cv]; return pf->nb_dof(cv) * Qdim / pf->target_dim();
     }
-    size_type nb_dof_of_element(size_type cv) const IS_DEPRECATED
-    { return nb_basic_dof_of_element(cv); }
 
     /* Return the geometrical location of a degree of freedom in the
        reference convex.
@@ -515,31 +497,21 @@ namespace getfem {
         @param i the local dof number.
      */
     virtual base_node point_of_basic_dof(size_type cv, size_type i) const;
-    base_node point_of_dof(size_type cv, size_type i) const IS_DEPRECATED
-    { return point_of_basic_dof(cv, i); }
     /** Return the geometrical location of a degree of freedom.
         @param d the global dof number.
     */
     virtual base_node point_of_basic_dof(size_type d) const;
-    base_node point_of_dof(size_type d) const IS_DEPRECATED
-    { return point_of_basic_dof(d); }
     /** Return the dof component number (0<= x <Qdim) */
     virtual dim_type basic_dof_qdim(size_type d) const;
-    dim_type dof_qdim(size_type d) const IS_DEPRECATED
-    { return basic_dof_qdim(d); }
     /** Shortcut for convex_to_dof(d)[0]
          @param d the global dof number.
     */
     virtual size_type first_convex_of_basic_dof(size_type d) const;
-    size_type first_convex_of_dof(size_type d) const IS_DEPRECATED
-    { return first_convex_of_basic_dof(d); }
     /** Return the list of convexes attached to the specified dof
         @param d the global dof number.
         @return an array of convex numbers.
      */
     virtual const mesh::ind_cv_ct &convex_to_basic_dof(size_type d) const;
-    const mesh::ind_cv_ct &convex_to_dof(size_type d) const IS_DEPRECATED
-    { return convex_to_basic_dof(d); }
 
     /** Give an array that contains the global dof indices corresponding
      * to the mesh_fem dofs or size_type(-1) if a dof is not global.
@@ -576,8 +548,6 @@ namespace getfem {
         @return the list in a dal::bit_vector.
     */
     dal::bit_vector dof_on_region(const mesh_region &b) const;
-    dal::bit_vector dof_on_set(const mesh_region &b) const IS_DEPRECATED
-    { return dof_on_region(b); }
 
     void set_dof_partition(size_type cv, unsigned partition_num) {
       if (dof_partition.empty() && partition_num == 0) return;

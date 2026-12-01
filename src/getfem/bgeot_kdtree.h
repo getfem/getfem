@@ -78,14 +78,14 @@ namespace bgeot {
 
   @code
   void dof_to_nodes(const getfem::mesh_fem &mf) {
-    const getfem::getfem_mesh &m = mf.linked_mesh();
+    const getfem::mesh &m = mf.linked_mesh();
     bgeot::kdtree tree;
     for (dal::bv_visitor ip(m.points().index()); !ip.finished(); ++ip) {
       tree.add_point_with_id(m.points()[ip], ip);
     }
     bgeot::kdtree_tab_type t;
     for (size_type d = 0; d < mf.nb_dof(); ++d) {
-      getfem::base_node P(mf.point_of_dof(d)), P2(P);
+      getfem::base_node P(mf.point_of_basic_dof(d)), P2(P);
       for (unsigned i=0; i < P.size(); ++i) {
         P[i] -= 1e-12; P2[i]+= 1e-12;
       }

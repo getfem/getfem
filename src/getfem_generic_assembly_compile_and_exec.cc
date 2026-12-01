@@ -8227,8 +8227,7 @@ namespace getfem {
         gis.transformations.insert(transname);
         if (compute_der) rmi.transformations_der.insert(transname);
         pga_instruction pgai;
-        if (transname.compare("neighbor_element") == 0 ||
-            transname.compare("neighbour_elt") == 0) {
+        if (transname.compare("neighbor_element") == 0) {
           pgai = std::make_shared<ga_instruction_neighbor_transformation_call>
             (workspace, rmi.interpolate_infos[transname],
              workspace.interpolate_transformation(transname), gis.ctx,
@@ -8518,7 +8517,7 @@ namespace getfem {
                                       : rmi.interpolate_infos[intn1].ctx);
                   bool interpolate =
                     !(intn1.empty() || intn1 == "neighbor_element"
-                                    || intn1 == "neighbour_elt" || secondary);
+                                    || secondary);
 
                   if (intn1.size() && !secondary &&
                       workspace.variable_group_exists(root->name_test1)) {
@@ -8587,10 +8586,8 @@ namespace getfem {
                         : (secondary2 ? rmi.secondary_domain_infos.ctx
                                       : rmi.interpolate_infos[intn2].ctx);
                 bool interpolate = !(intn1.empty() || intn1 == "neighbor_element"
-                                     || intn1 == "neighbour_elt"
                                      || secondary1) ||
                                    !(intn2.empty() || intn2 == "neighbor_element"
-                                     || intn2 == "neighbour_elt"
                                      || secondary2);
 
                 workspace.add_temporary_interval_for_unreduced_variable

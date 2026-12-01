@@ -3285,17 +3285,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@SET ind = ('add contact with rigid obstacle brick',  @tmim mim, @str varname_u, @str multname_n[, @str multname_t], @str dataname_r[, @str dataname_friction_coeff], @int region, @str obstacle[,  @int augmented_version])
-    DEPRECATED FUNCTION. Use 'add nodal contact with rigid obstacle brick' instead.@*/
-  sub_command
-    ("add contact with rigid obstacle brick", 6, 9, 0, 1,
-     THROW_ERROR("WARNING : gf_mesh_fem_get('add contact with rigid obstacle "
-              << "brick', ...) is a deprecated command.\n"
-              << "          Use gf_mesh_fem_get("
-              << "'add nodal contact with rigid obstacle brick', ...) instead.")
-     );
-
-
   /*@SET ind = ('add integral contact with rigid obstacle brick',  @tmim mim, @str varname_u, @str multname, @str dataname_obstacle, @str dataname_r [, @str dataname_friction_coeff], @int region [, @int option [, @str dataname_alpha [, @str dataname_wt [, @str dataname_gamma [, @str dataname_vt]]]]])
 
     Add a contact with or without friction condition with a rigid obstacle
@@ -3682,17 +3671,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      // if (two_variables)
      //   workspace().set_dependence(md, mim2);
      out.pop().from_integer(int(ind + config::base_index()));
-     );
-
-
-  /*@SET ind = ('add nonmatching meshes contact brick',  @tmim mim1[, @tmim mim2], @str varname_u1[, @str varname_u2], @str multname_n[, @str multname_t], @str dataname_r[, @str dataname_fr], @int rg1, @int rg2[, @int slave1, @int slave2,  @int augmented_version])
-    DEPRECATED FUNCTION. Use 'add nodal contact between nonmatching meshes brick' instead.@*/
-  sub_command
-    ("add nonmatching meshes contact brick", 6, 13, 0, 1,
-     THROW_ERROR("WARNING : gf_mesh_fem_get('add nonmatching meshes "
-              << "contact brick', ...) is a deprecated command.\n"
-              << "          Use gf_mesh_fem_get('add nodal contact between"
-              << " nonmatching meshes brick', ...) instead.")
      );
 
 

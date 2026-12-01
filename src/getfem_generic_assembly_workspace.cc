@@ -38,8 +38,6 @@ namespace getfem {
     V = std::make_shared<base_vector>(2);
     KQJpr = std::make_shared<model_real_sparse_matrix>(2,2);
     // add default transformations
-    add_interpolate_transformation // deprecated version
-      ("neighbour_elt", interpolate_transformation_neighbor_instance());
     add_interpolate_transformation
       ("neighbor_element", interpolate_transformation_neighbor_instance());
 

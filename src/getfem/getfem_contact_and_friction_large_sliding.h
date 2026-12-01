@@ -104,21 +104,6 @@ namespace getfem {
 
 
 
-  /** Adds a large sliding contact with friction brick to the model.
-      This brick is able to deal with self-contact, contact between
-      several deformable bodies and contact with rigid obstacles.
-      It takes a variable of type multi_contact_frame which describes
-      the contact situation (master and slave contact boundaries,
-      self-contact detection or not, and a few parameter).
-      For each slave boundary (and also master boundaries if self-contact
-      is asked) a multiplier variable should be defined.
-      DEPRECATED brick.
-  */
-  size_type add_integral_large_sliding_contact_brick_raytrace
-  (model &md, multi_contact_frame &mcf,
-   const std::string &dataname_r,
-   const std::string &dataname_friction_coeff = std::string(),
-   const std::string &dataname_alpha = std::string());
 
 
   /** Adds a large sliding contact with friction brick to the model based on Nitsche's method.
