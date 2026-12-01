@@ -2970,24 +2970,6 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@SET ('first iter')
-    To be executed before the first iteration of a time integration
-    scheme.@*/
-  sub_command
-    ("first iter", 0, 0, 0, 0,
-     md->first_iter();
-     );
-
-
-  /*@SET ('next iter')
-    To be executed at the end of each iteration of a time
-    integration scheme.@*/
-  sub_command
-    ("next iter", 0, 0, 0, 0,
-     md->next_iter();
-     );
-
-
   /*@SET ind = ('add basic contact brick', @str varname_u, @str multname_n[, @str multname_t], @str dataname_r, @tspmat BN[, @tspmat BT, @str dataname_friction_coeff][, @str dataname_gap[, @str dataname_alpha[, @int augmented_version[, @str dataname_gamma, @str dataname_wt]]])
 
     Add a contact with or without friction brick to the model.

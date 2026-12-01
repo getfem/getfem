@@ -136,18 +136,16 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@GET ('brick term rhs', @int ind_brick[, @int ind_term, @int sym, @int ind_iter])
+  /*@GET ('brick term rhs', @int ind_brick[, @int ind_term, @int sym])
     Gives the access to the part of the right hand side of a term
-    of a particular nonlinear brick. Does not account of the eventual
-    time dispatcher. An assembly of the rhs has to be done first.
-    `ind_brick` is the brick index. `ind_term` is the index of the
-    term inside the brick (default value : @MATLAB{1}@PYTHON{0}@SCILAB{1}).
-    `sym` is to access to the second right hand side of for symmetric
-    terms acting on two different variables (default is 0).
-    `ind_iter` is the iteration number when time dispatchers are
-    used (default is @MATLAB{1}@PYTHON{0}@SCILAB{1}).@*/
+    of a particular nonlinear brick. An assembly of the rhs has to be
+    done first. `ind_brick` is the brick index. `ind_term` is the index
+    of the term inside the brick (default value :
+    @MATLAB{1}@PYTHON{0}@SCILAB{1}). `sym` is to access to the second
+    right hand side of for symmetric terms acting on two different
+    variables (default is 0).@*/
   sub_command
-    ("brick term rhs", 1, 4, 0, 1,
+    ("brick term rhs", 1, 3, 0, 1,
 
      size_type ind_brick = in.pop().to_integer() - config::base_index();
      size_type ind_term = 0;
@@ -156,16 +154,13 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      bool sym = false;
      if (in.remaining())
        sym = (in.pop().to_integer() != 0);
-     size_type ind_iter = 0;
-     if (in.remaining())
-       ind_iter = in.pop().to_integer() - config::base_index();
 
      if (md->is_complex())
        out.pop().from_dcvector(md->complex_brick_term_rhs(ind_brick, ind_term,
-                                                          sym, ind_iter));
+                                                          sym));
      else
        out.pop().from_dcvector(md->real_brick_term_rhs(ind_brick, ind_term,
-                                                       sym, ind_iter));
+                                                       sym));
      );
 
 

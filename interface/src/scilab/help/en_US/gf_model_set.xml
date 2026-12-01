@@ -96,8 +96,6 @@
     <synopsis>gf_model_set(model M, 'enable bricks', ivec bricks_indices)</synopsis>
     <synopsis>gf_model_set(model M, 'disable variable', string varname)</synopsis>
     <synopsis>gf_model_set(model M, 'enable variable', string varname)</synopsis>
-    <synopsis>gf_model_set(model M, 'first iter')</synopsis>
-    <synopsis>gf_model_set(model M, 'next iter')</synopsis>
     <synopsis>ind = gf_model_set(model M, 'add basic contact brick', string varname_u, string multname_n[, string multname_t], string dataname_r, spmat BN[, spmat BT, string dataname_friction_coeff][, string dataname_gap[, string dataname_alpha[, int augmented_version[, string dataname_gamma, string dataname_wt]]])</synopsis>
     <synopsis>ind = gf_model_set(model M, 'add basic contact brick two deformable bodies', string varname_u1, string varname_u2, string multname_n, string dataname_r, spmat BN1, spmat BN2[, string dataname_gap[, string dataname_alpha[, int augmented_version]]])</synopsis>
     <synopsis>gf_model_set(model M, 'contact brick set BN', int indbrick, spmat BN)</synopsis>
@@ -1368,22 +1366,6 @@
     <para><literal>gf_model_set(model M, 'enable variable', string varname)</literal></para>
 
     <para>          Enable a disabled variable (and its attached multipliers). 
-    </para>
-    </listitem>
-
-    <listitem>
-    <para><literal>gf_model_set(model M, 'first iter')</literal></para>
-
-    <para>          To be executed before the first iteration of a time integration
-       scheme. 
-    </para>
-    </listitem>
-
-    <listitem>
-    <para><literal>gf_model_set(model M, 'next iter')</literal></para>
-
-    <para>          To be executed at the end of each iteration of a time
-       integration scheme. 
     </para>
     </listitem>
 

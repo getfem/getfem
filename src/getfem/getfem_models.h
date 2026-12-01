@@ -49,9 +49,6 @@ namespace getfem {
   /** type of pointer on a brick */
   typedef std::shared_ptr<const virtual_brick> pbrick;
 
-  class virtual_dispatcher;
-  typedef std::shared_ptr<const virtual_dispatcher> pdispatcher;
-
   class virtual_time_scheme;
   typedef std::shared_ptr<const virtual_time_scheme> ptime_scheme;
 
@@ -92,16 +89,6 @@ namespace getfem {
   typedef model_complex_sparse_vector modeling_standard_complex_sparse_vector;
   typedef model_complex_sparse_matrix modeling_standard_complex_sparse_matrix;
 
-
-  /** A prefix to refer to the previous version of a variable*/
-  const auto PREFIX_OLD = std::string{"Old_"};
-  const auto PREFIX_OLD_LENGTH = 4;
-
-  /** Does the variable have Old_ prefix*/
-  bool is_old(const std::string &name);
-
-  /** Strip the variable name from prefix Old_ if it has one*/
-  std::string no_old_prefix_name(const std::string &name);
 
   std::string sup_previous_and_dot_to_varname(std::string v);
 
@@ -157,10 +144,6 @@ namespace getfem {
                                 // to another variable.
       bool is_internal;         // An internal variable defined on integration
                                 // points, condensed out of the global system.
-      size_type n_iter;         // Number of versions of the variable stored.
-      size_type n_temp_iter;    // Number of additional temporary versions
-      size_type default_iter;   // default iteration number.
-
       ptime_scheme ptsc;        // For optional time integration scheme
 
       var_description_filter filter; // Version of an optional filter
@@ -178,15 +161,13 @@ namespace getfem {
                                  // (dim per dof for dof data)
                                  // and for constant variables.
       gmm::uint64_type v_num;
-      std::vector<gmm::uint64_type> v_num_data;
+      gmm::uint64_type v_num_data;
 
       gmm::sub_interval I; // For a variable : indices on the whole system.
       // For an affine dependent variable, should be the same as the
       // original variable
-      std::vector<model_real_plain_vector> real_value;
-      std::vector<model_complex_plain_vector> complex_value;
-      std::vector<gmm::uint64_type> v_num_var_iter;
-      std::vector<gmm::uint64_type> v_num_iter;
+      model_real_plain_vector real_value;
+      model_complex_plain_vector complex_value;
 
       // For affine dependent variables
       model_real_plain_vector affine_real_value;
@@ -197,18 +178,15 @@ namespace getfem {
 
       var_description(bool is_var = false, bool is_compl = false,
                       mesh_fem const *mf_ = 0, im_data const *imd_ = 0,
-                      size_type n_it = 1,
                       var_description_filter filter_ = VDESCRFILTER_NO,
                       size_type filter_reg = size_type(-1),
                       const std::string &filter_var_ = std::string(""),
                       mesh_im const *filter_mim_ = 0)
         : is_variable(is_var), is_disabled(false), is_complex(is_compl),
-          is_affine_dependent(false), is_internal(false),
-          n_iter(std::max(size_type(1), n_it)), n_temp_iter(0),
-          default_iter(0), ptsc(0),
+          is_affine_dependent(false), is_internal(false), ptsc(0),
           filter(filter_), filter_region(filter_reg), filter_var(filter_var_),
           filter_mim(filter_mim_), mf(mf_), imd(imd_), qdims(),
-          v_num(0), v_num_data(n_iter, act_counter()), I(0,0), alpha(1)
+          v_num(0), v_num_data(act_counter()), I(0,0), alpha(1)
       {
         if (filter != VDESCRFILTER_NO && mf != 0)
           partial_mf = std::make_shared<partial_mesh_fem>(*mf);
@@ -218,13 +196,6 @@ namespace getfem {
       }
 
       size_type qdim() const { return qdims.total_size(); }
-
-      // add a temporary version for time integration schemes. Automatically
-      // set the default iter to it. id_num is an identifier. Do not add
-      // the version if a temporary already exist with this identifier.
-      size_type add_temporary(gmm::uint64_type id_num);
-
-      void clear_temporaries();
 
       const mesh_fem &associated_mf() const {
         GMM_ASSERT1(mf, "This variable is not linked to a fem");
@@ -240,8 +211,7 @@ namespace getfem {
 
       size_type size() const { // Should control that the variable is
                                // indeed initialized by actualize_sizes() ...
-        return is_complex ? complex_value[0].size()
-                          : real_value[0].size();
+        return is_complex ? complex_value.size() : real_value.size();
       }
       inline bool is_enabled() const { return !is_disabled; }
 
@@ -297,8 +267,6 @@ namespace getfem {
       mutable bool terms_to_be_computed;
       mutable gmm::uint64_type v_num;
       pbrick pbr;                // brick pointer
-      pdispatcher pdispatch;     // Optional dispatcher
-      size_type nbrhs;           // Additional rhs for dispatcher.
       varnamelist vlist;         // List of variables used by the brick.
       varnamelist dlist;         // List of data used by the brick.
       termlist tlist;            // List of terms build by the brick
@@ -308,31 +276,27 @@ namespace getfem {
                                  // with no contributions.
       mutable scalar_type external_load; // External load computed in assembly
 
-      mutable model_real_plain_vector coeffs;
-      mutable scalar_type matrix_coeff = scalar_type(0);
       // Matrices the brick has to fill in (real version)
       mutable real_matlist rmatlist;
       // Rhs the brick has to fill in (real version)
-      mutable std::vector<real_veclist> rveclist;
+      mutable real_veclist rveclist;
       // additional rhs for symmetric terms (real version)
-      mutable std::vector<real_veclist> rveclist_sym;
+      mutable real_veclist rveclist_sym;
       // Matrices the brick has to fill in (complex version)
       mutable complex_matlist cmatlist;
       // Rhs the brick has to fill in (complex version)
-      mutable std::vector<complex_veclist> cveclist;
+      mutable complex_veclist cveclist;
       // additional rhs for symmetric terms (complex version)
-      mutable std::vector<complex_veclist> cveclist_sym;
+      mutable complex_veclist cveclist_sym;
 
       brick_description() : v_num(0) {}
 
       brick_description(pbrick p, const varnamelist &vl,
                         const varnamelist &dl, const termlist &tl,
                         const mimlist &mms, size_type reg)
-        : terms_to_be_computed(true), v_num(0), pbr(p), pdispatch(0), nbrhs(1),
+        : terms_to_be_computed(true), v_num(0), pbr(p),
           vlist(vl), dlist(dl), tlist(tl), mims(mms), region(reg),
-          is_update_brick(false), external_load(0),
-          rveclist(1), rveclist_sym(1), cveclist(1),
-          cveclist_sym(1)  { }
+          is_update_brick(false), external_load(0)  { }
     };
 
     typedef std::map<std::string, var_description> VAR_SET;
@@ -392,8 +356,7 @@ namespace getfem {
 
     virtual void actualize_sizes() const;
     bool check_name_validity(const std::string &name, bool assert=true) const;
-    void brick_init(size_type ib, build_version version,
-                    size_type rhs_ind = 0) const;
+    void brick_init(size_type ib, build_version version) const;
 
     void init() { complex_version = false; act_size_to_be_done = false; }
 
@@ -421,17 +384,10 @@ namespace getfem {
     scalar_type approx_external_load() { return approx_external_load_; }
     // call the brick if necessary
     void update_brick(size_type ib, build_version version) const;
-    void linear_brick_add_to_rhs(size_type ib, size_type ind_data,
-                                 size_type n_iter) const;
     void update_affine_dependent_variables();
-    void brick_call(size_type ib, build_version version,
-                    size_type rhs_ind = 0) const;
-    model_real_plain_vector &rhs_coeffs_of_brick(size_type ib) const
-    { return bricks[ib].coeffs; }
-    scalar_type &matrix_coeff_of_brick(size_type ib) const
-    { return bricks[ib].matrix_coeff; }
+    void brick_call(size_type ib, build_version version) const;
     bool is_var_newer_than_brick(const std::string &varname,
-                                 size_type ib, size_type niter = size_type(-1)) const;
+                                 size_type ib) const;
     bool is_var_mf_newer_than_brick(const std::string &varname,
                                     size_type ib) const;
     bool is_mim_newer_than_brick(const mesh_im &mim,
@@ -474,8 +430,6 @@ namespace getfem {
     { complex_dof_constraints[varname][dof] = val; }
 
 
-    void add_temporaries(const varnamelist &vl, gmm::uint64_type id_num) const;
-
     const mimlist &mimlist_of_brick(size_type ib) const
     { return bricks[ib].mims; }
 
@@ -487,18 +441,6 @@ namespace getfem {
 
     size_type region_of_brick(size_type ib) const
     { return bricks[ib].region; }
-
-    bool temporary_uptodate(const std::string &varname,
-                            gmm::uint64_type id_num, size_type &ind) const;
-
-    size_type n_iter_of_variable(const std::string &name) const {
-      return variables.count(name) == 0 ? size_type(0)
-                                        : variables[name].n_iter;
-    }
-
-    void set_default_iter_of_variable(const std::string &varname,
-                                      size_type ind) const;
-    void reset_default_iter_of_variables(const varnamelist &vl) const;
 
     void update_from_context() const { act_size_to_be_done = true; }
 
@@ -554,8 +496,7 @@ namespace getfem {
     const im_data *pim_data_of_variable(const std::string &name) const;
 
     const gmm::uint64_type &
-    version_number_of_data_variable(const std::string &varname,
-                                    size_type niter = size_type(-1)) const;
+    version_number_of_data_variable(const std::string &varname) const;
 
     /** Boolean which says if the model deals with real or complex unknowns
         and data. */
@@ -600,40 +541,20 @@ namespace getfem {
     /** Gives the access to the vector value of a variable. For the real
         version. */
     const model_real_plain_vector &
-    real_variable(const std::string &name, size_type niter) const;
-
-    /**The same as above, but either accessing the latest variable version,
-    or the previous, if using "Old_" prefix*/
-    const model_real_plain_vector &
     real_variable(const std::string &name) const;
 
     /** Gives the access to the vector value of a variable. For the complex
         version. */
-    const model_complex_plain_vector &
-    complex_variable(const std::string &name, size_type niter) const;
-
-    /**The same as above, but either accessing the latest variable version,
-    or the previous, if using "Old_" prefix*/
     const model_complex_plain_vector &
     complex_variable(const std::string &name) const;
 
     /** Gives the write access to the vector value of a variable. Make a
         change flag of the variable set. For the real version. */
     model_real_plain_vector &
-    set_real_variable(const std::string &name, size_type niter) const;
-
-    /**The same as above, but for either latest variable, or
-    for the previous, if prefixed with "Old_".*/
-    model_real_plain_vector &
     set_real_variable(const std::string &name) const;
 
     /** Gives the write access to the vector value of a variable. Make a
         change flag of the variable set. For the complex version. */
-    model_complex_plain_vector &
-    set_complex_variable(const std::string &name, size_type niter) const;
-
-    /**The same as above, but either accessing the latest variable version,
-    or the previous, if using "Old_" prefix*/
     model_complex_plain_vector &
     set_complex_variable(const std::string &name) const;
 
@@ -650,7 +571,7 @@ namespace getfem {
         if (v.second.is_variable && !v.second.is_affine_dependent
             && !v.second.is_disabled
             && (with_internal || !v.second.is_internal))
-          gmm::copy(v.second.real_value[0], gmm::sub_vector(V, v.second.I));
+          gmm::copy(v.second.real_value, gmm::sub_vector(V, v.second.I));
     }
 
     template<typename VECTOR, typename T>
@@ -659,7 +580,7 @@ namespace getfem {
         if (v.second.is_variable && !v.second.is_affine_dependent
             && !v.second.is_disabled
             && (with_internal || !v.second.is_internal))
-          gmm::copy(v.second.complex_value[0], gmm::sub_vector(V, v.second.I));
+          gmm::copy(v.second.complex_value, gmm::sub_vector(V, v.second.I));
     }
 
   public:
@@ -677,8 +598,8 @@ namespace getfem {
         if (v.second.is_variable && !v.second.is_affine_dependent
             && !v.second.is_disabled
             && (with_internal || !v.second.is_internal)) {
-          gmm::copy(gmm::sub_vector(V, v.second.I), v.second.real_value[0]);
-          v.second.v_num_data[0] = act_counter();
+          gmm::copy(gmm::sub_vector(V, v.second.I), v.second.real_value);
+          v.second.v_num_data = act_counter();
         }
       update_affine_dependent_variables();
       this->post_to_variables_step();
@@ -690,8 +611,8 @@ namespace getfem {
         if (v.second.is_variable && !v.second.is_affine_dependent
             && !v.second.is_disabled
             && (with_internal || !v.second.is_internal)) {
-          gmm::copy(gmm::sub_vector(V, v.second.I), v.second.complex_value[0]);
-          v.second.v_num_data[0] = act_counter();
+          gmm::copy(gmm::sub_vector(V, v.second.I), v.second.complex_value);
+          v.second.v_num_data = act_counter();
         }
       update_affine_dependent_variables();
       this->post_to_variables_step();
@@ -705,27 +626,20 @@ namespace getfem {
       to_variables(V, with_internal, T());
     }
 
-    /** Add a fixed size variable to the model assumed to be a vector.
-        niter is the number of version of the variable stored. */
-    void add_fixed_size_variable(const std::string &name, size_type size,
-                                 size_type niter = 1);
-    
-    /** Add a fixed size variable to the model whith given tensor dimensions.
-        niter is the number of version of the variable stored. */
+    /** Add a fixed size variable to the model assumed to be a vector. */
+    void add_fixed_size_variable(const std::string &name, size_type size);
+
+    /** Add a fixed size variable to the model whith given tensor
+        dimensions. */
     void add_fixed_size_variable(const std::string &name,
-                                 const bgeot::multi_index &sizes,
-                                 size_type niter = 1);
+                                 const bgeot::multi_index &sizes);
 
-    /** Add a fixed size data to the model. niter is the number of version
-        of the data stored, for time integration schemes. */
-    void add_fixed_size_data(const std::string &name, size_type size,
-                             size_type niter = 1);
+    /** Add a fixed size data to the model. */
+    void add_fixed_size_data(const std::string &name, size_type size);
 
-    /** Add a fixed size data to the model. niter is the number of version
-        of the data stored, for time integration schemes. */
+    /** Add a fixed size data to the model whith given tensor dimensions. */
     void add_fixed_size_data(const std::string &name,
-                             const bgeot::multi_index &sizes,
-                             size_type niter = 1);
+                             const bgeot::multi_index &sizes);
 
     /** Resize a fixed size variable (or data) of the model. */
     void resize_fixed_size_variable(const std::string &name, size_type size);
@@ -777,7 +691,7 @@ namespace getfem {
     /** Add a scalar data (i.e. of size 1) to the model initialized with e. */
     template <typename T>
     void add_initialized_scalar_data(const std::string &name, T e) {
-      this->add_fixed_size_data(name, 1, 1);
+      this->add_fixed_size_data(name, 1);
       if (this->is_complex())
         this->set_complex_variable(name)[0] = e;
       else
@@ -786,27 +700,22 @@ namespace getfem {
 
 
     /** Add variable defined at integration points. */
-    void add_im_variable(const std::string &name, const im_data &imd,
-                         size_type niter = 1);
+    void add_im_variable(const std::string &name, const im_data &imd);
     /** Add internal variable, defined at integration points and condensed. */
     void add_internal_im_variable(const std::string &name,
                                   const im_data &imd);
     /** Add data defined at integration points. */
-    void add_im_data(const std::string &name, const im_data &imd,
-                     size_type niter = 1);
+    void add_im_data(const std::string &name, const im_data &imd);
 
-    /** Add a variable being the dofs of a finite element method to the model.
-        niter is the number of version of the variable stored, for time
-        integration schemes. */
-    void add_fem_variable(const std::string &name, const mesh_fem &mf,
-                          size_type niter = 1);
+    /** Add a variable being the dofs of a finite element method to the
+        model. */
+    void add_fem_variable(const std::string &name, const mesh_fem &mf);
 
     /** Add a variable linked to a fem with the dof filtered with respect
         to a mesh region. Only the dof returned by the dof_on_region
-        method of `mf` will be kept. niter is the number of version
-        of the data stored, for time integration schemes. */
+        method of `mf` will be kept. */
     void add_filtered_fem_variable(const std::string &name, const mesh_fem &mf,
-                                   size_type region, size_type niter = 1);
+                                   size_type region);
 
 
     /** Add a "virtual" variable be an affine depedent variable with respect
@@ -819,11 +728,11 @@ namespace getfem {
 
     /** Add a data being the dofs of a finite element method to the model.*/
     void add_fem_data(const std::string &name, const mesh_fem &mf,
-                      dim_type qdim = 1, size_type niter = 1);
+                      dim_type qdim = 1);
 
     /** Add a data being the dofs of a finite element method to the model.*/
     void add_fem_data(const std::string &name, const mesh_fem &mf,
-                      const bgeot::multi_index &sizes, size_type niter = 1);
+                      const bgeot::multi_index &sizes);
 
     /** Add an initialized fixed size data to the model, assumed to be a
         vector field if the size of the vector is a multiple of the dof
@@ -832,7 +741,7 @@ namespace getfem {
     void add_initialized_fem_data(const std::string &name, const mesh_fem &mf,
                                   const VECT &v) {
       this->add_fem_data(name, mf,
-                         dim_type(gmm::vect_size(v) / mf.nb_dof()), 1);
+                         dim_type(gmm::vect_size(v) / mf.nb_dof()));
       if (this->is_complex())
         gmm::copy(v, this->set_complex_variable(name));
       else
@@ -845,7 +754,7 @@ namespace getfem {
     void add_initialized_fem_data(const std::string &name, const mesh_fem &mf,
                                   const VECT &v, 
                                   const bgeot::multi_index &sizes) {
-      this->add_fem_data(name, mf, sizes, 1);
+      this->add_fem_data(name, mf, sizes);
       if (this->is_complex())
         gmm::copy(v, this->set_complex_variable(name));
       else
@@ -856,32 +765,27 @@ namespace getfem {
         respect to a primal variable. The dof will be filtered with the
         gmm::range_basis function applied on the terms of the model which
         link the multiplier and the primal variable. Optimized for boundary
-        multipliers. niter is the number of version of the data stored,
-        for time integration schemes. */
+        multipliers. */
     void add_multiplier(const std::string &name, const mesh_fem &mf,
-                        const std::string &primal_name,
-                        size_type niter = 1);
+                        const std::string &primal_name);
 
     /** Add a particular variable linked to a fem being a multiplier with
         respect to a primal variable and a region. The dof will be filtered
         both with the gmm::range_basis function applied on the terms of
         the model which link the multiplier and the primal variable and on
         the dof on the given region. Optimized for boundary
-        multipliers. niter is the number of version of the data stored,
-        for time integration schemes. */
+        multipliers. */
     void add_multiplier(const std::string &name, const mesh_fem &mf,
-                        size_type region, const std::string &primal_name,
-                        size_type niter = 1);
+                        size_type region, const std::string &primal_name);
 
     /** Add a particular variable linked to a fem being a multiplier with
         respect to a primal variable. The dof will be filtered with the
         gmm::range_basis function applied on the mass matrix between the fem
         of the multiplier and the one of the primal variable.
-        Optimized for boundary multipliers. niter is the number of version
-        of the data stored, for time integration schemes. */
+        Optimized for boundary multipliers. */
     void add_multiplier(const std::string &name, const mesh_fem &mf,
                         const std::string &primal_name, const mesh_im &mim,
-                        size_type region, size_type niter = 1);
+                        size_type region);
 
     /** Dictonnary of user defined macros. */
     const ga_macro_dictionary &macro_dictionary() const { return macro_dict; }
@@ -953,24 +857,21 @@ namespace getfem {
     }
 
     /** Gives access to the part of the right hand side of a term of
-        a particular nonlinear brick. Does not account of the eventual time
-        dispatcher. An assembly of the rhs has to be done first.
-        For the real version. */
+        a particular nonlinear brick. An assembly of the rhs has to be done
+        first. For the real version. */
     const model_real_plain_vector &real_brick_term_rhs
-      (size_type ib, size_type ind_term = 0, bool sym = false,
-       size_type ind_iter = 0) const
+      (size_type ib, size_type ind_term = 0, bool sym = false) const
     {
       GMM_ASSERT1(!complex_version, "This model is a complex one");
       context_check(); if (act_size_to_be_done) actualize_sizes();
       GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
       GMM_ASSERT1(ind_term < bricks[ib].tlist.size(), "Inexistent term");
-      GMM_ASSERT1(ind_iter < bricks[ib].nbrhs, "Inexistent iter");
       GMM_ASSERT1(!sym || bricks[ib].tlist[ind_term].is_symmetric,
                   "Term is not symmetric");
       if (sym)
-        return bricks[ib].rveclist_sym[ind_iter][ind_term];
+        return bricks[ib].rveclist_sym[ind_term];
       else
-        return bricks[ib].rveclist[ind_iter][ind_term];
+        return bricks[ib].rveclist[ind_term];
     }
 
     /** Gives access to the right hand side of the tangent linear system.
@@ -991,24 +892,21 @@ namespace getfem {
     }
 
     /** Gives access to the part of the right hand side of a term of a
-        particular nonlinear brick. Does not account of the eventual time
-        dispatcher. An assembly of the rhs has to be done first.
-        For the complex version. */
+        particular nonlinear brick. An assembly of the rhs has to be done
+        first. For the complex version. */
     const model_complex_plain_vector &complex_brick_term_rhs
-      (size_type ib, size_type ind_term = 0, bool sym = false,
-       size_type ind_iter = 0) const
+      (size_type ib, size_type ind_term = 0, bool sym = false) const
     {
-      GMM_ASSERT1(!complex_version, "This model is a complex one");
+      GMM_ASSERT1(complex_version, "This model is a real one");
       context_check(); if (act_size_to_be_done) actualize_sizes();
       GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
       GMM_ASSERT1(ind_term < bricks[ib].tlist.size(), "Inexistent term");
-      GMM_ASSERT1(ind_iter < bricks[ib].nbrhs, "Inexistent iter");
       GMM_ASSERT1(!sym || bricks[ib].tlist[ind_term].is_symmetric,
                   "Term is not symmetric");
       if (sym)
-        return bricks[ib].cveclist_sym[ind_iter][ind_term];
+        return bricks[ib].cveclist_sym[ind_term];
       else
-        return bricks[ib].cveclist[ind_iter][ind_term];
+        return bricks[ib].cveclist[ind_term];
     }
 
     /** List the model variables and constant. */
@@ -1086,19 +984,6 @@ namespace getfem {
     void perform_init_time_derivative(scalar_type ddt)
     { init_step = true; init_time_step = ddt; }
     
-
-    /** Add a time dispacther to a brick. */
-    void add_time_dispatcher(size_type ibrick, pdispatcher pdispatch);
-
-    void set_dispatch_coeff();
-
-    /** For transient problems. Initialisation of iterations. */
-    virtual void first_iter();
-
-    /** For transient problems. Prepare the next iterations. In particular
-        shift the version of the variables.
-    */
-    virtual void next_iter();
 
     /** Add an interpolate transformation to the model to be used with the
         generic assembly.
@@ -1287,179 +1172,6 @@ namespace getfem {
   void add_Houbolt_scheme(model &md, const std::string &varname);
 
 
-
-  //=========================================================================
-  //
-  //  Time dispatcher object.
-  //
-  //=========================================================================
-
-  /** The time dispatcher object modify the result of a brick in order to
-      apply a time integration scheme.
-  **/
-  class APIDECL virtual_dispatcher {
-
-  protected:
-
-    size_type nbrhs_;
-    std::vector<std::string> param_names;
-
-  public:
-
-    size_type nbrhs() const { return nbrhs_; }
-
-    typedef model::build_version build_version;
-
-    virtual void set_dispatch_coeff(const model &, size_type) const
-    { GMM_ASSERT1(false, "Time dispatcher with not set_dispatch_coeff !"); }
-
-    virtual void next_real_iter
-    (const model &, size_type, const model::varnamelist &,
-     const model::varnamelist &,
-     model::real_matlist &,
-     std::vector<model::real_veclist> &,
-     std::vector<model::real_veclist> &,
-     bool) const {
-      GMM_ASSERT1(false, "Time dispatcher with not defined first real iter !");
-    }
-
-    virtual void next_complex_iter
-    (const model &, size_type, const model::varnamelist &,
-     const model::varnamelist &,
-     model::complex_matlist &,
-     std::vector<model::complex_veclist> &,
-     std::vector<model::complex_veclist> &,
-     bool) const{
-      GMM_ASSERT1(false,"Time dispatcher with not defined first comples iter");
-    }
-
-    virtual void asm_real_tangent_terms
-    (const model &, size_type,
-     model::real_matlist &, std::vector<model::real_veclist> &,
-     std::vector<model::real_veclist> &,
-     build_version) const {
-      GMM_ASSERT1(false, "Time dispatcher with not defined real tangent "
-                  "terms !");
-    }
-
-    virtual void asm_complex_tangent_terms
-    (const model &, size_type,
-     model::complex_matlist &, std::vector<model::complex_veclist> &,
-     std::vector<model::complex_veclist> &,
-     build_version) const {
-      GMM_ASSERT1(false, "Time dispatcher with not defined complex tangent "
-                  "terms !");
-    }
-
-    virtual_dispatcher(size_type _nbrhs) : nbrhs_(_nbrhs) {
-      GMM_ASSERT1(_nbrhs > 0, "Time dispatcher with no rhs");
-    }
-    virtual ~virtual_dispatcher() {}
-
-  };
-
-  // ----------------------------------------------------------------------
-  //
-  // theta-method dispatcher
-  //
-  // ----------------------------------------------------------------------
-
-  class APIDECL theta_method_dispatcher : public virtual_dispatcher {
-
-  public:
-
-    typedef model::build_version build_version;
-
-    void set_dispatch_coeff(const model &md, size_type ib) const;
-
-    template <typename MATLIST, typename VECTLIST>
-    inline void next_iter(const model &md, size_type ib,
-                          const model::varnamelist &/* vl */,
-                          const model::varnamelist &/* dl */,
-                          MATLIST &/* matl */,
-                          VECTLIST &vectl, VECTLIST &vectl_sym,
-                          bool first_iter) const {
-      if (first_iter) md.update_brick(ib, model::BUILD_RHS);
-
-      // shift the rhs
-      for (size_type i = 0; i < vectl[0].size(); ++i)
-        gmm::copy(vectl[0][i], vectl[1][i]);
-      for (size_type i = 0; i < vectl_sym[0].size(); ++i)
-        gmm::copy(vectl_sym[0][i], vectl_sym[1][i]);
-
-      // add the component represented by the linear matrix terms to the
-      // supplementary rhs
-      md.linear_brick_add_to_rhs(ib, 1, 0);
-    }
-
-    void next_real_iter
-    (const model &md, size_type ib, const model::varnamelist &vl,
-     const model::varnamelist &dl, model::real_matlist &matl,
-     std::vector<model::real_veclist> &vectl,
-     std::vector<model::real_veclist> &vectl_sym, bool first_iter) const;
-
-    void next_complex_iter
-    (const model &md, size_type ib, const model::varnamelist &vl,
-     const model::varnamelist &dl,
-     model::complex_matlist &matl,
-     std::vector<model::complex_veclist> &vectl,
-     std::vector<model::complex_veclist> &vectl_sym,
-     bool first_iter) const;
-
-    void asm_real_tangent_terms
-    (const model &md, size_type ib, model::real_matlist &/* matl */,
-     std::vector<model::real_veclist> &/* vectl */,
-     std::vector<model::real_veclist> &/* vectl_sym */,
-     build_version version) const;
-
-    virtual void asm_complex_tangent_terms
-    (const model &md, size_type ib, model::complex_matlist &/* matl */,
-     std::vector<model::complex_veclist> &/* vectl */,
-     std::vector<model::complex_veclist> &/* vectl_sym */,
-     build_version version) const;
-
-    theta_method_dispatcher(const std::string &THETA);
-  };
-
-  //=========================================================================
-  //
-  //  Functions adding standard time dispatchers.
-  //
-  //=========================================================================
-
-  /** Add a theta-method time dispatcher to a list of bricks. For instance,
-      a matrix term $K$ will be replaced by
-      $\theta K U^{n+1} + (1-\theta) K U^{n}$.
-  */
-  void APIDECL add_theta_method_dispatcher(model &md, dal::bit_vector ibricks,
-                                   const std::string &THETA);
-
-  /** Function which udpate the velocity $v^{n+1}$ after the computation
-      of the displacement $u^{n+1}$ and before the next iteration. Specific
-      for theta-method and when the velocity is included in the data
-      of the model.
-  */
-  void APIDECL velocity_update_for_order_two_theta_method
-  (model &md, const std::string &U, const std::string &V,
-   const std::string &pdt, const std::string &ptheta);
-
-
-  /** Add a midpoint time dispatcher to a list of bricks. For instance,
-      a nonlinear term $K(U)$ will be replaced by
-      $K((U^{n+1} +  U^{n})/2)$.
-  */
-  void APIDECL add_midpoint_dispatcher(model &md, dal::bit_vector ibricks);
-
-  /** Function which udpate the velocity $v^{n+1}$ after the computation
-      of the displacement $u^{n+1}$ and before the next iteration. Specific
-      for Newmark scheme and when the velocity is included in the data
-      of the model. This version inverts the mass matrix by a conjugate
-      gradient.
-  */
-  void APIDECL velocity_update_for_Newmark_scheme
-  (model &md, size_type id2dt2b, const std::string &U, const std::string &V,
-   const std::string &pdt, const std::string &ptwobeta,
-   const std::string &pgamma);
 
   //=========================================================================
   //
@@ -2498,33 +2210,6 @@ namespace getfem {
   size_type APIDECL add_lumped_mass_for_first_order_brick
   (model &md, const mesh_im &mim, const std::string &varname,
    const std::string &dataexpr_rho = std::string(),
-   size_type region = size_type(-1));
-
-  /** Basic d/dt brick ( @f$ \int \rho ((u^{n+1}-u^n)/dt).v @f$ ).
-      Add the standard discretization of a first order time derivative. The
-      parameter $rho$ is the density which could be omitted (the defaul value
-      is 1). This brick should be used in addition to a time dispatcher for the
-      other terms.
-  */
-  size_type APIDECL add_basic_d_on_dt_brick
-  (model &md, const mesh_im &mim, const std::string &varname,
-   const std::string &dataname_dt,
-   const std::string &dataname_rho = std::string(),
-   size_type region = size_type(-1));
-
-  /** Basic d2/dt2 brick ( @f$ \int \rho ((u^{n+1}-u^n)/(\alpha dt^2) - v^n/(\alpha dt) ).w @f$ ).
-      Add the standard discretization of a second order time derivative. The
-      parameter $rho$ is the density which could be omitted (the defaul value
-      is 1). This brick should be used in addition to a time dispatcher for the
-      other terms. The time derivative $v$ of the variable $u$ is preferably
-      computed as a post-treatment which depends on each scheme.
-  */
-  size_type APIDECL add_basic_d2_on_dt2_brick
-  (model &md, const mesh_im &mim, const std::string &varnameU,
-   const std::string &datanameV,
-   const std::string &dataname_dt,
-   const std::string &dataname_alpha,
-   const std::string &dataname_rho = std::string(),
    size_type region = size_type(-1));
 
 
