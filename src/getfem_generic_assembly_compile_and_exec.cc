@@ -4267,12 +4267,6 @@ namespace getfem {
                     << IJ << " operations");
       GA_DEBUG_ASSERT(t.size() == IJ * KL,
                       "Wrong sizes " << t.size() << " != " << IJ << "*" << KL);
-#if 0 // too slow, how can this be? that's what dger should be good at. (it is slower even without the std::fill overhead)
-      const BLAS_INT IJ_=BLAS_INT(IJ), KL_=BLAS_INT(KL), INC(1);
-      const scalar_type one(1);
-      std::fill(t.begin(), t.end(), scalar_type(0));
-      gmm::dger_(&IJ_, &KL_, &one, &tc1[0], &INC, &tc2[0], &INC, &(t[0]), &IJ_);
-#else
       base_tensor::iterator it = t.begin();
       base_tensor::const_iterator it2 = tc2.cbegin();
       for (size_type kl = 0; kl < KL; ++kl, ++it2) {
@@ -4280,7 +4274,6 @@ namespace getfem {
         dax__<IJ>(it, it1, *it2);
       }
       GA_DEBUG_ASSERT(it == t.end(), "Internal error");
-#endif
       return 0;
     }
     ga_instruction_simple_tmult_unrolled(base_tensor &t_,

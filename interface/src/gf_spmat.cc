@@ -38,31 +38,6 @@ gf_spmat_add(gsparse &res, gsparse &A, gsparse &B, TA, TB) {
   }
 }
 
-#if 0
-template <typename T> static void
-gf_spmat_Dirichlet_nullspace(gsparse &gsp,
-                             getfemint::mexargs_in& in, getfemint::mexargs_out& out, T) {
-  garray<T> R            = in.pop().to_garray(T());
-
-  gf_real_sparse_by_col      NS(gmm::mat_ncols(H), gmm::mat_nrows(H));
-    std::vector<double>   Ud(H.ncols());
-
-    size_type nl = getfem::Dirichlet_nullspace(H, NS,
-                                               R.to_vector<std::vector<double> >(), Ud);
-    gmm::resize(NS,gmm::mat_nrows(NS),nl); /* remove unused columns */
-    //NS.resize(nl);
-    out.pop().from_sparse(NS);
-    out.pop().from_dcvector(Ud);
-}
-
-void
-gf_spmat_Dirichlet_nullspace(gsparse &gsp,
-                                 getfemint::mexargs_in& in, getfemint::mexargs_out& out) {
-  if (gsp.is_complex())
-    gf_spmat_Dirichlet_nullspace(gsp, in, out, complex_type());
-  else gf_spmat_get_Dirichlet_nullspace(gsp, in, out, scalar_type());
-}
-#endif
 
 template <typename T> static void
 copy_spmat(gsparse &src, gsparse &dest, mexargs_in &in, T) {
