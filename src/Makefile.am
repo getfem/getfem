@@ -232,7 +232,6 @@ SRC =                                                      \
   getfem_omp.cc                                            \
   getfem_im_data.cc                                        \
   getfem_continuation.cc
-#  getfem_enumeration_dof_para.cc
 
 lib_LTLIBRARIES = libgetfem.la
 libgetfem_la_SOURCES = $(SRC)

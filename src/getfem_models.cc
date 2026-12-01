@@ -6409,19 +6409,6 @@ namespace getfem {
   (model &md, const mesh_im &mim, const std::string &varname,
    const std::string &multname, size_type region,
    const std::string &dataexpr) {
-#if 0
-    pbrick pbr = std::make_shared<linear_incompressibility_brick>();
-    model::termlist tl;
-    tl.push_back(model::term_description(multname, varname, true));
-    model::varnamelist vl(1, varname);
-    vl.push_back(multname);
-    model::varnamelist dl;
-    if (dataname.size()) {
-      dl.push_back(dataexpr);
-      tl.push_back(model::term_description(multname, multname, true));
-    }
-    return md.add_brick(pbr, vl, dl, tl, model::mimlist(1, &mim), region);
-#else
     std::string test_varname
       = "Test_" + sup_previous_and_dot_to_varname(varname);
     std::string test_multname
@@ -6440,7 +6427,6 @@ namespace getfem {
         (md, mim, expr, region, false, false,
          "Linear incompressibility (with nonlinear dependance)");
     return ib;
-#endif
   }
 
 

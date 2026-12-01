@@ -550,10 +550,6 @@ namespace getfem {
      * to call this function, as it is done automatically */
     virtual void enumerate_dof() const;
 
-#if GETFEM_PARA_LEVEL > 1
-    void enumerate_dof_para()const;
-#endif
-
     /** Return the total number of basic degrees of freedom (before the
      * optional reduction). */
     virtual size_type nb_basic_dof() const {

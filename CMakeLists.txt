@@ -273,7 +273,6 @@ set(SOURCES
     src/getfem_contact_and_friction_nodal.cc
     src/getfem_context.cc
     src/getfem_continuation.cc
-    src/getfem_enumeration_dof_para.cc
     src/getfem_error_estimate.cc
     src/getfem_export.cc
     src/getfem_fem.cc
