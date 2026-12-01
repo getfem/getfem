@@ -25,16 +25,120 @@
 #include "getfem/getfem_generic_assembly_compile_and_exec.h"
 #include "getfem/getfem_generic_assembly_functions_and_operators.h"
 
-#if defined(GMM_USES_BLAS)
-#define GA_USES_BLAS
-#endif
-
 // #define GA_DEBUG_INFO(a) { cout << a << endl; }
 #define GA_DEBUG_INFO(a)
 
-
-
 namespace getfem {
+
+  // Most time consuming loops of the assembly, written so that the
+  // compiler can vectorize them (contiguous inner loops).
+  namespace {
+    void ga_kernel_add(scalar_type *t, const scalar_type *a,
+                       const scalar_type *b, size_type n)
+    { for (size_type i = 0; i < n; ++i) t[i] = a[i] + b[i]; }
+
+    void ga_kernel_sub(scalar_type *t, const scalar_type *a,
+                       const scalar_type *b, size_type n)
+    { for (size_type i = 0; i < n; ++i) t[i] = a[i] - b[i]; }
+
+    void ga_kernel_add_to(scalar_type *t, const scalar_type *a, size_type n)
+    { for (size_type i = 0; i < n; ++i) t[i] += a[i]; }
+
+    void ga_kernel_add_scaled_to(scalar_type *t, const scalar_type *a,
+                                 scalar_type c, size_type n)
+    { for (size_type i = 0; i < n; ++i) t[i] += c * a[i]; }
+
+    void ga_kernel_scaled_copy(scalar_type *t, const scalar_type *a,
+                               scalar_type c, size_type n)
+    { for (size_type i = 0; i < n; ++i) t[i] = c * a[i]; }
+
+    void ga_kernel_div_copy(scalar_type *t, const scalar_type *a,
+                            scalar_type c, size_type n)
+    { for (size_type i = 0; i < n; ++i) t[i] = a[i] / c; }
+
+    // t(i,j) = a(i) b(j), i < n1, j < n2
+    void ga_kernel_tmult(scalar_type *t, const scalar_type *a, size_type n1,
+                         const scalar_type *b, size_type n2) {
+      for (size_type j = 0; j < n2; ++j, t += n1) {
+        const scalar_type bj = b[j];
+        for (size_type i = 0; i < n1; ++i) t[i] = a[i] * bj;
+      }
+    }
+
+    // C(M,N) = A(M,K) op(B) with op(B) = B (K,N) or B^T (B of size N,K),
+    // column major with leading dimensions lda, ldb, ldc.
+    void ga_kernel_gemm(bool transb, size_type M, size_type N, size_type K,
+                        const scalar_type *A, size_type lda,
+                        const scalar_type *B, size_type ldb,
+                        scalar_type *C, size_type ldc) {
+      for (size_type j = 0; j < N; ++j) {
+        scalar_type *c = C + j*ldc;
+        for (size_type i = 0; i < M; ++i) c[i] = scalar_type(0);
+        for (size_type k = 0; k < K; ++k) {
+          const scalar_type b = transb ? B[j + k*ldb] : B[k + j*ldb];
+          const scalar_type *a = A + k*lda;
+          for (size_type i = 0; i < M; ++i) c[i] += a[i] * b;
+        }
+      }
+    }
+
+    // Amij Bnjk -> Cmnik, A of size M*I*J, B of size N*J*K
+    void ga_kernel_mult_spec(scalar_type *t, const scalar_type *tc1,
+                             const scalar_type *tc2, size_type M, size_type N,
+                             size_type I, size_type J, size_type K) {
+      const size_type MI = M*I, NJ = N*J, MN = M*N;
+      for (size_type k = 0; k < K; ++k)
+        for (size_type i = 0; i < I; ++i, t += MN) {
+          for (size_type l = 0; l < MN; ++l) t[l] = scalar_type(0);
+          for (size_type j = 0; j < J; ++j) {
+            const scalar_type *b = tc2 + N*j + NJ*k;
+            for (size_type m = 0; m < M; ++m) {
+              const scalar_type a = tc1[m + M*i + MI*j];
+              scalar_type *c = t + m;
+              for (size_type n = 0; n < N; ++n) c[M*n] += a * b[n];
+            }
+          }
+        }
+    }
+
+    // Contraction Aqlm Bjm -> Tqjl (see ga_instruction_contraction_opt0_2)
+    template <int N, int Q> inline
+    void ga_opt0_2_impl(scalar_type *it, const scalar_type *tc1,
+                        const scalar_type *tc2, size_type s1, size_type s2) {
+      const size_type s2_q = s2/Q, s1_qq = s1*Q, s2_qq = s2*Q;
+      for (size_type i = 0; i < s1; ++i) {
+        const scalar_type *it1 = tc1 + i;
+        scalar_type a[Q][N];
+        for (int l = 0; l < Q; ++l)
+          for (int m = 0; m < N; ++m) a[l][m] = it1[l*s1 + m*s1_qq];
+        for (size_type j = 0; j < s2_q; ++j) {
+          const scalar_type *it2 = tc2 + j*Q;
+          for (int l = 0; l < Q; ++l, ++it) {
+            scalar_type r = a[l][0] * it2[0];
+            for (int m = 1; m < N; ++m) r += a[l][m] * it2[m*s2_qq];
+            *it = r;
+          }
+        }
+      }
+    }
+
+    void ga_kernel_opt0_2(int N, int Q, scalar_type *t,
+                          const scalar_type *tc1, const scalar_type *tc2,
+                          size_type s1, size_type s2) {
+      switch (N*10+Q) {
+      case 12: ga_opt0_2_impl<1,2>(t, tc1, tc2, s1, s2); break;
+      case 13: ga_opt0_2_impl<1,3>(t, tc1, tc2, s1, s2); break;
+      case 14: ga_opt0_2_impl<1,4>(t, tc1, tc2, s1, s2); break;
+      case 22: ga_opt0_2_impl<2,2>(t, tc1, tc2, s1, s2); break;
+      case 23: ga_opt0_2_impl<2,3>(t, tc1, tc2, s1, s2); break;
+      case 24: ga_opt0_2_impl<2,4>(t, tc1, tc2, s1, s2); break;
+      case 32: ga_opt0_2_impl<3,2>(t, tc1, tc2, s1, s2); break;
+      case 33: ga_opt0_2_impl<3,3>(t, tc1, tc2, s1, s2); break;
+      case 34: ga_opt0_2_impl<3,4>(t, tc1, tc2, s1, s2); break;
+      default: GMM_ASSERT1(false, "Internal error");
+      }
+    }
+  }
 
 
   template <class VEC1, class VEC2>
@@ -1724,7 +1828,7 @@ namespace getfem {
                       "internal error " << t.size() << " != " << tc1.size());
       GA_DEBUG_ASSERT(t.size() == tc2.size(),
                       "internal error " << t.size() << " != " << tc2.size());
-      gmm::add(tc1.as_vector(), tc2.as_vector(), t.as_vector());
+      ga_kernel_add(t.data(), tc1.data(), tc2.data(), t.size());
       return 0;
     }
     ga_instruction_add(base_tensor &t_,
@@ -1739,7 +1843,7 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: addition");
       GA_DEBUG_ASSERT(t.size() == tc1.size(), "internal error " << t.size()
                       << " incompatible with " << tc1.size());
-      gmm::add(tc1.as_vector(), t.as_vector());
+      ga_kernel_add_to(t.data(), tc1.data(), t.size());
       return 0;
     }
     ga_instruction_add_to(base_tensor &t_, const base_tensor &tc1_)
@@ -1754,7 +1858,7 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: addition with scale");
       GA_DEBUG_ASSERT(t.size() == tc1.size(), "internal error " << t.size()
                       << " incompatible with " << tc1.size());
-      gmm::add(gmm::scaled(tc1.as_vector(), coeff), t.as_vector());
+      ga_kernel_add_scaled_to(t.data(), tc1.data(), coeff, t.size());
       return 0;
     }
     ga_instruction_add_to_coeff(base_tensor &t_, const base_tensor &tc1_,
@@ -1769,8 +1873,7 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: subtraction");
       GA_DEBUG_ASSERT(t.size() == tc1.size() && t.size() == tc2.size(),
                       "internal error");
-      gmm::add(tc1.as_vector(), gmm::scaled(tc2.as_vector(), scalar_type(-1)),
-               t.as_vector());
+      ga_kernel_sub(t.data(), tc1.data(), tc2.data(), t.size());
       return 0;
     }
     ga_instruction_sub(base_tensor &t_,
@@ -2335,7 +2438,8 @@ namespace getfem {
     const scalar_type &c;
     virtual int exec() {
       GA_DEBUG_INFO("Instruction: multiplication of a tensor by a scalar " << c);
-      gmm::copy(gmm::scaled(tc1.as_vector(), c), t.as_vector());
+      GA_DEBUG_ASSERT(t.size() == tc1.size(), "Wrong sizes");
+      ga_kernel_scaled_copy(t.data(), tc1.data(), c, t.size());
       return 0;
     }
     ga_instruction_scalar_mult(base_tensor &t_,
@@ -2350,9 +2454,7 @@ namespace getfem {
     virtual int exec() {
       GA_DEBUG_INFO("Instruction: division of a tensor by a scalar");
       GA_DEBUG_ASSERT(t.size() == tc1.size(), "Wrong sizes");
-      base_tensor::iterator it = t.begin();
-      base_tensor::const_iterator it1 = tc1.cbegin();
-      for (; it != t.end(); ++it, ++it1) *it = *it1/c;
+      ga_kernel_div_copy(t.data(), tc1.data(), c, t.size());
       return 0;
     }
     ga_instruction_scalar_div(base_tensor &t_,
@@ -2690,15 +2792,6 @@ namespace getfem {
                     "(dot product or matrix multiplication)");
       size_type M = tc1.size() / J,
                 K = tc2.size() / J;
-#if defined(GA_USES_BLAS)
-      if (M*J*K > 27) {
-        const BLAS_INT M_=BLAS_INT(M), J_=BLAS_INT(J), K_=BLAS_INT(K);
-        constexpr char notrans = 'N';
-        constexpr scalar_type one(1), zero(0);
-        gmm::dgemm_(&notrans, &notrans, &M_, &K_, &J_, &one,
-                    &(tc1[0]), &M_, &(tc2[0]), &J_, &zero, &(t[0]), &M_);
-      } else
-#endif
       {
         auto it = t.begin();
         if (M==2 && J==2 && K == 2) {
@@ -2717,12 +2810,9 @@ namespace getfem {
           *it++ = tc1[1]*tc2[6] + tc1[4]*tc2[7] + tc1[7]*tc2[8]; // k=2,m=1
           *it++ = tc1[2]*tc2[6] + tc1[5]*tc2[7] + tc1[8]*tc2[8]; // k=2,m=2
         } else {
-          for (size_type k = 0; k < K; ++k)
-            for (size_type m = 0; m < M; ++m, ++it) {
-                *it = scalar_type(0);
-                for (size_type j = 0; j < J; ++j)
-                  *it += tc1[m+M*j] * tc2[j+J*k];
-              }
+          ga_kernel_gemm(false, M, K, J, tc1.data(), M, tc2.data(), J,
+                         t.data(), M);
+          it = t.end();
         }
         GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
       }
@@ -2745,31 +2835,8 @@ namespace getfem {
                     "(dot product or matrix multiplication)");
       const size_type MI = tc1.size() / J,    M = MI / I,
                       NJ = tc2.size() / K,    N = NJ / J;
-#if defined(GA_USES_BLAS)
-      const BLAS_INT J_ = BLAS_INT(J), M_ = BLAS_INT(M), N_ = BLAS_INT(N),
-                     MI_ = BLAS_INT(MI);
-      constexpr char notrans = 'N', trans = 'T';
-      constexpr scalar_type one(1), zero(0);
-      size_type MN = M*N;
-      auto it = t.begin();
-      for (size_type k = 0; k < K; ++k)
-        for (size_type i = 0; i < I; ++i, it += MN)  // => t[M*N*(i+I*k)]
-          gmm::dgemm_(&notrans, &trans, &M_, &N_, &J_, &one,
-                      &(tc1[M*i]), &MI_, &(tc2[NJ*k]), &N_, &zero,
-                      &(*it), &M_);
-      GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
-#else
-      auto it = t.begin();
-      for (size_type k = 0; k < K; ++k)
-        for (size_type i = 0; i < I; ++i)
-          for (size_type n = 0; n < N; ++n)
-            for (size_type m = 0; m < M; ++m, ++it) {
-              *it = scalar_type(0);
-              for (size_type j = 0; j < J; ++j)
-                *it += tc1[m+M*i+MI*j] * tc2[n+N*j+NJ*k];
-            }
-      GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
-#endif
+      GA_DEBUG_ASSERT(t.size() == M*N*I*K, "Wrong sizes");
+      ga_kernel_mult_spec(t.data(), tc1.data(), tc2.data(), M, N, I, J, K);
       return 0;
     }
     ga_instruction_matrix_mult_spec(base_tensor &t_,
@@ -2790,28 +2857,12 @@ namespace getfem {
                     "(dot product or matrix multiplication)");
       const size_type MI = tc1.size() / J,
                       NJ = tc2.size() / K,    N = NJ / J;
-#if defined(GA_USES_BLAS)
-      const BLAS_INT J_ = BLAS_INT(J), MI_ = BLAS_INT(MI), N_ = BLAS_INT(N);
-      constexpr char notrans = 'N', trans = 'T';
-      constexpr scalar_type one(1), zero(0);
       size_type NMI = N*MI;
       auto it = t.begin();
       for (size_type k = 0; k < K; ++k, it += NMI) // => it[N*M*I*k]
-        gmm::dgemm_(&notrans, &trans, &N_, &MI_, &J_, &one,
-                    &(tc2[NJ*k]), &N_, &(tc1[0]), &MI_, &zero,
-                    &(*it), &N_);
+        ga_kernel_gemm(true, N, MI, J, &(tc2[NJ*k]), N, tc1.data(), MI,
+                       &(*it), N);
       GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
-#else
-      auto it = t.begin();
-      for (size_type k = 0; k < K; ++k)
-        for (size_type mi = 0; mi < MI; ++mi)
-          for (size_type n = 0; n < N; ++n, ++it) {
-            *it = scalar_type(0);
-            for (size_type j = 0; j < J; ++j)
-              *it += tc1[mi+MI*j] * tc2[n+N*j+NJ*k];
-          }
-      GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
-#endif
       return 0;
     }
     ga_instruction_matrix_mult_spec2(base_tensor &t_,
@@ -2831,15 +2882,6 @@ namespace getfem {
       size_type N = tc1.size()/I,
                 M = tc2.size()/I;
       GA_DEBUG_ASSERT(t.size() == N*M, "Internal error");
-#if defined(GA_USES_BLAS)
-      if (M*N*I > 27) {
-        BLAS_INT N_ = BLAS_INT(N), I_ = BLAS_INT(I), M_ = BLAS_INT(M);
-        char notrans = 'N', trans = 'T';
-        static const scalar_type one(1), zero(0);
-        gmm::dgemm_(&notrans, &trans, &M_, &N_, &I_, &one,
-                    &(tc2[0]), &M_, &(tc1[0]), &N_, &zero, &(t[0]), &M_);
-      } else
-#endif
       {
         auto it1=tc1.cbegin(), it2=tc2.cbegin(), it2end=it2+M;
         if (I==7) {
@@ -2977,27 +3019,9 @@ namespace getfem {
     virtual int exec() {
       GA_DEBUG_INFO("Instruction: unrolled contraction of size " << N*Q
                     << " optimized for vectorized second tensor of type 2");
-      size_type s1 = tc1.size()/(N*Q), s2 = tc2.size()/(N*Q), s2_q = s2/Q;
-      size_type s1_qq = s1*Q, s2_qq = s2*Q;
+      size_type s1 = tc1.size()/(N*Q), s2 = tc2.size()/(N*Q);
       GA_DEBUG_ASSERT(t.size() == s1*s2, "Internal error");
-
-      auto it = t.begin();
-      auto it1 = tc1.cbegin();
-      for (size_type i = 0; i < s1; ++i, ++it1) {
-        auto it2 = tc2.cbegin();
-        for (size_type j = 0; j < s2_q; ++j) {
-          if (j) it2+=Q;
-          auto itt1 = it1;
-          for (size_type l = 0; l < Q; ++l, ++it) {
-            if (l) itt1 += s1;
-            auto ittt1 = itt1, ittt2 = it2;
-            *it = *ittt1 * (*ittt2);
-            for (size_type m = 1; m < N; ++m) {
-              ittt1 += s1_qq, ittt2 += s2_qq; *it += *ittt1 * (*ittt2);
-            }
-          }
-        }
-      }
+      ga_kernel_opt0_2(N, Q, t.data(), tc1.data(), tc2.data(), s1, s2);
       return 0;
     }
     ga_instruction_contraction_opt0_2_dunrolled(base_tensor &t_,
@@ -3608,55 +3632,9 @@ namespace getfem {
     }
   };
 
-#if defined(GA_USES_BLAS)
-  // Performs Ani Bmi -> Cmn for two tensors symmetric in their two proper
-  // indices of size d, keeping only the entries i <= j (with a weight 2 for
-  // i < j). A single dgemm is much faster here than a loop on the nonzero
-  // entries, the number of which is not small enough to compensate.
-  struct ga_instruction_contraction_sym : public ga_instruction {
-    base_tensor &t;
-    const base_tensor &tc1, &tc2;
-    size_type n;
-    std::vector<size_type> ind;
-    std::vector<scalar_type> weight, packed1, packed2;
-    virtual int exec() {
-      GA_DEBUG_INFO("Instruction: contraction of size " << n
-                    << " of symmetric tensors");
-      size_type s1 = tc1.size()/n, s2 = tc2.size()/n, nb = ind.size();
-      GA_DEBUG_ASSERT(t.size() == s1*s2, "Internal error");
-      packed1.resize(s1*nb);
-      packed2.resize(s2*nb);
-      auto it1 = packed1.begin(), it2 = packed2.begin();
-      for (size_type k = 0; k < nb; ++k) {
-        auto itc1 = tc1.cbegin() + s1*ind[k], itc2 = tc2.cbegin() + s2*ind[k];
-        scalar_type w = weight[k];
-        for (size_type i = 0; i < s1; ++i) *it1++ = w * itc1[i];
-        it2 = std::copy(itc2, itc2 + s2, it2);
-      }
-      BLAS_INT N_ = BLAS_INT(s1), M_ = BLAS_INT(s2), K_ = BLAS_INT(nb);
-      char notrans = 'N', trans = 'T';
-      static const scalar_type one(1), zero(0);
-      gmm::dgemm_(&notrans, &trans, &M_, &N_, &K_, &one, packed2.data(), &M_,
-                  packed1.data(), &N_, &zero, &(t[0]), &M_);
-      return 0;
-    }
-    ga_instruction_contraction_sym(base_tensor &t_, const base_tensor &tc1_,
-                                   const base_tensor &tc2_, size_type n_,
-                                   size_type d)
-      : t(t_), tc1(tc1_), tc2(tc2_), n(n_) {
-      for (size_type j = 0; j < d; ++j)
-        for (size_type i = 0; i <= j; ++i) {
-          ind.push_back(i + d*j);
-          weight.push_back(i == j ? scalar_type(1) : scalar_type(2));
-        }
-    }
-  };
-#endif
 
-  // Selects the instruction for two masked tensors. The masked loop has to
-  // compete with dgemm when a BLAS is used, which requires a very small
-  // proportion of visited entries (11% for the transpose of a gradient in 3D
-  // wins, 19% for a symmetrized gradient loses).
+  // Selects the instruction for two masked tensors, when the proportion of
+  // visited entries is small enough.
   static pga_instruction ga_masked_contraction_switch
   (assembly_tensor &t_, assembly_tensor &tc1_, assembly_tensor &tc2_,
    size_type n, bool &to_clear) {
@@ -3674,14 +3652,7 @@ namespace getfem {
     size_type sym_d = 0;
     if (tc1_.mask_symmetric() && tc2_.mask_symmetric())
       sym_d = size_type(round(sqrt(scalar_type(n))));
-#if defined(GA_USES_BLAS)
-    if (sym_d)
-      return std::make_shared<ga_instruction_contraction_sym>
-        (t_.tensor(), tc1_.tensor(), tc2_.tensor(), n, sym_d);
-    const size_type max_percent = 15;
-#else
     const size_type max_percent = 70;
-#endif
     auto pgai = std::make_shared<ga_instruction_contraction_masked>
       (t_.tensor(), tc1_.tensor(), tc2_.tensor(), Q1, n, m1, m2, sym_d);
     if (100*pgai->terms.size() > max_percent*Q1*Q1*n)
@@ -3907,8 +3878,8 @@ namespace getfem {
                      (t, tc1, tc2);
     case  6 : return std::make_shared<ga_instruction_contraction_unrolled< 6>>
                      (t, tc1, tc2);
-    // above 6 it is decided inside ga_instruction_contraction::exec() whether
-    // an unrolled loop or dgemm is used
+    // above 6, an unrolled loop is used inside
+    // ga_instruction_contraction::exec() for the sizes 7 to 10
     default : return std::make_shared<ga_instruction_contraction>
                      (t, tc1, tc2, n);
     }
@@ -4241,11 +4212,7 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: simple tensor product");
       size_type s1 = tc1.size();
       GA_DEBUG_ASSERT(t.size() == s1 * tc2.size(), "Wrong sizes");
-      base_tensor::const_iterator it2=tc2.cbegin(), it1=tc1.cbegin(), it1end=it1 + s1;
-      for (base_tensor::iterator it = t.begin(); it != t.end(); ++it) {
-        *it = *(it2) * (*it1);
-        if (++it1 == it1end) { it1 = tc1.cbegin(), ++it2; }
-      }
+      ga_kernel_tmult(t.data(), tc1.data(), s1, tc2.data(), tc2.size());
       return 0;
     }
     ga_instruction_simple_tmult(base_tensor &t_,

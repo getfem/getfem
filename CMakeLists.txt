@@ -66,7 +66,7 @@ if(MSVC)
   add_compile_definitions(_CRT_SECURE_NO_DEPRECATE)
 endif()
 
-set(WITH_OPTIMIZATION "-O2" CACHE STRING "Set the optimization level (default: -O2)")
+set(WITH_OPTIMIZATION "-O3" CACHE STRING "Set the optimization level (default: -O3)")
 set(GETFEM_PARA_LEVEL 0 CACHE STRING "Set the GETFEM_PARA_LEVEL option (default: 0)")
 
 # CMake variable for installation path
