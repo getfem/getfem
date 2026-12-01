@@ -223,7 +223,6 @@ asserterr('gf_mesh_fem_get(mf_u, ''fem of cvs'',6)');
 gf_mesh_fem_get(mf_u, 'is_lagrangian',cl);
 gf_mesh_fem_get(mf_u, 'is equivalent',cl);
 gf_mesh_fem_get(mf_u, 'is_polynomial',cl);
-//me = gf_eltm('base', f5);
 //ME = gf_mesh_fem_get(mf2,'eltm',me,5); // YC: bad command name etlm
 //MME=[-0.0444444 1.15556 0.0222222 1.15556 1.24444 0.0222222 -0.177778 4.62222,...
 //     0.0888889 4.62222 4.97778 0.0888889 -0.0444444 1.15556 0.0222222 1.15556,...

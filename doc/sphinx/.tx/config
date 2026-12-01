@@ -247,12 +247,6 @@ source_file = locale/scilab/intro.pot
 source_lang = en
 type = PO
 
-[getfem-doc.scilab--cmdref_gf_eltm]
-file_filter = source/locale/<lang>/LC_MESSAGES/scilab/cmdref_gf_eltm.po
-source_file = locale/scilab/cmdref_gf_eltm.pot
-source_lang = en
-type = PO
-
 [getfem-doc.scilab--cmdref_gf_precond_get]
 file_filter = source/locale/<lang>/LC_MESSAGES/scilab/cmdref_gf_precond_get.po
 source_file = locale/scilab/cmdref_gf_precond_get.pot
@@ -1000,12 +994,6 @@ type = PO
 [getfem-doc.matlab--intro]
 file_filter = source/locale/<lang>/LC_MESSAGES/matlab/intro.po
 source_file = locale/matlab/intro.pot
-source_lang = en
-type = PO
-
-[getfem-doc.matlab--cmdref_gf_eltm]
-file_filter = source/locale/<lang>/LC_MESSAGES/matlab/cmdref_gf_eltm.po
-source_file = locale/matlab/cmdref_gf_eltm.pot
 source_lang = en
 type = PO
 

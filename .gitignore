@@ -62,7 +62,6 @@ Makefile
 /interface/src/octave/gf_cont_struct_get.m
 /interface/src/octave/gf_cvstruct_get.m
 /interface/src/octave/gf_delete.m
-/interface/src/octave/gf_eltm.m
 /interface/src/octave/gf_fem.m
 /interface/src/octave/gf_fem_get.m
 /interface/src/octave/gf_geotrans.m
@@ -110,7 +109,6 @@ Makefile
 /interface/src/matlab/gf_cont_struct_get.m
 /interface/src/matlab/gf_cvstruct_get.m
 /interface/src/matlab/gf_delete.m
-/interface/src/matlab/gf_eltm.m
 /interface/src/matlab/gf_fem.m
 /interface/src/matlab/gf_fem_get.m
 /interface/src/matlab/gf_geotrans.m
