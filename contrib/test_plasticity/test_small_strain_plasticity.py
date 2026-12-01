@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # Python GetFEM++ interface
 #
@@ -85,29 +85,29 @@ order = 2;
 for i in range(1,len(sys.argv)):
   a = sys.argv[i]
   if (a[0:7] == 'option='):
-      option = int(a[7:]); print 'option set to %d from argv' % option; continue
+      option = int(a[7:]); print('option set to %d from argv' % option); continue
   if (a[0:10] == 'load_type='):
-      load_type = int(a[10:]); print 'load_type set to %d from argv' % load_type
+      load_type = int(a[10:]); print('load_type set to %d from argv' % load_type)
       continue
   if (a[0:3] == 'NX='):
-      NX = int(a[3:]); print 'NX set to %d from argv' % NX; continue
+      NX = int(a[3:]); print('NX set to %d from argv' % NX); continue
   if (a[0:3] == 'NT='):
-      NT = int(a[3:]); print 'NT set to %d from argv' % NT; continue
+      NT = int(a[3:]); print('NT set to %d from argv' % NT); continue
   if (a[0:6] == 'order='):
-      order = int(a[6:]); print 'order set to %d from argv' % order; continue
+      order = int(a[6:]); print('order set to %d from argv' % order); continue
   if (a[0:3] == 'Hk='):
-      Hk = float(a[3:]); print 'Hk set to %g from argv' % Hk; continue
+      Hk = float(a[3:]); print('Hk set to %g from argv' % Hk); continue
   if (a[0:3] == 'Hi='):
-      Hi = float(a[3:]); print 'Hi set to %g from argv' % Hi; continue
+      Hi = float(a[3:]); print('Hi set to %g from argv' % Hi); continue
   if (a[0:6] == 'theta='):
-      theta = float(a[6:]); print 'theta set to %g from argv' % theta; continue
+      theta = float(a[6:]); print('theta set to %g from argv' % theta); continue
   if (a[0:12] == 'resultspath='):
-      resultspath=a[12:]; print 'resultspath set to %s from argv' % resultspath
+      resultspath=a[12:]; print('resultspath set to %s from argv' % resultspath)
       continue
   if (a[0:10] == 'do_export='):
-      do_export=int(a[10:]); print 'do_export set to %s from argv' % do_export
+      do_export=int(a[10:]); print('do_export set to %s from argv' % do_export)
       continue
-  print "Unknow argument '%s' from the command line, exiting" % a; exit(1);
+  print("Unknow argument '%s' from the command line, exiting" % a); exit(1);
 
 NY = int(np.ceil(NX * LY / (2 * LX))*2)
 DT = T/NT

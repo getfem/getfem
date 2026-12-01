@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- python -*-
 #
 # Copyright (C) 2010-2020 Yves Renard.
@@ -24,7 +24,6 @@
   $Id: extract_doc 3304 2009-11-03 13:17:46Z renard $
 """
 import os
-import string
 import sys
 
 
@@ -36,7 +35,7 @@ class ParseError(Exception):
 
 
 if (len(sys.argv) != 2):
-    raise SystemExit, 'Format : rst_to_xml filename'
+    raise SystemExit('Format : rst_to_xml filename')
 
 filename = sys.argv[1]
 
@@ -63,14 +62,14 @@ while(len(l)):
             while (j != -1):
                 temprst.write(l[:j])
                 l = l[j+6:].strip()
-                if (l[0] != '`'): raise ParseError, orgl
+                if (l[0] != '`'): raise ParseError(orgl)
                 l = l[1:].strip()
                 j = l.find('`')
                 math_form = ''
                 while (j == -1):
                     math_form += ' ' + l
                     l = fl.readline()
-                    if (not len(l)): raise ParseError, 'Reach end of file'
+                    if (not len(l)): raise ParseError('Reach end of file')
                     l = l.strip()
                     j = l.find('`')
                 math_form += ' ' + l[:j]
@@ -129,7 +128,7 @@ for iform in range(count_math_f):
     else:
         temprst.write(math_form)
     temprst.close()
-    if (os.system('tralics ' + filename+'_temp_f.tex')): exit(1)
+    if (os.system('tralics ' + filename+'_temp_f.tex')): sys.exit(1)
     fl = open(filename+'_temp_f.xml')
     for l in fl:
         if (l[:13] == '<formula type'):
@@ -155,7 +154,7 @@ for l in fl:
           print(nf)
           print("MATHZFORMULE%06d" % nf)
           print(math_forms_trans[nf-1])
-          l = string.replace(l, ("MATHZFORMULE%06d" % nf), math_forms_trans[nf-1])
+          l = l.replace("MATHZFORMULE%06d" % nf, math_forms_trans[nf-1])
           print(l)
           j = l.find("MATHZFORMULE")
     rfl.write(l)
