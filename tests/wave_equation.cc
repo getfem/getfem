@@ -217,17 +217,14 @@ void wave_equation_problem::init(void) {
 
 bool wave_equation_problem::solve(void) {
 
-  dal::bit_vector transient_bricks;
-
   getfem::model model;
 
   // Main unknown of the problem
-  model.add_fem_variable("u", mf_u, 2);
+  model.add_fem_variable("u", mf_u);
 
   // Laplacian term on u.
   model.add_initialized_scalar_data("c2", gmm::sqr(sol_c));
   size_type iblap = getfem::add_generic_elliptic_brick(model, mim, "u", "c2");
-  transient_bricks.add(iblap);
 
   // Volumic source term.
   std::vector<scalar_type> F(mf_rhs.nb_dof());
@@ -239,12 +236,9 @@ bool wave_equation_problem::solve(void) {
   gmm::resize(F, mf_rhs.nb_dof()*N);
   getfem::interpolation_function(mf_rhs, F, sol_grad, NEUMANN_BOUNDARY_NUM);
   gmm::scale(F, gmm::sqr(sol_c));
-  // The two version of the data make only a difference for midpoint scheme
-  model.add_fem_data("NeumannData", mf_rhs, bgeot::dim_type(N), 2);
-  gmm::copy(F, model.set_real_variable("NeumannData", 0));
-  gmm::copy(F, model.set_real_variable("NeumannData", 1));
-  transient_bricks.add(getfem::add_normal_source_term_brick
-  		       (model, mim, "u", "NeumannData", NEUMANN_BOUNDARY_NUM));
+  model.add_initialized_fem_data("NeumannData", mf_rhs, F);
+  getfem::add_normal_source_term_brick
+    (model, mim, "u", "NeumannData", NEUMANN_BOUNDARY_NUM);
 
   // Dirichlet condition.
   gmm::resize(F, mf_rhs.nb_dof());
@@ -261,50 +255,37 @@ bool wave_equation_problem::solve(void) {
        DIRICHLET_BOUNDARY_NUM, "DirichletData");
 
   // transient part.
-  model.add_fem_data("v", mf_u, 1, 2);
-  model.add_initialized_scalar_data("dt", dt);
-  size_type ibddt;
-  scalar_type alpha;
   switch (scheme) {
   case 1 : // Theta-method
-    model.add_initialized_scalar_data("theta", theta);
-    ibddt = getfem::add_basic_d2_on_dt2_brick(model, mim, "u", "v",
-					      "dt", "theta");
-    getfem::add_theta_method_dispatcher(model, transient_bricks, "theta");
-    alpha = theta;
+    getfem::add_theta_method_for_second_order(model, "u", theta);
     break;
-  case 2 : // Midpoint (not really different than Crank-Nicholson here).
-    model.add_initialized_scalar_data("alpha", 0.5);
-    alpha = 0.5;
-    ibddt = getfem::add_basic_d2_on_dt2_brick(model, mim, "u", "v",
-					      "dt", "alpha");
-    getfem::add_midpoint_dispatcher(model, transient_bricks);
+  case 2 : // Midpoint (identical to the theta-method with theta = 1/2
+           // for this linear problem).
+    getfem::add_theta_method_for_second_order(model, "u", 0.5);
     break;
   case 3 : // Newmark
-    alpha = 2.*beta;    
-    model.add_initialized_scalar_data("twobeta", alpha);
-    model.add_initialized_scalar_data("gamma", gamma);
-    ibddt = getfem::add_basic_d2_on_dt2_brick(model, mim, "u", "v",
-					      "dt", "twobeta");
-    getfem::add_theta_method_dispatcher(model, transient_bricks, "twobeta");
+    getfem::add_Newmark_scheme(model, "u", beta, gamma);
     break;
   default : GMM_ASSERT1(false, "Unvalid time integration scheme");
   }
+  size_type ibmass = getfem::add_mass_brick(model, mim, "Dot2_u");
 
   gmm::iteration iter(residual, 0, 40000);
+  model.set_time(0.);
+  model.set_time_step(dt);
 
-  model.first_iter();
-
-  // Initial conditions.
+  // Initial conditions (the initial acceleration vanishes since u = 0
+  // and f = 0 at t = 0).
   gmm::resize(U, mf_u.nb_dof());
   gmm::clear(U);
-  gmm::copy(U, model.set_real_variable("u", 1));
-  getfem::interpolation_function(mf_rhs, U, sol_dtu);
-  gmm::copy(U, model.set_real_variable("v", 1));
+  gmm::copy(U, model.set_real_variable("Previous_u"));
+  gmm::copy(U, model.set_real_variable("Previous_Dot2_u"));
+  getfem::interpolation_function(mf_u, U, sol_dtu);
+  gmm::copy(U, model.set_real_variable("Previous_Dot_u"));
 
   for (scalar_type t = 0; t < T; t += dt) {
     sol_t = t+dt;
-    
+
     gmm::resize(F, mf_rhs.nb_dof()*N);
     getfem::interpolation_function(mf_rhs, F, sol_grad, NEUMANN_BOUNDARY_NUM);
     gmm::scale(F, gmm::sqr(sol_c));
@@ -314,21 +295,6 @@ bool wave_equation_problem::solve(void) {
     iter.init();
     getfem::standard_solve(model, iter);
 
-    switch (scheme) {
-    case 1 : // Theta-method
-      getfem::velocity_update_for_order_two_theta_method
-	(model, "u", "v", "dt", "theta");
-      break;
-    case 2 : // Midpoint 
-      getfem::velocity_update_for_order_two_theta_method
-	(model, "u", "v", "dt", "alpha");
-      break;
-    case 3 : // Newmark
-      getfem::velocity_update_for_Newmark_scheme
-      	(model, ibddt, "u", "v", "dt", "twobeta", "gamma");
-    break;
-    }
-
     gmm::copy(model.real_variable("u"), U);
     if (PARAM.int_value("EXPORT_SOLUTION") != 0) {
       char s[100]; snprintf(s, 99, "step%d", int(t/dt)+1);
@@ -336,19 +302,15 @@ bool wave_equation_problem::solve(void) {
     }
 
     { // Computation of total energy :  V^TMV/2 +  U^TKU/2
-      // plain_vector V(mf_u.nb_dof()), W(mf_u.nb_dof());
       plain_vector V(mf_u.nb_dof());
-      gmm::copy(model.real_variable("v"), V);
-      gmm::sub_interval Iu = model.interval_of_variable("u");
+      gmm::copy(model.real_variable("Dot_u"), V);
       scalar_type J
-	= gmm::vect_sp(gmm::sub_matrix(model.linear_real_matrix_term(iblap, 0),
-                                       Iu, Iu), U, U) * 0.5
-	+ gmm::vect_sp(model.linear_real_matrix_term(ibddt, 0), V, V)
-	* 0.5 * dt*dt*alpha;
+        = gmm::vect_sp(model.linear_real_matrix_term(iblap, 0), U, U) * 0.5
+        + gmm::vect_sp(model.linear_real_matrix_term(ibmass, 0), V, V) * 0.5;
       cout << "Energy : " << J << endl;
     }
 
-    model.next_iter();
+    model.shift_variables_for_time_integration();
   }
 
   return (iter.converged());

@@ -22,7 +22,7 @@
     <synopsis>t = gf_model_get(model M, 'get time')</synopsis>
     <synopsis>T = gf_model_get(model M, 'tangent_matrix')</synopsis>
     <synopsis>gf_model_get(model M, 'rhs')</synopsis>
-    <synopsis>gf_model_get(model M, 'brick term rhs', int ind_brick[, int ind_term, int sym, int ind_iter])</synopsis>
+    <synopsis>gf_model_get(model M, 'brick term rhs', int ind_brick[, int ind_term, int sym])</synopsis>
     <synopsis>z = gf_model_get(model M, 'memsize')</synopsis>
     <synopsis>gf_model_get(model M, 'variable list')</synopsis>
     <synopsis>gf_model_get(model M, 'brick list')</synopsis>
@@ -111,18 +111,15 @@
     </listitem>
 
     <listitem>
-    <para><literal>gf_model_get(model M, 'brick term rhs', int ind_brick[, int ind_term, int sym, int ind_iter])</literal></para>
+    <para><literal>gf_model_get(model M, 'brick term rhs', int ind_brick[, int ind_term, int sym])</literal></para>
 
     <para>         Gives the access to the part of the right hand side of a term
-      of a particular nonlinear brick. Does not account of the eventual
-      time dispatcher. An assembly of the rhs has to be done first.
-      <literal>ind_brick</literal> is the brick index. <literal>ind_term</literal> is the index of the
-      term inside the brick (default value : 1).
-      <literal>sym</literal> is to access to the second right hand side of for symmetric
-      terms acting on two different variables (default is 0).
-      <literal>ind_iter</literal> is the iteration number when time dispatchers are
-      used (default is 1).
-      
+      of a particular nonlinear brick. An assembly of the rhs has to be
+      done first. <literal>ind_brick</literal> is the brick index. <literal>ind_term</literal> is the index
+      of the term inside the brick (default value :
+      1). <literal>sym</literal> is to access to the second
+      right hand side of for symmetric terms acting on two different
+      variables (default is 0).
     </para>
     </listitem>
 

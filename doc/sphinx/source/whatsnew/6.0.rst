@@ -65,3 +65,28 @@ The main changes are:
      ``'elastoplasticity next iter'``, ``'compute plastic part'`` and
      ``'compute elastoplasticity Von Mises or Tresca'`` have been removed
      (see above).
+
+   * The time dispatchers (``add_theta_method_dispatcher``,
+     ``add_midpoint_dispatcher``, ``model::add_time_dispatcher``,
+     ``model::first_iter``, ``model::next_iter``), the bricks
+     ``add_basic_d_on_dt_brick`` and ``add_basic_d2_on_dt2_brick`` and the
+     functions ``velocity_update_for_order_two_theta_method`` and
+     ``velocity_update_for_Newmark_scheme`` have been removed. Use the time
+     integration schemes of the model instead (``add_theta_method_for_first_order``,
+     ``add_theta_method_for_second_order``, ``add_Newmark_scheme``, ...,
+     see :ref:`ud-model-time-integration`).
+
+   * The model variables and data have now a single version: the ``niter``
+     argument of the methods adding a variable or a data
+     (``add_fem_variable``, ``add_fem_data``, ``add_fixed_size_variable``,
+     ``add_multiplier``, ...), of ``real_variable``, ``set_real_variable``
+     (and complex versions) and the ``Old_`` prefix to access to the previous
+     version have been removed, as well as the ``ind_iter`` argument of
+     ``real_brick_term_rhs`` and ``complex_brick_term_rhs``. The previous
+     values needed by a time integration scheme are stored in separate data
+     (``Previous_u``, ...). In the integral contact bricks, giving the
+     displacement itself as the data ``wt`` now means that no previous
+     displacement is taken into account.
+
+   * Interface: the model commands ``'first iter'`` and ``'next iter'`` and
+     the ``ind_iter`` argument of ``'brick term rhs'`` have been removed.

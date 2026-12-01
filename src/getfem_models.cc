@@ -68,57 +68,21 @@ namespace getfem {
   }
 
   void model::var_description::set_size() {
-    clear_temporaries();
-    v_num_var_iter.resize(n_iter);
-    v_num_iter.resize(n_iter);
     size_type s = mf ? passociated_mf()->nb_dof()
                      : (imd ? imd->nb_filtered_index()
                               *imd->nb_tensor_elem()
                             : 1);
     s *= qdim();
-    for (size_type i = 0; i < n_iter; ++i)
-      if (is_complex)
-        complex_value[i].resize(s);
-      else
-        real_value[i].resize(s);
+    if (is_complex)
+      complex_value.resize(s);
+    else
+      real_value.resize(s);
     if (is_affine_dependent) {
       if (is_complex)
         affine_complex_value.resize(s);
       else
         affine_real_value.resize(s);
     }
-  }
-
-  size_type model::var_description::add_temporary(gmm::uint64_type id_num) {
-    size_type nit = n_iter;
-    for (; nit < n_iter + n_temp_iter ; ++nit)
-      if (v_num_var_iter[nit] == id_num) break;
-    if (nit >=  n_iter + n_temp_iter) {
-      ++n_temp_iter;
-      v_num_var_iter.resize(nit+1);
-      v_num_var_iter[nit] = id_num;
-      v_num_iter.resize(nit+1);
-      v_num_iter[nit] = 0;
-      if (is_complex) {
-        size_type s = complex_value[0].size();
-        complex_value.resize(n_iter + n_temp_iter);
-        complex_value[nit].resize(s);
-      } else {
-        size_type s = real_value[0].size();
-        real_value.resize(n_iter + n_temp_iter);
-        real_value[nit].resize(s);
-      }
-    }
-    return nit;
-  }
-
-  void model::var_description::clear_temporaries() {
-    n_temp_iter = 0;
-    default_iter = 0;
-    if (is_complex)
-      complex_value.resize(n_iter);
-    else
-      real_value.resize(n_iter);
   }
 
   bool model::check_name_validity(const std::string &name, bool assert) const {
@@ -209,20 +173,10 @@ namespace getfem {
     if (!(v.compare(0, 3, "Dot")) && (v[3] == '_' || v[4] == '_')) {
       v = v.substr((v[3] == '_') ? 4 : 5);
     }
-    if (is_old(v)) v = no_old_prefix_name(v);
     return v;
   }
 
-  bool is_old(const std::string &name){
-    return name.substr(0, PREFIX_OLD_LENGTH) == PREFIX_OLD;
-  }
-
-  std::string no_old_prefix_name(const std::string &name){
-    return is_old(name) ? name.substr(PREFIX_OLD_LENGTH) : name;
-  }
-
   bool model::is_disabled_variable(const std::string &name) const {
-    if (is_old(name)) return false;
     VAR_SET::const_iterator it = find_variable(name);
     if (!(it->second.is_variable)) return false;
     if (it->second.is_affine_dependent)
@@ -231,7 +185,6 @@ namespace getfem {
   }
 
   bool model::is_data(const std::string &name) const {
-    if (is_old(name)) return true;
     VAR_SET::const_iterator it = find_variable(name);
     if (it->second.is_affine_dependent)
       it = variables.find(it->second.org_name);
@@ -239,17 +192,16 @@ namespace getfem {
   }
 
   bool model::is_true_data(const std::string &name) const {
-    return is_old(name) || !(variable_description(name).is_variable);
+    return !(variable_description(name).is_variable);
   }
 
   bool model::is_internal_variable(const std::string &name) const {
-    if (is_old(name)) return false;
     const auto &var_descr = variable_description(name);
     return var_descr.is_internal && var_descr.is_enabled();
   }
 
   bool model::is_affine_dependent_variable(const std::string &name) const {
-    return !(is_old(name)) && variable_description(name).is_affine_dependent;
+    return variable_description(name).is_affine_dependent;
   }
 
   const std::string &
@@ -269,25 +221,23 @@ namespace getfem {
     GMM_ASSERT1(it != variables.end(), "Undefined variable " << name);
     if (it->second.alpha != a) {
       it->second.alpha = a;
-      for (auto &v_num : it->second.v_num_data) v_num = act_counter();
+      it->second.v_num_data = act_counter();
     }
   }
 
   bool model::is_im_data(const std::string &name) const {
-    return variable_description(no_old_prefix_name(name)).imd != 0;
+    return variable_description(name).imd != 0;
   }
 
   const im_data *
   model::pim_data_of_variable(const std::string &name) const {
-    return variable_description(no_old_prefix_name(name)).imd;
+    return variable_description(name).imd;
   }
 
   const gmm::uint64_type &
-  model::version_number_of_data_variable(const std::string &name,
-                                         size_type niter) const {
+  model::version_number_of_data_variable(const std::string &name) const {
     VAR_SET::const_iterator it = find_variable(name);
-    if (niter == size_type(-1)) niter = it->second.default_iter;
-    return it->second.v_num_data[niter];
+    return it->second.v_num_data;
   }
 
   size_type model::nb_dof(bool with_internal) const {
@@ -673,8 +623,6 @@ namespace getfem {
           }
           ost << (is_variable ? "Variable       " : "Data           ");
           ost << std::setw(30) << std::left << v.first;
-          ost << std::setw(2) << std::right << vdescr.n_iter;
-          ost << ((vdescr.n_iter == 1) ? " copy   " : " copies ");
           ost << (vdescr.mf ? "fem dependant " : "constant size ");
           ost << std::setw(8) << std::right << vdescr.size();
           if (is_complex()) ost << " complex";
@@ -721,18 +669,16 @@ namespace getfem {
     }
   }
 
-  void model::add_fixed_size_variable(const std::string &name, size_type size,
-                                      size_type niter) {
+  void model::add_fixed_size_variable(const std::string &name, size_type size) {
     bgeot::multi_index sizes(1);
     sizes[0] = size;
-    add_fixed_size_variable(name, sizes, niter);
+    add_fixed_size_variable(name, sizes);
   }
 
   void model::add_fixed_size_variable(const std::string &name,
-                                      const bgeot::multi_index &sizes,
-                                      size_type niter) {
+                                      const bgeot::multi_index &sizes) {
     check_name_validity(name);
-    variables.emplace(name, var_description(true, is_complex(), 0, 0, niter));
+    variables.emplace(name, var_description(true, is_complex()));
     variables[name].qdims = sizes;
     act_size_to_be_done = true;
     variables[name].set_size();
@@ -757,18 +703,16 @@ namespace getfem {
     variables[name].set_size();
   }
 
-  void model::add_fixed_size_data(const std::string &name, size_type size,
-                                  size_type niter) {
+  void model::add_fixed_size_data(const std::string &name, size_type size) {
     bgeot::multi_index sizes(1);
     sizes[0] = size;
-    add_fixed_size_data(name, sizes, niter);
+    add_fixed_size_data(name, sizes);
   }
 
   void model::add_fixed_size_data(const std::string &name,
-                                  const bgeot::multi_index &sizes,
-                                  size_type niter) {
+                                  const bgeot::multi_index &sizes) {
     check_name_validity(name);
-    variables.emplace(name, var_description(false, is_complex(), 0, 0, niter));
+    variables.emplace(name, var_description(false, is_complex()));
     variables[name].qdims = sizes;
     GMM_ASSERT1(variables[name].qdim(), "Data of null size are not allowed");
     variables[name].set_size();
@@ -792,23 +736,22 @@ namespace getfem {
 
   void model::add_initialized_tensor_data(const std::string &name,
                                          const base_tensor &t) {
-    add_fixed_size_data(name, t.sizes(), 1);
+    add_fixed_size_data(name, t.sizes());
     GMM_ASSERT1(!(is_complex()), "Sorry, complex version to be done");
     gmm::copy(t.as_vector(), set_real_variable(name));
   }
 
   void model::add_initialized_tensor_data(const std::string &name,
                                           const base_complex_tensor &t) {
-    add_fixed_size_data(name, t.sizes(), 1);
+    add_fixed_size_data(name, t.sizes());
     GMM_ASSERT1(!(is_complex()), "Sorry, complex version to be done");
     gmm::copy(t.as_vector(), set_complex_variable(name));
   }
 
-  void model::add_im_variable(const std::string &name, const im_data &imd,
-                              size_type niter) {
+  void model::add_im_variable(const std::string &name, const im_data &imd) {
     check_name_validity(name);
     variables.emplace(name,
-                      var_description(true, is_complex(), 0, &imd, niter));
+                      var_description(true, is_complex(), 0, &imd));
     variables[name].set_size();
     add_dependency(imd);
     act_size_to_be_done = true;
@@ -820,19 +763,17 @@ namespace getfem {
     variables[name].is_internal = true;
   }
 
-  void model::add_im_data(const std::string &name, const im_data &imd,
-                          size_type niter) {
+  void model::add_im_data(const std::string &name, const im_data &imd) {
     check_name_validity(name);
     variables.emplace(name,
-                      var_description(false, is_complex(), 0, &imd, niter));
+                      var_description(false, is_complex(), 0, &imd));
     variables[name].set_size();
     add_dependency(imd);
   }
 
-  void model::add_fem_variable(const std::string &name, const mesh_fem &mf,
-                               size_type niter) {
+  void model::add_fem_variable(const std::string &name, const mesh_fem &mf) {
     check_name_validity(name);
-    variables.emplace(name, var_description(true, is_complex(), &mf, 0, niter,
+    variables.emplace(name, var_description(true, is_complex(), &mf, 0,
                                             VDESCRFILTER_NO));
     variables[name].set_size();
     add_dependency(mf);
@@ -842,9 +783,9 @@ namespace getfem {
 
   void model::add_filtered_fem_variable(const std::string &name,
                                         const mesh_fem &mf,
-                                        size_type region, size_type niter) {
+                                        size_type region) {
     check_name_validity(name);
-    variables.emplace(name, var_description(true, is_complex(), &mf, 0, niter,
+    variables.emplace(name, var_description(true, is_complex(), &mf, 0,
                                             VDESCRFILTER_REGION, region));
     variables[name].set_size();
     act_size_to_be_done = true;
@@ -866,16 +807,16 @@ namespace getfem {
   }
 
   void model::add_fem_data(const std::string &name, const mesh_fem &mf,
-                           dim_type qdim, size_type niter) {
+                           dim_type qdim) {
     bgeot::multi_index sizes(1);
     sizes[0] = qdim;
-    add_fem_data(name, mf, sizes, niter);
+    add_fem_data(name, mf, sizes);
   }
 
   void model::add_fem_data(const std::string &name, const mesh_fem &mf,
-                           const bgeot::multi_index &sizes, size_type niter) {
+                           const bgeot::multi_index &sizes) {
     check_name_validity(name);
-    variables.emplace(name, var_description(false, is_complex(), &mf, 0, niter,
+    variables.emplace(name, var_description(false, is_complex(), &mf, 0,
                                             VDESCRFILTER_NO));
     variables[name].qdims = sizes;
     GMM_ASSERT1(variables[name].qdim(), "Data of null size are not allowed");
@@ -884,10 +825,9 @@ namespace getfem {
   }
 
   void model::add_multiplier(const std::string &name, const mesh_fem &mf,
-                             const std::string &primal_name,
-                             size_type niter) {
+                             const std::string &primal_name) {
     check_name_validity(name);
-    variables.emplace(name, var_description(true, is_complex(), &mf, 0, niter,
+    variables.emplace(name, var_description(true, is_complex(), &mf, 0,
                                             VDESCRFILTER_CTERM, size_type(-1),
                                             primal_name));
     variables[name].set_size();
@@ -896,10 +836,9 @@ namespace getfem {
   }
 
   void model::add_multiplier(const std::string &name, const mesh_fem &mf,
-                             size_type region, const std::string &primal_name,
-                             size_type niter) {
+                             size_type region, const std::string &primal_name) {
     check_name_validity(name);
-    variables.emplace(name, var_description(true, is_complex(), &mf, 0, niter,
+    variables.emplace(name, var_description(true, is_complex(), &mf, 0,
                                             VDESCRFILTER_REGION_CTERM, region,
                                             primal_name));
     variables[name].set_size();
@@ -910,9 +849,9 @@ namespace getfem {
   void model::add_multiplier(const std::string &name, const mesh_fem &mf,
                              const std::string &primal_name,
                              const mesh_im &mim,
-                             size_type region, size_type niter) {
+                             size_type region) {
     check_name_validity(name);
-    variables.emplace(name, var_description(true, is_complex(), &mf, 0, niter,
+    variables.emplace(name, var_description(true, is_complex(), &mf, 0,
                                             VDESCRFILTER_INFSUP, region,
                                             primal_name, &mim));
     variables[name].set_size();
@@ -943,7 +882,7 @@ namespace getfem {
   }
 
   bool model::variable_exists(const std::string &name) const {
-    return variables.count(no_old_prefix_name(name)) > 0;
+    return variables.count(name) > 0;
   }
 
   void model::add_macro(const std::string &name, const std::string &expr) {
@@ -1054,12 +993,12 @@ namespace getfem {
                 "Impossible to add a complex brick to a real model");
     if (is_complex() && pbr->is_complex()) {
       bricks[ib].cmatlist.resize(terms.size());
-      bricks[ib].cveclist[0].resize(terms.size());
-      bricks[ib].cveclist_sym[0].resize(terms.size());
+      bricks[ib].cveclist.resize(terms.size());
+      bricks[ib].cveclist_sym.resize(terms.size());
     } else {
       bricks[ib].rmatlist.resize(terms.size());
-      bricks[ib].rveclist[0].resize(terms.size());
-      bricks[ib].rveclist_sym[0].resize(terms.size());
+      bricks[ib].rveclist.resize(terms.size());
+      bricks[ib].rveclist_sym.resize(terms.size());
     }
     is_linear_ = is_linear_ && pbr->is_linear();
     is_symmetric_ = is_symmetric_ && pbr->is_symmetric();
@@ -1088,13 +1027,13 @@ namespace getfem {
     touch_brick(ib);
     bricks[ib].tlist = terms;
     if (is_complex() && bricks[ib].pbr->is_complex()) {
-      bricks.back().cmatlist.resize(terms.size());
-      bricks.back().cveclist[0].resize(terms.size());
-      bricks.back().cveclist_sym[0].resize(terms.size());
+      bricks[ib].cmatlist.resize(terms.size());
+      bricks[ib].cveclist.resize(terms.size());
+      bricks[ib].cveclist_sym.resize(terms.size());
     } else {
-      bricks.back().rmatlist.resize(terms.size());
-      bricks.back().rveclist[0].resize(terms.size());
-      bricks.back().rveclist_sym[0].resize(terms.size());
+      bricks[ib].rmatlist.resize(terms.size());
+      bricks[ib].rveclist.resize(terms.size());
+      bricks[ib].rveclist_sym.resize(terms.size());
     }
   }
 
@@ -1152,7 +1091,7 @@ namespace getfem {
     time_step = dt;
     if (is_complex()) return;
     if (variables.find(varname) == variables.end()) {
-      variables.emplace(varname, var_description(false, false, 0, 0, 1));
+      variables.emplace(varname, var_description(false, false));
       bgeot::multi_index sizes(1);
       sizes[0] = 1;
       variables[varname].qdims = sizes;
@@ -1734,34 +1673,6 @@ namespace getfem {
 
 
 
-  void model::add_time_dispatcher(size_type ibrick, pdispatcher pdispatch) {
-    GMM_ASSERT1(valid_bricks[ibrick], "Inexistent brick");
-    pbrick pbr = bricks[ibrick].pbr;
-
-    bricks[ibrick].pdispatch = pdispatch;
-
-    size_type nbrhs = bricks[ibrick].nbrhs
-      = std::max(size_type(1), pdispatch->nbrhs());
-
-    gmm::resize(bricks[ibrick].coeffs, nbrhs);
-
-    if (is_complex() && pbr->is_complex()) {
-      bricks[ibrick].cveclist.resize(nbrhs);
-      bricks[ibrick].cveclist_sym.resize(nbrhs);
-      for (size_type k = 1; k < nbrhs; ++k) {
-        bricks[ibrick].cveclist[k] = bricks[ibrick].cveclist[0];
-        bricks[ibrick].cveclist_sym[k] = bricks[ibrick].cveclist_sym[0];
-      }
-    } else {
-      bricks[ibrick].rveclist.resize(nbrhs);
-      bricks[ibrick].rveclist_sym.resize(nbrhs);
-      for (size_type k = 1; k < nbrhs; ++k) {
-        bricks[ibrick].rveclist[k] = bricks[ibrick].rveclist[0];
-        bricks[ibrick].rveclist_sym[k] = bricks[ibrick].rveclist_sym[0];
-      }
-    }
-  }
-
   const std::string &model::varname_of_brick(size_type ind_brick,
                                              size_type ind_var) {
     GMM_ASSERT1(valid_bricks[ind_brick], "Inexistent brick");
@@ -1788,7 +1699,6 @@ namespace getfem {
             << " " << std::setw(20) << std::right
             << bricks[i].pbr->brick_name();
         if (!(active_bricks[i])) ost << " (deactivated)";
-        if (bricks[i].pdispatch) ost << " (dispatched)";
         ost << endl << "  concerned variables: " << bricks[i].vlist[0];
         for (size_type j = 1; j < bricks[i].vlist.size(); ++j)
           ost << ", " << bricks[i].vlist[j];
@@ -1802,9 +1712,8 @@ namespace getfem {
   }
 
   // before call to asm_real_tangent_terms or asm_complex_tangent_terms
-  // from the assembly procedure or a time dispatcher
-  void model::brick_init(size_type ib, build_version version,
-                         size_type rhs_ind) const {
+  // from the assembly procedure
+  void model::brick_init(size_type ib, build_version version) const {
     const brick_description &brick = bricks[ib];
     bool cplx = is_complex() && brick.pbr->is_complex();
 
@@ -1832,21 +1741,19 @@ namespace getfem {
         }
       }
       if (brick.pbr->is_linear() || (version | BUILD_RHS)) {
-        for (size_type k = 0; k < brick.nbrhs; ++k) {
-          if (cplx) {
-            if (k == rhs_ind) gmm::clear(brick.cveclist[k][j]);
-            gmm::resize(brick.cveclist[k][j], nbd1);
-            if (term.is_symmetric && term.var1.compare(term.var2)) {
-              if (k == rhs_ind) gmm::clear(brick.cveclist_sym[k][j]);
-              gmm::resize(brick.cveclist_sym[k][j], nbd2);
-            }
-          } else {
-            if (k == rhs_ind) gmm::clear(brick.rveclist[k][j]);
-            gmm::resize(brick.rveclist[k][j], nbd1);
-            if (term.is_symmetric && term.var1.compare(term.var2)) {
-              if (k == rhs_ind) gmm::clear(brick.rveclist_sym[k][j]);
-              gmm::resize(brick.rveclist_sym[k][j], nbd2);
-            }
+        if (cplx) {
+          gmm::clear(brick.cveclist[j]);
+          gmm::resize(brick.cveclist[j], nbd1);
+          if (term.is_symmetric && term.var1.compare(term.var2)) {
+            gmm::clear(brick.cveclist_sym[j]);
+            gmm::resize(brick.cveclist_sym[j], nbd2);
+          }
+        } else {
+          gmm::clear(brick.rveclist[j]);
+          gmm::resize(brick.rveclist[j], nbd1);
+          if (term.is_symmetric && term.var1.compare(term.var2)) {
+            gmm::clear(brick.rveclist_sym[j]);
+            gmm::resize(brick.rveclist_sym[j], nbd2);
           }
         }
       }
@@ -1855,29 +1762,28 @@ namespace getfem {
 
   void model::post_to_variables_step(){}
 
-  void model::brick_call(size_type ib, build_version version,
-                         size_type rhs_ind) const
+  void model::brick_call(size_type ib, build_version version) const
   {
     const brick_description &brick = bricks[ib];
     bool cplx = is_complex() && brick.pbr->is_complex();
 
-    brick_init(ib, version, rhs_ind);
+    brick_init(ib, version);
 
     if (cplx)
     {
       brick.pbr->complex_pre_assembly_in_serial(*this, ib, brick.vlist,
                                                 brick.dlist, brick.mims,
                                                 brick.cmatlist,
-                                                brick.cveclist[rhs_ind],
-                                                brick.cveclist_sym[rhs_ind],
+                                                brick.cveclist,
+                                                brick.cveclist_sym,
                                                 brick.region, version);
 
       /*distributing the resulting vectors and matrices for individual threads.*/
       { //brackets are needed because accumulated_distro has constructor/destructor
         //semantics (as in RAII)
         accumulated_distro<complex_matlist> cmatlist(brick.cmatlist);
-        accumulated_distro<complex_veclist> cveclist(brick.cveclist[rhs_ind]);
-        accumulated_distro<complex_veclist> cveclist_sym(brick.cveclist_sym[rhs_ind]);
+        accumulated_distro<complex_veclist> cveclist(brick.cveclist);
+        accumulated_distro<complex_veclist> cveclist_sym(brick.cveclist_sym);
 
         /*running the assembly in parallel*/
         GETFEM_OMP_PARALLEL(
@@ -1892,8 +1798,8 @@ namespace getfem {
       brick.pbr->complex_post_assembly_in_serial(*this, ib, brick.vlist,
                                                  brick.dlist, brick.mims,
                                                  brick.cmatlist,
-                                                 brick.cveclist[rhs_ind],
-                                                 brick.cveclist_sym[rhs_ind],
+                                                 brick.cveclist,
+                                                 brick.cveclist_sym,
                                                  brick.region, version);
 
       if (brick.is_update_brick) //contributions of pure update bricks must be deleted
@@ -1901,13 +1807,11 @@ namespace getfem {
         for (auto &&mat : brick.cmatlist)
           gmm::clear(mat);
 
-        for (auto &&vecs : brick.cveclist)
-          for (auto &&vec : vecs)
-            gmm::clear(vec);
+        for (auto &&vec : brick.cveclist)
+          gmm::clear(vec);
 
-        for (auto &&vecs : brick.cveclist_sym)
-          for (auto &&vec : vecs)
-            gmm::clear(vec);
+        for (auto &&vec : brick.cveclist_sym)
+          gmm::clear(vec);
       }
     }
     else //not cplx
@@ -1915,14 +1819,14 @@ namespace getfem {
       brick.pbr->real_pre_assembly_in_serial(*this, ib, brick.vlist,
                                              brick.dlist, brick.mims,
                                              brick.rmatlist,
-                                             brick.rveclist[rhs_ind],
-                                             brick.rveclist_sym[rhs_ind],
+                                             brick.rveclist,
+                                             brick.rveclist_sym,
                                              brick.region, version);
       {
         /*distributing the resulting vectors and matrices for individual threads.*/
         accumulated_distro<real_matlist> rmatlist(brick.rmatlist);
-        accumulated_distro<real_veclist> rveclist(brick.rveclist[rhs_ind]);
-        accumulated_distro<real_veclist> rveclist_sym(brick.rveclist_sym[rhs_ind]);
+        accumulated_distro<real_veclist> rveclist(brick.rveclist);
+        accumulated_distro<real_veclist> rveclist_sym(brick.rveclist_sym);
 
         /*running the assembly in parallel*/
         GETFEM_OMP_PARALLEL(
@@ -1938,8 +1842,8 @@ namespace getfem {
       brick.pbr->real_post_assembly_in_serial(*this, ib, brick.vlist,
                                               brick.dlist, brick.mims,
                                               brick.rmatlist,
-                                              brick.rveclist[rhs_ind],
-                                              brick.rveclist_sym[rhs_ind],
+                                              brick.rveclist,
+                                              brick.rveclist_sym,
                                               brick.region, version);
 
       if (brick.is_update_brick) //contributions of pure update bricks must be deleted
@@ -1947,84 +1851,21 @@ namespace getfem {
         for (auto &&mat : brick.rmatlist)
           gmm::clear(mat);
 
-        for (auto &&vecs : brick.rveclist)
-          for (auto &&vec : vecs)
-            gmm::clear(vec);
+        for (auto &&vec : brick.rveclist)
+          gmm::clear(vec);
 
-        for (auto &&vecs : brick.rveclist_sym)
-          for (auto &&vec : vecs)
-            gmm::clear(vec);
+        for (auto &&vec : brick.rveclist_sym)
+          gmm::clear(vec);
       }
     }
   }
 
-
-  void model::set_dispatch_coeff() {
-    for (dal::bv_visitor ib(active_bricks); !ib.finished(); ++ib) {
-      brick_description &brick = bricks[ib];
-      if (brick.pdispatch)
-        brick.pdispatch->set_dispatch_coeff(*this, ib);
-
-    }
-  }
-
-  void model::first_iter() {
-    context_check(); if (act_size_to_be_done) actualize_sizes();
-    for (auto && v : variables) v.second.clear_temporaries();
-
-    set_dispatch_coeff();
-
-    for (dal::bv_visitor ib(active_bricks); !ib.finished(); ++ib) {
-      brick_description &brick = bricks[ib];
-      if (brick.pdispatch) {
-        if (is_complex() && brick.pbr->is_complex())
-          brick.pdispatch->next_complex_iter(*this, ib, brick.vlist,
-                                             brick.dlist,
-                                             brick.cmatlist, brick.cveclist,
-                                             brick.cveclist_sym, true);
-        else
-          brick.pdispatch->next_real_iter(*this, ib, brick.vlist, brick.dlist,
-                                             brick.rmatlist, brick.rveclist,
-                                             brick.rveclist_sym, true);
-      }
-    }
-  }
-
-  void model::next_iter() {
-    context_check(); if (act_size_to_be_done) actualize_sizes();
-    set_dispatch_coeff();
-
-    for (dal::bv_visitor ib(active_bricks); !ib.finished(); ++ib) {
-      brick_description &brick = bricks[ib];
-      if (brick.pdispatch) {
-        if (is_complex() && brick.pbr->is_complex())
-          brick.pdispatch->next_complex_iter(*this, ib, brick.vlist,
-                                             brick.dlist,
-                                             brick.cmatlist, brick.cveclist,
-                                             brick.cveclist_sym, false);
-        else
-          brick.pdispatch->next_real_iter(*this, ib, brick.vlist, brick.dlist,
-                                          brick.rmatlist, brick.rveclist,
-                                          brick.rveclist_sym, false);
-      }
-    }
-
-    for (auto &&v : variables)
-      for (size_type i = 1; i < v.second.n_iter; ++i) {
-        if (is_complex())
-          gmm::copy(v.second.complex_value[i-1], v.second.complex_value[i]);
-        else
-          gmm::copy(v.second.real_value[i-1], v.second.real_value[i]);
-        v.second.v_num_data[i] = act_counter();
-      }
-  }
 
   bool model::is_var_newer_than_brick(const std::string &varname,
-                                      size_type ib, size_type niter) const {
+                                      size_type ib) const {
     const brick_description &brick = bricks[ib];
     var_description &vd = variables[varname];
-    if (niter == size_type(-1)) niter = vd.default_iter;
-    return (vd.v_num > brick.v_num || vd.v_num_data[niter] > brick.v_num);
+    return (vd.v_num > brick.v_num || vd.v_num_data > brick.v_num);
   }
 
   bool model::is_var_mf_newer_than_brick(const std::string &varname,
@@ -2077,50 +1918,6 @@ namespace getfem {
     assignments.push_back(as);
   }
 
-  void model::add_temporaries(const varnamelist &vl,
-                              gmm::uint64_type id_num) const {
-    for (size_type i = 0; i < vl.size(); ++i) {
-      var_description &vd = variables[vl[i]];
-      if (vd.n_iter > 1) {
-        vd.add_temporary(id_num);
-      }
-    }
-  }
-
-  bool model::temporary_uptodate(const std::string &varname,
-                                 gmm::uint64_type  id_num,
-                                 size_type &ind) const {
-    var_description &vd = variables[varname];
-    ind = vd.n_iter;
-    for (; ind < vd.n_iter + vd.n_temp_iter ; ++ind) {
-      if (vd.v_num_var_iter[ind] == id_num) break;
-    }
-    if (ind <  vd.n_iter + vd.n_temp_iter) {
-      if (vd.v_num_iter[ind] <= vd.v_num_data[vd.default_iter]) {
-        vd.v_num_iter[ind] = act_counter();
-        return false;
-      }
-      return true;
-    }
-    ind = size_type(-1);
-    return true;
-  }
-
-  void model::set_default_iter_of_variable(const std::string &varname,
-                                    size_type ind) const {
-    if (ind != size_type(-1)) {
-      var_description &vd = variables[varname];
-      GMM_ASSERT1(ind < vd.n_iter + vd.n_temp_iter,
-                  "Inexistent iteration " << ind);
-      vd.default_iter = ind;
-    }
-  }
-
-  void model::reset_default_iter_of_variables(const varnamelist &vl) const {
-    for (size_type i = 0; i < vl.size(); ++i)
-      variables[vl[i]].default_iter = 0;
-  }
-
   const model_real_sparse_matrix &
   model::linear_real_matrix_term(size_type ib, size_type iterm) {
     GMM_ASSERT1(bricks[ib].tlist[iterm].is_matrix_term,
@@ -2156,7 +1953,7 @@ namespace getfem {
     // check data list to test if a vector value of a data has changed.
     for (size_type i = 0; i < brick.dlist.size() && !tobecomputed; ++i) {
       var_description &vd = variables[brick.dlist[i]];
-      if (vd.v_num > brick.v_num || vd.v_num_data[vd.default_iter] > brick.v_num) {
+      if (vd.v_num > brick.v_num || vd.v_num_data > brick.v_num) {
         tobecomputed = true;
         version = build_version(version | BUILD_ON_DATA_CHANGE);
       }
@@ -2172,108 +1969,11 @@ namespace getfem {
     if (tobecomputed) {
       brick.external_load = scalar_type(0);
 
-      if (!(brick.pdispatch))
-        { brick_call(ib, version, 0); }
-      else {
-        if (cplx)
-          brick.pdispatch->asm_complex_tangent_terms
-            (*this, ib, brick.cmatlist, brick.cveclist, brick.cveclist_sym,
-             version);
-        else
-          brick.pdispatch->asm_real_tangent_terms
-            (*this, ib, brick.rmatlist, brick.rveclist, brick.rveclist_sym,
-             version);
-      }
+      brick_call(ib, version);
       brick.v_num = act_counter();
     }
 
     if (brick.pbr->is_linear()) brick.terms_to_be_computed = false;
-  }
-
-  // OBSOLETE (linked to time dispatchers) or to be corrected to take
-  // into account global matrices
-  void model::linear_brick_add_to_rhs(size_type ib, size_type ind_data,
-                                      size_type n_iter) const {
-    const brick_description &brick = bricks[ib];
-    if (brick.pbr->is_linear()) {
-
-      bool cplx = is_complex() && brick.pbr->is_complex();
-
-      for (size_type j = 0; j < brick.tlist.size(); ++j) {
-        const term_description &term = brick.tlist[j];
-        bool isg = term.is_global;
-        size_type nbgdof = nb_dof();
-
-        size_type n_iter_1 = n_iter, n_iter_2 = n_iter;
-        if (!isg && n_iter == size_type(-1)) {
-          n_iter_1 = variables[term.var1].default_iter;
-          if (term.is_matrix_term)
-            n_iter_2 = variables[term.var2].default_iter;
-        }
-
-
-
-        if (term.is_matrix_term) {
-          if (cplx) {
-            if (isg) {
-              model_complex_plain_vector V(nbgdof);
-              for (VAR_SET::iterator it = variables.begin();
-                   it != variables.end(); ++it)
-                if (it->second.is_variable) {
-                  size_type n_iter_i = (n_iter == size_type(-1))
-                    ? it->second.default_iter : n_iter;
-                  gmm::copy(it->second.complex_value[n_iter_i],
-                            gmm::sub_vector(V, it->second.I));
-                }
-              gmm::mult_add
-                (brick.cmatlist[j],
-                 gmm::scaled(V,  complex_type(-1)),
-                 brick.cveclist[ind_data][j]);
-            } else
-              gmm::mult_add
-                (brick.cmatlist[j],
-                 gmm::scaled(variables[term.var2].complex_value[n_iter_2],
-                             complex_type(-1)),
-                 brick.cveclist[ind_data][j]);
-          }
-          else {
-            if (isg) {
-              model_real_plain_vector V(nbgdof);
-              for (VAR_SET::iterator it = variables.begin();
-                   it != variables.end(); ++it)
-                if (it->second.is_variable) {
-                  size_type n_iter_i = (n_iter == size_type(-1))
-                    ? it->second.default_iter : n_iter;
-                  gmm::copy(it->second.real_value[n_iter_i],
-                            gmm::sub_vector(V, it->second.I));
-                }
-              gmm::mult_add
-                (brick.rmatlist[j], gmm::scaled(V,  scalar_type(-1)),
-                 brick.rveclist[ind_data][j]);
-            } else
-              gmm::mult_add
-                (brick.rmatlist[j],
-                 gmm::scaled(variables[term.var2].real_value[n_iter_2],
-                             scalar_type(-1)), brick.rveclist[ind_data][j]);
-          }
-
-          if (term.is_symmetric && term.var1.compare(term.var2)) {
-            if (cplx)
-              gmm::mult_add
-                (gmm::conjugated(brick.cmatlist[j]),
-                 gmm::scaled(variables[term.var1].complex_value[n_iter_1],
-                             complex_type(-1)),
-                 brick.cveclist_sym[ind_data][j]);
-            else
-              gmm::mult_add
-                (gmm::transposed(brick.rmatlist[j]),
-                 gmm::scaled(variables[term.var1].real_value[n_iter_1],
-                             scalar_type(-1)),
-                 brick.rveclist_sym[ind_data][j]);
-          }
-        }
-      }
-    }
   }
 
   void model::update_affine_dependent_variables() {
@@ -2283,20 +1983,17 @@ namespace getfem {
         if (it->second.size() != it2->second.size())
           it->second.set_size();
          if (it->second.is_complex) {
-           gmm::add(gmm::scaled(it2->second.complex_value[0],
+           gmm::add(gmm::scaled(it2->second.complex_value,
                                 complex_type(it->second.alpha)),
                     it->second.affine_complex_value,
-                    it->second.complex_value[0]);
+                    it->second.complex_value);
          } else {
-           gmm::add(gmm::scaled(it2->second.real_value[0], it->second.alpha),
-                    it->second.affine_real_value, it->second.real_value[0]);
+           gmm::add(gmm::scaled(it2->second.real_value, it->second.alpha),
+                    it->second.affine_real_value, it->second.real_value);
          }
         it->second.v_num = std::max(it->second.v_num, it2->second.v_num);
-        for (size_type i = 0; i < it->second.n_iter; ++i)
-        {
-          it->second.v_num_data[i] = std::max(it->second.v_num_data[i],
-                                              it2->second.v_num_data[i]);
-        }
+        it->second.v_num_data = std::max(it->second.v_num_data,
+                                         it2->second.v_num_data);
       }
   }
 
@@ -2398,16 +2095,13 @@ namespace getfem {
 
       bool cplx = is_complex() && brick.pbr->is_complex();
 
-      scalar_type coeff0 = scalar_type(1);
-      if (brick.pdispatch) coeff0 = brick.matrix_coeff;
-
       // Assembly of terms
 
       for (size_type j = 0; j < brick.tlist.size(); ++j) {
         term_description &term = brick.tlist[j];
         bool isg = term.is_global, isprevious = false;
         size_type nbgdof = nb_dof();
-        scalar_type alpha = coeff0, alpha1 = coeff0, alpha2 = coeff0;
+        scalar_type alpha(1), alpha1(1), alpha2(1);
         gmm::sub_interval I1(0,nbgdof), I2(0,nbgdof);
         var_description *var1=nullptr, *var2=nullptr;
         if (!isg) {
@@ -2447,15 +2141,9 @@ namespace getfem {
           if (version & BUILD_RHS) {
             //FIXME MPI_SUM_VECTOR(crhs)
             if (isg || var1->is_enabled()) {
-              if (brick.pdispatch)
-                for (size_type k = 0; k < brick.nbrhs; ++k)
-                  gmm::add(gmm::scaled(brick.cveclist[k][j],
-                                       brick.coeffs[k]),
-                           gmm::sub_vector(crhs, I1));
-              else
-                gmm::add(gmm::scaled(brick.cveclist[0][j],
-                                     complex_type(alpha1)),
-                         gmm::sub_vector(crhs, I1));
+              gmm::add(gmm::scaled(brick.cveclist[j],
+                                   complex_type(alpha1)),
+                       gmm::sub_vector(crhs, I1));
             }
             if (term.is_matrix_term && brick.pbr->is_linear() && is_linear()) {
               if (var2->is_affine_dependent && var1->is_enabled())
@@ -2476,25 +2164,19 @@ namespace getfem {
                     || (!isg && !var2->is_enabled()))
                 && var1->is_enabled())
               gmm::mult_add(brick.cmatlist[j],
-                            gmm::scaled(var2->complex_value[0],
+                            gmm::scaled(var2->complex_value,
                                         complex_type(-alpha1)),
                             gmm::sub_vector(crhs, I1));
             if (term.is_symmetric && I1.first() != I2.first()
                 && var2->is_enabled()) {
-              if (brick.pdispatch)
-                for (size_type k = 0; k < brick.nbrhs; ++k)
-                  gmm::add(gmm::scaled(brick.cveclist_sym[k][j],
-                                       brick.coeffs[k]),
-                           gmm::sub_vector(crhs, I2));
-              else
-                gmm::add(gmm::scaled(brick.cveclist_sym[0][j],
-                                     complex_type(alpha2)),
-                         gmm::sub_vector(crhs, I2));
+              gmm::add(gmm::scaled(brick.cveclist_sym[j],
+                                   complex_type(alpha2)),
+                       gmm::sub_vector(crhs, I2));
               if (brick.pbr->is_linear()
                   && (!is_linear() || (version & BUILD_WITH_LIN)
                       || (!isg && !var1->is_enabled())))
                  gmm::mult_add(gmm::conjugated(brick.cmatlist[j]),
-                               gmm::scaled(var1->complex_value[0],
+                               gmm::scaled(var1->complex_value,
                                            complex_type(-alpha2)),
                                gmm::sub_vector(crhs, I2));
             }
@@ -2511,14 +2193,8 @@ namespace getfem {
           if (version & BUILD_RHS) {
             //FIXME MPI_SUM_VECTOR(crhs)
             if (isg || var1->is_enabled()) {
-              if (brick.pdispatch)
-                for (size_type k = 0; k < brick.nbrhs; ++k)
-                  gmm::add(gmm::scaled(brick.rveclist[k][j],
-                                       brick.coeffs[k]),
-                           gmm::sub_vector(crhs, I1));
-              else
-                gmm::add(gmm::scaled(brick.rveclist[0][j], alpha1),
-                         gmm::sub_vector(crhs, I1));
+              gmm::add(gmm::scaled(brick.rveclist[j], alpha1),
+                       gmm::sub_vector(crhs, I1));
             }
             if (term.is_matrix_term && brick.pbr->is_linear() && is_linear()) {
               if (var2->is_affine_dependent && var1->is_enabled())
@@ -2539,25 +2215,19 @@ namespace getfem {
                     || (!isg && !var2->is_enabled()))
                 && var1->is_enabled())
               gmm::mult_add(brick.rmatlist[j],
-                            gmm::scaled(var2->complex_value[0],
+                            gmm::scaled(var2->complex_value,
                                         complex_type(-alpha1)),
                             gmm::sub_vector(crhs, I1));
             if (term.is_symmetric && I1.first() != I2.first()
                 && var2->is_enabled()) {
-              if (brick.pdispatch)
-                for (size_type k = 0; k < brick.nbrhs; ++k)
-                  gmm::add(gmm::scaled(brick.rveclist_sym[k][j],
-                                       brick.coeffs[k]),
-                           gmm::sub_vector(crhs, I2));
-              else
-                gmm::add(gmm::scaled(brick.rveclist_sym[0][j], alpha2),
-                         gmm::sub_vector(crhs, I2));
+              gmm::add(gmm::scaled(brick.rveclist_sym[j], alpha2),
+                       gmm::sub_vector(crhs, I2));
 
               if (brick.pbr->is_linear()
                   && (!is_linear() || (version & BUILD_WITH_LIN)
                       || (!isg && !var1->is_enabled())))
                 gmm::mult_add(gmm::transposed(brick.rmatlist[j]),
-                              gmm::scaled(var1->complex_value[0],
+                              gmm::scaled(var1->complex_value,
                                           complex_type(-alpha2)),
                               gmm::sub_vector(crhs, I2));
             }
@@ -2575,14 +2245,8 @@ namespace getfem {
             // Contributions to interval I1 of var1
             auto vec_out1 = gmm::sub_vector(rrhs, I1);
             if (isg || var1->is_enabled()) {
-              if (brick.pdispatch)
-                for (size_type k = 0; k < brick.nbrhs; ++k)
-                  gmm::add(gmm::scaled(brick.rveclist[k][j],
-                                       brick.coeffs[k]),
-                           vec_out1);
-              else
-                gmm::add(gmm::scaled(brick.rveclist[0][j], alpha1),
-                         vec_out1);
+              gmm::add(gmm::scaled(brick.rveclist[j], alpha1),
+                       vec_out1);
             }
             if (var1->is_enabled()
                 && term.is_matrix_term && brick.pbr->is_linear()) {
@@ -2593,7 +2257,7 @@ namespace getfem {
               const auto &matj = brick.rmatlist[j];
               const auto vec_affine2 = gmm::scaled(var2->affine_real_value,
                                                    -alpha1);
-              const auto vec_linear2 = gmm::scaled(var2->real_value[0],
+              const auto vec_linear2 = gmm::scaled(var2->real_value,
                                                    -alpha1);
               if (nbp > 1) {
                 model_real_plain_vector vec_tmp1(I1.size(), 0.);
@@ -2615,14 +2279,8 @@ namespace getfem {
             if (term.is_symmetric && I1.first() != I2.first() &&
                 var2->is_enabled()) {
               auto vec_out2 = gmm::sub_vector(rrhs, I2);
-              if (brick.pdispatch)
-                for (size_type k = 0; k < brick.nbrhs; ++k)
-                  gmm::add(gmm::scaled(brick.rveclist_sym[k][j],
-                                       brick.coeffs[k]),
-                           vec_out2);
-              else
-                gmm::add(gmm::scaled(brick.rveclist_sym[0][j], alpha2),
-                         vec_out2);
+              gmm::add(gmm::scaled(brick.rveclist_sym[j], alpha2),
+                       vec_out2);
               if (term.is_matrix_term && brick.pbr->is_linear()) {
                 bool affine_contrib(is_linear() && var1->is_affine_dependent);
                 bool linear_contrib(!is_linear() || (version & BUILD_WITH_LIN)
@@ -2630,7 +2288,7 @@ namespace getfem {
                 const auto matj_trans = gmm::transposed(brick.rmatlist[j]);
                 const auto vec_affine1 = gmm::scaled(var1->affine_real_value,
                                                      -alpha2);
-                const auto vec_linear1 = gmm::scaled(var1->real_value[0],
+                const auto vec_linear1 = gmm::scaled(var1->real_value,
                                                      -alpha2);
                 if (nbp > 1) {
                   model_real_plain_vector vec_tmp2(I2.size(),0.);
@@ -2659,10 +2317,10 @@ namespace getfem {
 //       else
 //         if (cplx) {
 //           brick.cmatlist = complex_matlist(brick.tlist.size());
-//           brick.cveclist[0] = complex_veclist(brick.tlist.size());
+//           brick.cveclist = complex_veclist(brick.tlist.size());
 //         } else {
 //           brick.rmatlist = real_matlist(brick.tlist.size());
-//           brick.rveclist[0] = real_veclist(brick.tlist.size());
+//           brick.rveclist = real_veclist(brick.tlist.size());
 //         }
 
       if (version & BUILD_RHS) approx_external_load_ += brick.external_load;
@@ -2919,19 +2577,19 @@ namespace getfem {
 
   const mesh_fem &
   model::mesh_fem_of_variable(const std::string &name) const {
-    auto it = find_variable(no_old_prefix_name(name));
+    auto it = find_variable(name);
     return it->second.associated_mf();
   }
 
   const mesh_fem *
   model::pmesh_fem_of_variable(const std::string &name) const {
-    auto it = find_variable(no_old_prefix_name(name));
+    auto it = find_variable(name);
     return it->second.passociated_mf();
   }
 
   bgeot::multi_index
   model::qdims_of_variable(const std::string &name) const {
-    auto it = find_variable(no_old_prefix_name(name));
+    auto it = find_variable(name);
     const mesh_fem *mf = it->second.passociated_mf();
     const im_data *imd = it->second.imd;
     size_type n = it->second.qdim();
@@ -2958,7 +2616,7 @@ namespace getfem {
   }
 
   size_type model::qdim_of_variable(const std::string &name) const {
-    auto it = find_variable(no_old_prefix_name(name));
+    auto it = find_variable(name);
     const mesh_fem *mf = it->second.passociated_mf();
     const im_data *imd = it->second.imd;
     size_type n = it->second.qdim();
@@ -2981,15 +2639,7 @@ namespace getfem {
 
   const model_real_plain_vector &
   model::real_variable(const std::string &name) const {
-    return is_old(name) ? real_variable(no_old_prefix_name(name), 1)
-                        : real_variable(name, size_type(-1));
-  }
-
-  const model_real_plain_vector &
-  model::real_variable(const std::string &name, size_type niter) const {
     GMM_ASSERT1(!complex_version, "This model is a complex one");
-    GMM_ASSERT1(!is_old(name), "Please don't use Old_ prefix in combination "
-                               "with variable version");
     context_check();
     auto it = variables.find(name);
     GMM_ASSERT1(it != variables.end(), "Undefined variable " << name);
@@ -2999,94 +2649,54 @@ namespace getfem {
       else
         it->second.set_size();
     }
-    if (niter == size_type(-1)) niter = it->second.default_iter;
-    GMM_ASSERT1(it->second.n_iter + it->second.n_temp_iter > niter,
-                "Invalid iteration number " << niter << " for " << name);
-    return it->second.real_value[niter];
+    return it->second.real_value;
   }
 
   const model_complex_plain_vector &
   model::complex_variable(const std::string &name) const {
-    return is_old(name) ? complex_variable(no_old_prefix_name(name), 1)
-                        : complex_variable(name, size_type(-1));
-  }
-
-  const model_complex_plain_vector &
-  model::complex_variable(const std::string &name, size_type niter) const {
     GMM_ASSERT1(complex_version, "This model is a real one");
-    GMM_ASSERT1(!is_old(name), "Please don't use Old_ prefix in combination with"
-                               " variable version");
     context_check();
     auto it = variables.find(name);
-    GMM_ASSERT1(it!=variables.end(), "Undefined variable " << name);
+    GMM_ASSERT1(it != variables.end(), "Undefined variable " << name);
     if (act_size_to_be_done && it->second.mf) {
       if (it->second.filter != VDESCRFILTER_NO)
         actualize_sizes();
       else
         it->second.set_size();
     }
-    if (niter == size_type(-1)) niter = it->second.default_iter;
-    GMM_ASSERT1(it->second.n_iter + it->second.n_temp_iter  > niter,
-                "Invalid iteration number "
-                << niter << " for " << name);
-    return it->second.complex_value[niter];
+    return it->second.complex_value;
   }
 
   model_real_plain_vector &
   model::set_real_variable(const std::string &name) const {
-    return is_old(name) ? set_real_variable(no_old_prefix_name(name), 1)
-                        : set_real_variable(name, size_type(-1));
-  }
-
-
-  model_real_plain_vector &
-  model::set_real_variable(const std::string &name, size_type niter) const {
     GMM_ASSERT1(!complex_version, "This model is a complex one");
-    GMM_ASSERT1(!is_old(name), "Please don't use Old_ prefix in combination with"
-                               " variable version");
     context_check();
     auto it = variables.find(name);
-    GMM_ASSERT1(it!=variables.end(), "Undefined variable " << name);
+    GMM_ASSERT1(it != variables.end(), "Undefined variable " << name);
     if (act_size_to_be_done && it->second.mf) {
       if (it->second.filter != VDESCRFILTER_NO)
         actualize_sizes();
       else
         it->second.set_size();
     }
-    if (niter == size_type(-1)) niter = it->second.default_iter;
-    it->second.v_num_data[niter] = act_counter();
-    GMM_ASSERT1(it->second.n_iter + it->second.n_temp_iter > niter,
-                "Invalid iteration number "
-                << niter << " for " << name);
-    return it->second.real_value[niter];
+    it->second.v_num_data = act_counter();
+    return it->second.real_value;
   }
 
   model_complex_plain_vector &
   model::set_complex_variable(const std::string &name) const {
-    return is_old(name) ? set_complex_variable(no_old_prefix_name(name), 1)
-                        : set_complex_variable(name, size_type(-1));
-  }
-
-  model_complex_plain_vector &
-  model::set_complex_variable(const std::string &name, size_type niter) const {
     GMM_ASSERT1(complex_version, "This model is a real one");
-    GMM_ASSERT1(!is_old(name), "Please don't use Old_ prefix in combination with"
-                               " variable version");
     context_check();
     auto it = variables.find(name);
-    GMM_ASSERT1(it!=variables.end(), "Undefined variable " << name);
+    GMM_ASSERT1(it != variables.end(), "Undefined variable " << name);
     if (act_size_to_be_done && it->second.mf) {
       if (it->second.filter != VDESCRFILTER_NO)
         actualize_sizes();
       else
         it->second.set_size();
     }
-    if (niter == size_type(-1)) niter = it->second.default_iter;
-    it->second.v_num_data[niter] = act_counter();
-    GMM_ASSERT1(it->second.n_iter + it->second.n_temp_iter > niter,
-                "Invalid iteration number "
-                << niter << " for " << name);
-    return it->second.complex_value[niter];
+    it->second.v_num_data = act_counter();
+    return it->second.complex_value;
   }
 
   model_real_plain_vector &
@@ -3103,7 +2713,7 @@ namespace getfem {
       else
         it->second.set_size();
     }
-    for (auto &v_num : it->second.v_num_data) v_num = act_counter();
+    it->second.v_num_data = act_counter();
     return it->second.affine_real_value;
   }
 
@@ -3119,7 +2729,7 @@ namespace getfem {
       else
         it->second.set_size();
     }
-    for (auto &v_num : it->second.v_num_data) v_num = act_counter();
+    it->second.v_num_data = act_counter();
     return it->second.affine_complex_value;
   }
 
@@ -3130,7 +2740,7 @@ namespace getfem {
 
     brick.pbr->check_stiffness_matrix_and_rhs(*this, ind_brick, brick.tlist,
                       brick.vlist, brick.dlist, brick.mims, brick.rmatlist,
-                      brick.rveclist[0], brick.rveclist_sym[0], brick.region);
+                      brick.rveclist, brick.rveclist_sym, brick.region);
   }
 
   void model::clear() {
@@ -6639,734 +6249,6 @@ namespace getfem {
       dl.push_back(dataexpr_rho);
     return md.add_brick(pbr, model::varnamelist(1, varname), dl, tl,
                         model::mimlist(1, &mim), region);
-  }
-
-  // ----------------------------------------------------------------------
-  //
-  // From now on, DEPRECATED PART
-  //
-  // ----------------------------------------------------------------------
-
-  // ----------------------------------------------------------------------
-  //
-  // Generic first order time derivative brick.
-  // Represents M(U^{n+1} - U^n) / dt
-  //
-  // ----------------------------------------------------------------------
-
-  struct basic_d_on_dt_brick : public virtual_brick {
-
-    virtual void asm_real_tangent_terms(const model &md, size_type ib,
-                                        const model::varnamelist &vl,
-                                        const model::varnamelist &dl,
-                                        const model::mimlist &mims,
-                                        model::real_matlist &matl,
-                                        model::real_veclist &vecl,
-                                        model::real_veclist &,
-                                        size_type region,
-                                        build_version version) const {
-      GMM_ASSERT1(matl.size() == 1,
-                  "Basic d/dt brick has one and only one term");
-      GMM_ASSERT1(mims.size() == 1,
-                  "Basic d/dt brick need one and only one mesh_im");
-      GMM_ASSERT1(vl.size() == 1 && dl.size() >= 2 && dl.size() <= 3,
-                  "Wrong number of variables for basic d/dt brick");
-
-      // It should me more convenient not to recompute the matrix if only
-      // dt is modified
-      bool recompute_matrix = !((version & model::BUILD_ON_DATA_CHANGE) != 0)
-        || (md.is_var_newer_than_brick(dl[1], ib));
-      if (dl.size() > 2)
-        recompute_matrix = recompute_matrix ||
-          md.is_var_newer_than_brick(dl[2], ib);
-
-
-      if (recompute_matrix) {
-        const mesh_fem &mf_u = md.mesh_fem_of_variable(vl[0]);
-        const mesh &m = mf_u.linked_mesh();
-        const mesh_im &mim = *mims[0];
-        mesh_region rg(region);
-        m.intersect_with_mpi_region(rg);
-
-        const model_real_plain_vector &dt = md.real_variable(dl[1]);
-        GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for time step");
-
-        const mesh_fem *mf_rho = 0;
-        const model_real_plain_vector *rho = 0;
-
-        if (dl.size() > 2) {
-          mf_rho = md.pmesh_fem_of_variable(dl[2]);
-          rho = &(md.real_variable(dl[2]));
-          size_type sl = gmm::vect_size(*rho);
-          if (mf_rho) sl = sl * mf_rho->get_qdim() / mf_rho->nb_dof();
-          GMM_ASSERT1(sl == 1, "Bad format for density");
-        }
-
-        GMM_TRACE2("Mass matrix assembly for d_on_dt brick");
-        if (dl.size() > 2 && mf_rho) {
-          gmm::clear(matl[0]);
-          asm_mass_matrix_param(matl[0], mim, mf_u, *mf_rho, *rho, rg);
-          gmm::scale(matl[0], scalar_type(1) / dt[0]);
-        } else {
-          gmm::clear(matl[0]);
-          asm_mass_matrix(matl[0], mim, mf_u, rg);
-          if (dl.size() > 2) gmm::scale(matl[0], (*rho)[0] / dt[0]);
-          else gmm::scale(matl[0], scalar_type(1) / dt[0]);
-        }
-      }
-      gmm::mult(matl[0], md.real_variable(dl[0], 1), vecl[0]);
-    }
-
-    virtual void asm_complex_tangent_terms(const model &md, size_type ib,
-                                           const model::varnamelist &vl,
-                                           const model::varnamelist &dl,
-                                           const model::mimlist &mims,
-                                           model::complex_matlist &matl,
-                                           model::complex_veclist &vecl,
-                                           model::complex_veclist &,
-                                           size_type region,
-                                           build_version version) const {
-      GMM_ASSERT1(matl.size() == 1,
-                  "Basic d/dt brick has one and only one term");
-      GMM_ASSERT1(mims.size() == 1,
-                  "Basic d/dt brick need one and only one mesh_im");
-      GMM_ASSERT1(vl.size() == 1 && dl.size() >= 2 && dl.size() <= 3,
-                  "Wrong number of variables for basic d/dt brick");
-
-      // It should me more convenient not to recompute the matrix if only
-      // dt is modified
-      bool recompute_matrix = !((version & model::BUILD_ON_DATA_CHANGE) != 0)
-        || (md.is_var_newer_than_brick(dl[1], ib));
-      if (dl.size() > 2)
-        recompute_matrix = recompute_matrix ||
-          md.is_var_newer_than_brick(dl[2], ib);
-
-      if (recompute_matrix) {
-        const mesh_fem &mf_u = md.mesh_fem_of_variable(vl[0]);
-        const mesh &m = mf_u.linked_mesh();
-        const mesh_im &mim = *mims[0];
-
-        mesh_region rg(region);
-        m.intersect_with_mpi_region(rg);
-
-        const model_complex_plain_vector &dt = md.complex_variable(dl[1]);
-        GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for time step");
-
-        const mesh_fem *mf_rho = 0;
-        const model_complex_plain_vector *rho = 0;
-
-        if (dl.size() > 2) {
-          mf_rho = md.pmesh_fem_of_variable(dl[2]);
-          rho = &(md.complex_variable(dl[2]));
-          size_type sl = gmm::vect_size(*rho);
-          if (mf_rho) sl = sl * mf_rho->get_qdim() / mf_rho->nb_dof();
-          GMM_ASSERT1(sl == 1, "Bad format for density");
-        }
-
-        GMM_TRACE2("Mass matrix assembly for d_on_dt brick");
-        if (dl.size() > 2 && mf_rho) {
-          gmm::clear(matl[0]);
-          asm_mass_matrix_param(matl[0], mim, mf_u, *mf_rho, *rho, rg);
-          gmm::scale(matl[0], scalar_type(1) / dt[0]);
-        } else {
-          gmm::clear(matl[0]);
-          asm_mass_matrix(matl[0], mim, mf_u, rg);
-          if (dl.size() > 2) gmm::scale(matl[0], (*rho)[0] / dt[0]);
-          else gmm::scale(matl[0], scalar_type(1) / dt[0]);
-        }
-      }
-      gmm::mult(matl[0], md.complex_variable(dl[0], 1), vecl[0]);
-    }
-
-    virtual std::string declare_volume_assembly_string
-    (const model &, size_type, const model::varnamelist &,
-     const model::varnamelist &) const {
-      return std::string();
-    }
-
-    basic_d_on_dt_brick() {
-      set_flags("Basic d/dt brick", true /* is linear*/,
-                true /* is symmetric */, true /* is coercive */,
-                true /* is real */, true /* is complex */,
-                false /* compute each time */);
-    }
-
-  };
-
-  size_type add_basic_d_on_dt_brick
-  (model &md, const mesh_im &mim, const std::string &varname,
-   const std::string &dataname_dt, const std::string &dataname_rho,
-   size_type region) {
-    pbrick pbr = std::make_shared<basic_d_on_dt_brick>();
-    model::termlist tl;
-    tl.push_back(model::term_description(varname, varname, true));
-    model::varnamelist dl(1, varname);
-    dl.push_back(dataname_dt);
-    if (dataname_rho.size())
-      dl.push_back(dataname_rho);
-    return md.add_brick(pbr, model::varnamelist(1, varname), dl, tl,
-                        model::mimlist(1, &mim), region);
-  }
-
-  // ----------------------------------------------------------------------
-  //
-  // Generic second order time derivative brick. The velocity is considered
-  // as a separate data.
-  // Represents M(U^{n+1} - U^n) / (\alpha dt^2) - M V^n / (\alpha dt)
-  //
-  // ----------------------------------------------------------------------
-
-  struct basic_d2_on_dt2_brick : public virtual_brick {
-
-    mutable scalar_type old_alphadt2;
-
-    virtual void asm_real_tangent_terms(const model &md, size_type ib,
-                                        const model::varnamelist &vl,
-                                        const model::varnamelist &dl,
-                                        const model::mimlist &mims,
-                                        model::real_matlist &matl,
-                                        model::real_veclist &vecl,
-                                        model::real_veclist &,
-                                        size_type region,
-                                        build_version version) const {
-      GMM_ASSERT1(matl.size() == 1,
-                  "Basic d2/dt2 brick has one and only one term");
-      GMM_ASSERT1(mims.size() == 1,
-                  "Basic d2/dt2 brick need one and only one mesh_im");
-      GMM_ASSERT1(vl.size() == 1 && dl.size() >= 4 && dl.size() <= 5,
-                  "Wrong number of variables for basic d2/dt2 brick");
-
-      bool recompute_matrix = !((version & model::BUILD_ON_DATA_CHANGE) != 0);
-
-      recompute_matrix = recompute_matrix || md.is_var_newer_than_brick(dl[2], ib);
-      if (dl.size() > 4) recompute_matrix || md.is_var_newer_than_brick(dl[4], ib);
-
-      const model_real_plain_vector &dt = md.real_variable(dl[2]);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for time step");
-      const model_real_plain_vector &alpha = md.real_variable(dl[3]);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for parameter alpha");
-      scalar_type alphadt2 = gmm::sqr(dt[0]) * alpha[0];
-
-      if (!recompute_matrix && alphadt2 != old_alphadt2)
-        gmm::scale(matl[0], old_alphadt2/alphadt2);
-      old_alphadt2 = alphadt2;
-
-      if (recompute_matrix) {
-        const mesh_fem &mf_u = md.mesh_fem_of_variable(vl[0]);
-        const mesh &m = mf_u.linked_mesh();
-        const mesh_im &mim = *mims[0];
-        mesh_region rg(region);
-        m.intersect_with_mpi_region(rg);
-
-        const mesh_fem *mf_rho = 0;
-        const model_real_plain_vector *rho = 0;
-
-        if (dl.size() > 4) {
-          mf_rho = md.pmesh_fem_of_variable(dl[4]);
-          rho = &(md.real_variable(dl[4]));
-          size_type sl = gmm::vect_size(*rho);
-          if (mf_rho) sl = sl * mf_rho->get_qdim() / mf_rho->nb_dof();
-          GMM_ASSERT1(sl == 1, "Bad format for density");
-        }
-
-        GMM_TRACE2("Mass matrix assembly for d2_on_dt2 brick");
-        if (dl.size() > 4 && mf_rho) {
-          gmm::clear(matl[0]);
-          asm_mass_matrix_param(matl[0], mim, mf_u, *mf_rho, *rho, rg);
-          gmm::scale(matl[0], scalar_type(1) / alphadt2);
-        } else {
-          gmm::clear(matl[0]);
-          asm_mass_matrix(matl[0], mim, mf_u, rg);
-          if (dl.size() > 4) gmm::scale(matl[0], (*rho)[0] / alphadt2);
-          else gmm::scale(matl[0], scalar_type(1) / alphadt2);
-        }
-      }
-      gmm::mult(matl[0], md.real_variable(dl[0], 1), vecl[0]);
-      gmm::mult_add(matl[0], gmm::scaled(md.real_variable(dl[1], 1), dt[0]),
-                    vecl[0]);
-    }
-
-    virtual void asm_complex_tangent_terms(const model &md, size_type ib,
-                                           const model::varnamelist &vl,
-                                           const model::varnamelist &dl,
-                                           const model::mimlist &mims,
-                                           model::complex_matlist &matl,
-                                           model::complex_veclist &vecl,
-                                           model::complex_veclist &,
-                                           size_type region,
-                                           build_version version) const {
-      GMM_ASSERT1(matl.size() == 1,
-                  "Basic d2/dt2 brick has one and only one term");
-      GMM_ASSERT1(mims.size() == 1,
-                  "Basic d2/dt2 brick need one and only one mesh_im");
-      GMM_ASSERT1(vl.size() == 1 && dl.size() >= 4 && dl.size() <= 5,
-                  "Wrong number of variables for basic d2/dt2 brick");
-
-      bool recompute_matrix = !((version & model::BUILD_ON_DATA_CHANGE) != 0);
-
-      recompute_matrix = recompute_matrix || md.is_var_newer_than_brick(dl[2], ib);
-      if (dl.size() > 4) recompute_matrix || md.is_var_newer_than_brick(dl[4], ib);
-
-
-      const model_complex_plain_vector &dt = md.complex_variable(dl[2]);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for time step");
-      const model_complex_plain_vector &alpha = md.complex_variable(dl[3]);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for parameter alpha");
-      scalar_type alphadt2 = gmm::real(gmm::sqr(dt[0]) * alpha[0]);
-
-      if (!recompute_matrix && alphadt2 != old_alphadt2)
-        gmm::scale(matl[0], old_alphadt2/alphadt2);
-      old_alphadt2 = alphadt2;
-
-      if (recompute_matrix) {
-        const mesh_fem &mf_u = md.mesh_fem_of_variable(vl[0]);
-        const mesh &m = mf_u.linked_mesh();
-        const mesh_im &mim = *mims[0];
-        mesh_region rg(region);
-        m.intersect_with_mpi_region(rg);
-
-        const mesh_fem *mf_rho = 0;
-        const model_complex_plain_vector *rho = 0;
-
-        if (dl.size() > 4) {
-          mf_rho = md.pmesh_fem_of_variable(dl[4]);
-          rho = &(md.complex_variable(dl[4]));
-          size_type sl = gmm::vect_size(*rho);
-          if (mf_rho) sl = sl * mf_rho->get_qdim() / mf_rho->nb_dof();
-          GMM_ASSERT1(sl == 1, "Bad format for density");
-        }
-
-        GMM_TRACE2("Mass matrix assembly for d2_on_dt2 brick");
-        if (dl.size() > 4 && mf_rho) {
-          gmm::clear(matl[0]);
-          asm_mass_matrix_param(matl[0], mim, mf_u, *mf_rho, *rho, rg);
-          gmm::scale(matl[0], scalar_type(1) / alphadt2);
-        } else {
-          gmm::clear(matl[0]);
-          asm_mass_matrix(matl[0], mim, mf_u, rg);
-          if (dl.size() > 4) gmm::scale(matl[0], (*rho)[0] / alphadt2);
-          else gmm::scale(matl[0], scalar_type(1) / alphadt2);
-        }
-      }
-      gmm::mult(matl[0], md.complex_variable(dl[0], 1), vecl[0]);
-      gmm::mult_add(matl[0], gmm::scaled(md.complex_variable(dl[1], 1), dt[0]),
-                    vecl[0]);
-    }
-
-    virtual std::string declare_volume_assembly_string
-    (const model &, size_type, const model::varnamelist &,
-     const model::varnamelist &) const {
-      return std::string();
-    }
-
-    basic_d2_on_dt2_brick() {
-      set_flags("Basic d2/dt2 brick", true /* is linear*/,
-                true /* is symmetric */, true /* is coercive */,
-                true /* is real */, true /* is complex */,
-                false /* compute each time */);
-    }
-
-  };
-
-  size_type add_basic_d2_on_dt2_brick
-  (model &md, const mesh_im &mim, const std::string &varnameU,
-   const std::string &datanameV,
-   const std::string &dataname_dt,
-   const std::string &dataname_alpha,
-   const std::string &dataname_rho,
-   size_type region) {
-    pbrick pbr = std::make_shared<basic_d2_on_dt2_brick>();
-    model::termlist tl;
-    tl.push_back(model::term_description(varnameU, varnameU, true));
-    model::varnamelist dl(1, varnameU);
-    dl.push_back(datanameV);
-    dl.push_back(dataname_dt);
-    dl.push_back(dataname_alpha);
-    if (dataname_rho.size())
-      dl.push_back(dataname_rho);
-    return md.add_brick(pbr, model::varnamelist(1, varnameU), dl, tl,
-                        model::mimlist(1, &mim), region);
-  }
-
-
-
-  // ----------------------------------------------------------------------
-  //
-  //
-  // Standard time dispatchers
-  //
-  //
-  // ----------------------------------------------------------------------
-
-  // ----------------------------------------------------------------------
-  //
-  // theta-method dispatcher
-  //
-  // ----------------------------------------------------------------------
-
-    void theta_method_dispatcher::set_dispatch_coeff(const model &md, size_type ib) const {
-      scalar_type theta;
-      if (md.is_complex())
-        theta = gmm::real(md.complex_variable(param_names[0])[0]);
-      else
-        theta = md.real_variable(param_names[0])[0];
-      // coefficient for the matrix term
-      md.matrix_coeff_of_brick(ib) = theta;
-      // coefficient for the standard rhs
-      md.rhs_coeffs_of_brick(ib)[0] = theta;
-      // coefficient for the additional rhs
-      md.rhs_coeffs_of_brick(ib)[1] = (scalar_type(1) - theta);
-    }
-
-
-    void theta_method_dispatcher::next_real_iter
-    (const model &md, size_type ib, const model::varnamelist &vl,
-     const model::varnamelist &dl, model::real_matlist &matl,
-     std::vector<model::real_veclist> &vectl,
-     std::vector<model::real_veclist> &vectl_sym, bool first_iter) const {
-      next_iter(md, ib, vl, dl, matl, vectl, vectl_sym, first_iter);
-    }
-
-    void theta_method_dispatcher::next_complex_iter
-    (const model &md, size_type ib, const model::varnamelist &vl,
-     const model::varnamelist &dl,
-     model::complex_matlist &matl,
-     std::vector<model::complex_veclist> &vectl,
-     std::vector<model::complex_veclist> &vectl_sym,
-     bool first_iter) const {
-      next_iter(md, ib, vl, dl, matl, vectl, vectl_sym, first_iter);
-    }
-
-    void theta_method_dispatcher::asm_real_tangent_terms
-    (const model &md, size_type ib, model::real_matlist &/* matl */,
-     std::vector<model::real_veclist> &/* vectl */,
-     std::vector<model::real_veclist> &/* vectl_sym */,
-     build_version version) const
-    { md.brick_call(ib, version, 0); }
-
-    void theta_method_dispatcher::asm_complex_tangent_terms
-    (const model &md, size_type ib, model::complex_matlist &/* matl */,
-     std::vector<model::complex_veclist> &/* vectl */,
-     std::vector<model::complex_veclist> &/* vectl_sym */,
-     build_version version) const
-    { md.brick_call(ib, version, 0); }
-
-    theta_method_dispatcher::theta_method_dispatcher(const std::string &THETA)
-      : virtual_dispatcher(2) {
-      param_names.push_back(THETA);
-    }
-
-  void add_theta_method_dispatcher
-  (model &md, dal::bit_vector ibricks, const std::string &THETA) {
-    pdispatcher pdispatch = std::make_shared<theta_method_dispatcher>(THETA);
-    for (dal::bv_visitor i(ibricks); !i.finished(); ++i)
-      md.add_time_dispatcher(i, pdispatch);
-  }
-
-  void velocity_update_for_order_two_theta_method
-  (model &md, const std::string &U, const std::string &V,
-   const std::string &pdt, const std::string &ptheta) {
-
-    // V^{n+1} = (1-1/theta)*V^n + (1/theta)*(U^{n+1} - U^n)/dt
-
-    if (md.is_complex()) {
-      const model_complex_plain_vector &dt = md.complex_variable(pdt);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for time step");
-      const model_complex_plain_vector &theta = md.complex_variable(ptheta);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for parameter theta");
-
-      gmm::copy(gmm::scaled(md.complex_variable(V, 1),
-                            scalar_type(1) - scalar_type(1) / theta[0]),
-                md.set_complex_variable(V, 0));
-      gmm::add(gmm::scaled(md.complex_variable(U, 0),
-                           scalar_type(1) / (theta[0]*dt[0])),
-               md.set_complex_variable(V, 0));
-      gmm::add(gmm::scaled(md.complex_variable(U, 1),
-                           -scalar_type(1) / (theta[0]*dt[0])),
-               md.set_complex_variable(V, 0));
-    } else {
-      const model_real_plain_vector &dt = md.real_variable(pdt);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for time step");
-      const model_real_plain_vector &theta = md.real_variable(ptheta);
-      GMM_ASSERT1(gmm::vect_size(dt) == 1, "Bad format for parameter theta");
-
-      gmm::copy(gmm::scaled(md.real_variable(V, 1),
-                            scalar_type(1) - scalar_type(1) / theta[0]),
-                md.set_real_variable(V, 0));
-      gmm::add(gmm::scaled(md.real_variable(U, 0),
-                           scalar_type(1) / (theta[0]*dt[0])),
-               md.set_real_variable(V, 0));
-      gmm::add(gmm::scaled(md.real_variable(U, 1),
-                           -scalar_type(1) / (theta[0]*dt[0])),
-               md.set_real_variable(V, 0));
-    }
-  }
-
-  // ----------------------------------------------------------------------
-  //
-  // Newmark scheme dispatcher
-  //
-  // ----------------------------------------------------------------------
-
-  void velocity_update_for_Newmark_scheme
-  (model &md, size_type id2dt2b, const std::string &U, const std::string &V,
-   const std::string &pdt, const std::string &ptwobeta,
-   const std::string &pgamma) {
-
-    md.disable_brick(id2dt2b);
-
-    if (md.is_complex()) {
-      complex_type twobeta = md.complex_variable(ptwobeta)[0];
-      complex_type gamma = md.complex_variable(pgamma)[0];
-      complex_type dt = md.complex_variable(pdt)[0];
-
-      // Modification of the parameter for the theta-method.
-      if (twobeta != gamma) {
-        md.set_complex_variable(ptwobeta)[0] = gamma;
-        md.set_dispatch_coeff();  // valid the change of coefficients.
-      }
-
-      // Computation of the residual (including the linear parts).
-      md.assembly(model::BUILD_RHS_WITH_LIN);
-
-      size_type nbdof = gmm::vect_size(md.complex_variable(U));
-      model_complex_plain_vector W(nbdof), RHS(nbdof);
-      gmm::copy(gmm::sub_vector(md.complex_rhs(), md.interval_of_variable(U)),
-                RHS);
-
-      // Compute the velocity. Inversion with CG.
-      gmm::iteration iter(1e-12, 0, 100000);
-      gmm::cg(md.linear_complex_matrix_term(id2dt2b, 0),
-              W, RHS, gmm::identity_matrix(), iter);
-      GMM_ASSERT1(iter.converged(), "Velocity not well computed");
-      gmm::add(md.complex_variable(V, 1),
-               gmm::scaled(W, complex_type(1)/(twobeta*dt)),
-               md.set_complex_variable(V, 0));
-
-      // Cancel the modification of the parameter for the theta-method.
-      if (twobeta != gamma) {
-        md.set_complex_variable(ptwobeta)[0] = twobeta;
-        md.set_dispatch_coeff();  // valid the change of coefficients.
-      }
-
-
-      GMM_ASSERT1(false, "to be done");
-    } else {
-      scalar_type twobeta = md.real_variable(ptwobeta)[0];
-      scalar_type gamma = md.real_variable(pgamma)[0];
-      scalar_type dt = md.real_variable(pdt)[0];
-
-
-
-      // Modification of the parameter for the theta-method.
-      if (twobeta != gamma) {
-        md.set_real_variable(ptwobeta)[0] = gamma;
-        md.set_dispatch_coeff();  // valid the change of coefficients.
-      }
-
-      // Computation of the residual (including the linear parts).
-      md.assembly(model::BUILD_RHS_WITH_LIN);
-
-      size_type nbdof = gmm::vect_size(md.real_variable(U));
-      model_real_plain_vector W(nbdof), RHS(nbdof);
-      gmm::copy(gmm::sub_vector(md.real_rhs(), md.interval_of_variable(U)),
-                RHS);
-
-      // Compute the velocity. Inversion with CG.
-      gmm::iteration iter(1e-12, 0, 100000);
-      gmm::cg(md.linear_real_matrix_term(id2dt2b, 0),
-              W, RHS, gmm::identity_matrix(), iter);
-      GMM_ASSERT1(iter.converged(), "Velocity not well computed");
-      gmm::add(md.real_variable(V, 1),
-               gmm::scaled(W, scalar_type(1)/(twobeta*dt)),
-               md.set_real_variable(V, 0));
-
-      // Cancel the modification of the parameter for the theta-method.
-      if (twobeta != gamma) {
-        md.set_real_variable(ptwobeta)[0] = twobeta;
-        md.set_dispatch_coeff();  // valid the change of coefficients.
-      }
-
-    }
-    md.enable_brick(id2dt2b);
-  }
-
-
-  // ----------------------------------------------------------------------
-  //
-  // midpoint dispatcher
-  //
-  // ----------------------------------------------------------------------
-
-
-  class midpoint_dispatcher : public virtual_dispatcher {
-
-    gmm::uint64_type id_num;
-
-  public :
-
-    typedef model::build_version build_version;
-
-    void set_dispatch_coeff(const model &md, size_type ib) const {
-      md.matrix_coeff_of_brick(ib) = scalar_type(1)/scalar_type(2);
-      md.rhs_coeffs_of_brick(ib)[0] = scalar_type(1);
-      md.rhs_coeffs_of_brick(ib)[1] = scalar_type(1)/scalar_type(2);
-    }
-
-    template <typename MATLIST, typename VECTLIST>
-    inline void next_iter(const model &md, size_type ib,
-                          const model::varnamelist &vl,
-                          const model::varnamelist &dl,
-                          MATLIST &/* matl */,
-                          VECTLIST &vectl, VECTLIST &vectl_sym,
-                          bool first_iter) const {
-
-      pbrick pbr = md.brick_pointer(ib);
-
-      if (first_iter) { // For the moment, temporaries are deleted by
-        // model::first_iter before the call to virtual_dispatcher::next_iter
-        if (!(pbr->is_linear()))
-          md.add_temporaries(vl, id_num); // add temporaries for all variables
-        md.add_temporaries(dl, id_num); // add temporaries for versionned data
-        for (auto &&v : vectl[1]) gmm::clear(v);
-        for (auto &&v : vectl_sym[1]) gmm::clear(v);
-      }
-
-      if (pbr->is_linear()) { // If the problem is linear, add the term
-        // coming from the previous iteration as a second rhs.
-        // This rhs is only used for this.
-        if (first_iter) md.update_brick(ib, model::BUILD_RHS);
-        for (auto &&v : vectl[1]) gmm::clear(v);
-        for (auto &&v : vectl_sym[1]) gmm::clear(v);
-        md.linear_brick_add_to_rhs(ib, 1, 0);
-      }
-    }
-
-    void next_real_iter
-    (const model &md, size_type ib, const model::varnamelist &vl,
-     const model::varnamelist &dl, model::real_matlist &matl,
-     std::vector<model::real_veclist> &vectl,
-     std::vector<model::real_veclist> &vectl_sym, bool first_iter) const {
-      next_iter(md, ib, vl, dl, matl, vectl, vectl_sym, first_iter);
-    }
-
-    void next_complex_iter
-    (const model &md, size_type ib, const model::varnamelist &vl,
-     const model::varnamelist &dl,
-     model::complex_matlist &matl,
-     std::vector<model::complex_veclist> &vectl,
-     std::vector<model::complex_veclist> &vectl_sym,
-     bool first_iter) const {
-      next_iter(md, ib, vl, dl, matl, vectl, vectl_sym, first_iter);
-    }
-
-    void asm_real_tangent_terms
-    (const model &md, size_type ib, model::real_matlist &/* matl */,
-     std::vector<model::real_veclist> &vectl,
-     std::vector<model::real_veclist> &vectl_sym,
-     build_version version) const {
-
-      scalar_type half = scalar_type(1)/scalar_type(2);
-      pbrick pbr = md.brick_pointer(ib);
-      size_type ind;
-
-      const model::varnamelist &vl = md.varnamelist_of_brick(ib);
-      const model::varnamelist &dl = md.datanamelist_of_brick(ib);
-
-      if (!(pbr->is_linear())) { // compute the mean variables
-        for (size_type i = 0; i < vl.size(); ++i) {
-          bool is_uptodate = md.temporary_uptodate(vl[i], id_num, ind);
-          if (!is_uptodate && ind != size_type(-1))
-            gmm::add(gmm::scaled(md.real_variable(vl[i], 0), half),
-                     gmm::scaled(md.real_variable(vl[i], 1), half),
-                     md.set_real_variable(vl[i], ind));
-          md.set_default_iter_of_variable(vl[i], ind);
-        }
-      }
-
-      // compute the mean data
-      for (size_type i = 0; i < dl.size(); ++i) {
-        bool is_uptodate = md.temporary_uptodate(dl[i], id_num, ind);
-        if (!is_uptodate && ind != size_type(-1)) {
-          gmm::add(gmm::scaled(md.real_variable(dl[i], 0), half),
-                   gmm::scaled(md.real_variable(dl[i], 1), half),
-                   md.set_real_variable(dl[i], ind));
-        }
-        md.set_default_iter_of_variable(dl[i], ind);
-      }
-
-      // call the brick for the mid-time step.
-      md.brick_call(ib, version, 0);
-      if (pbr->is_linear()) { // update second rhs (is updated by next_iter
-        // but the call to the brick may have changed the matrices.
-        for (auto &&v : vectl[1]) gmm::clear(v);
-        for (auto &&v : vectl_sym[1]) gmm::clear(v);
-        md.linear_brick_add_to_rhs(ib, 1, 1);
-      }
-
-      md.reset_default_iter_of_variables(dl);
-      if (!(pbr->is_linear()))
-        md.reset_default_iter_of_variables(vl);
-    }
-
-    virtual void asm_complex_tangent_terms
-    (const model &md, size_type ib, model::complex_matlist &/* matl */,
-     std::vector<model::complex_veclist> &vectl,
-     std::vector<model::complex_veclist> &vectl_sym,
-     build_version version) const {
-
-      scalar_type half = scalar_type(1)/scalar_type(2);
-      pbrick pbr = md.brick_pointer(ib);
-      size_type ind;
-
-      const model::varnamelist &vl = md.varnamelist_of_brick(ib);
-      const model::varnamelist &dl = md.datanamelist_of_brick(ib);
-
-      if (!(pbr->is_linear())) { // compute the mean variables
-        for (size_type i = 0; i < vl.size(); ++i) {
-          bool is_uptodate = md.temporary_uptodate(vl[i], id_num, ind);
-          if (!is_uptodate && ind != size_type(-1))
-            gmm::add(gmm::scaled(md.complex_variable(vl[i], 0), half),
-                     gmm::scaled(md.complex_variable(vl[i], 1), half),
-                     md.set_complex_variable(vl[i], ind));
-          md.set_default_iter_of_variable(vl[i], ind);
-        }
-      }
-
-      // compute the mean data
-      for (size_type i = 0; i < dl.size(); ++i) {
-        bool is_uptodate = md.temporary_uptodate(dl[i], id_num, ind);
-        if (!is_uptodate && ind != size_type(-1)) {
-          gmm::add(gmm::scaled(md.complex_variable(dl[i], 0), half),
-                   gmm::scaled(md.complex_variable(dl[i], 1), half),
-                   md.set_complex_variable(dl[i], ind));
-        }
-        md.set_default_iter_of_variable(dl[i], ind);
-      }
-
-      // call the brick for the mid-time step.
-      md.brick_call(ib, version, 0);
-      if (pbr->is_linear()) { // update second rhs (is updated by next_iter
-        // but the call to the brick may have changed the matrices.
-        for (auto &&v : vectl[1]) gmm::clear(v);
-        for (auto &&v : vectl_sym[1]) gmm::clear(v);
-        md.linear_brick_add_to_rhs(ib, 1, 1);
-      }
-
-      md.reset_default_iter_of_variables(dl);
-      if (!(pbr->is_linear()))
-        md.reset_default_iter_of_variables(vl);
-    }
-
-    midpoint_dispatcher() : virtual_dispatcher(2)
-    { id_num = act_counter(); }
-
-  };
-
-  void add_midpoint_dispatcher(model &md, dal::bit_vector ibricks) {
-    pdispatcher pdispatch = std::make_shared<midpoint_dispatcher>();
-    for (dal::bv_visitor i(ibricks); !i.finished(); ++i)
-      md.add_time_dispatcher(i, pdispatch);
   }
 
 

@@ -62,27 +62,26 @@ The main useful methods on a |mo| object are
 
    A boolean which says if the model deals with real or complex unknowns and data.
 
-.. cpp:function:: getfem::model::add_fixed_size_variable(name, size, niter=1)
+.. cpp:function:: getfem::model::add_fixed_size_variable(name, size)
 
    Add a variable of fixed size. ``name`` is a string which designate the
-   variable. ``niter`` is the number of copy of the variable.
+   variable.
 
-.. cpp:function:: getfem::model::add_fixed_size_variable(name, sizes, niter=1)
+.. cpp:function:: getfem::model::add_fixed_size_variable(name, sizes)
 
    Add a variable of fixed size. ``name`` is a string which designate the
    variable. ``sizes`` is a vector of dimension for matrix or tensor fixed
-   size variables. ``niter`` is the number of copy of the variable.
+   size variables.
 
-.. cpp:function:: getfem::model::add_fixed_size_data(name, size, niter=1)
+.. cpp:function:: getfem::model::add_fixed_size_data(name, size)
 
    Add a data of fixed size. ``name`` is a string which designate the data.
-   ``niter`` is the number of copy of the data.
 
-.. cpp:function:: getfem::model::add_fixed_size_data(name, sizes, niter=1)
+.. cpp:function:: getfem::model::add_fixed_size_data(name, sizes)
 
    Add a data of fixed size. ``name`` is a string which designate the data.
    ``sizes`` is a vector of dimension for matrix or tensor fixed
-   size variables. ``niter`` is the number of copy of the data.
+   size variables.
 
 .. cpp:function:: getfem::model::add_initialized_fixed_size_data(name, V)
 
@@ -94,11 +93,10 @@ The main useful methods on a |mo| object are
    Add a data of size 1 initialized with the given scalar value ``e``. ``name`` is
    a string which designate the data.
 
-.. cpp:function:: getfem::model::add_fem_variable(name, mf, niter=1)
+.. cpp:function:: getfem::model::add_fem_variable(name, mf)
 
    Add a variable being the dofs of a finite element method ``mf``. ``name`` is a
-   string which designate the variable. ``niter`` is the number of copy of the
-   variable.
+   string which designate the variable.
 
 .. cpp:function:: getfem::model::add_filtered_fem_variable(name, mf, region)
 
@@ -111,18 +109,17 @@ The main useful methods on a |mo| object are
    object will be used. The method ``mesh_fem_of_variable('name')`` allows to
    access to the ``partial_mesh_fem`` built. 
 
-.. cpp:function:: getfem::model::add_fem_data(name, mf, niter=1)
+.. cpp:function:: getfem::model::add_fem_data(name, mf, qdim=1)
 
    Add a data being the dofs of a finite element method ``mf``. ``name`` is a
-   string which designate the data. ``niter`` is the number of copy of the data.
+   string which designate the data.
 
-.. cpp:function:: getfem::model::add_initialized_fem_data(name, mf, V, niter=1)
+.. cpp:function:: getfem::model::add_initialized_fem_data(name, mf, V)
 
    Add a data being the dofs of a finite element method ``mf`` initialized with
    the given vector ``V``. ``name`` is a string which designate the data.
-   ``niter`` is the number of copy of the data.
 
-.. cpp:function:: getfem::model::add_multiplier(name, mf, primal_name, niter=1)
+.. cpp:function:: getfem::model::add_multiplier(name, mf, primal_name)
 
    Add a special variable linked to the finite element method ``mf`` and being a
    multiplier for certain constraints (Dirichlet condition for instance) on a
@@ -132,8 +129,7 @@ The main useful methods on a |mo| object are
    to the bricks having a term linking the multiplier and the primal variable is
    done and a special algorithm is called to extract independent constraints. This
    algorithm is optimized for boundary multipliers (see gmm::range_basis). Use it
-   with care for volumic multipliers. ``niter`` is the number of copy of the
-   variable. Note that for complex terms, only
+   with care for volumic multipliers. Note that for complex terms, only
    the real part is considered to filter the multiplier.
 
 .. cpp:function:: getfem::model::add_im_variable(name, imd)
@@ -159,11 +155,11 @@ The main useful methods on a |mo| object are
    The data can be scalar-valued, vector-valued or tensor-valued depending on
    the dimension of imd.
 
-.. cpp:function:: getfem::model::real_variable(name, niter=1)
+.. cpp:function:: getfem::model::real_variable(name)
 
    Gives the access to the vector value of a variable or data. Real version.
 
-.. cpp:function:: getfem::model::complex_variable(name, niter=1)
+.. cpp:function:: getfem::model::complex_variable(name)
 
    Gives the access to the vector value of a variable or data. Complex version.
 
