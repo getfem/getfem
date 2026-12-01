@@ -94,7 +94,7 @@
     <para>There are two kinds of getfem-matlab objects:</para>
     <itemizedlist>
       <listitem>
-	<para> static ones, which can not be deleted: ELTM, FEM, INTEG, GEOTRANS and CVSTRUCT. Hopefully their memory consumption is very low.</para>
+	<para> static ones, which can not be deleted: FEM, INTEG, GEOTRANS and CVSTRUCT. Hopefully their memory consumption is very low.</para>
       </listitem>
       <listitem>
 	<para> dynamic ones, which can be destroyed, and are handled by the gf_workspace function: MESH, MESHFEM, MESHIM, SLICE, SPMAT, PRECOND. </para>

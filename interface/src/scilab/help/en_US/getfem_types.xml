@@ -142,13 +142,6 @@
       </varlistentry>
 
       <varlistentry>
-        <term>eltm</term>
-        <listitem>
-          <para>elementary matrix descriptor (or gfEltm object)</para>
-        </listitem>
-      </varlistentry>
-
-      <varlistentry>
         <term>integ</term>
         <listitem>
           <para>integration method descriptor (or gfInteg object)</para>
