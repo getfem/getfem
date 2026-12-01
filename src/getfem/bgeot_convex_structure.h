@@ -213,10 +213,6 @@ namespace bgeot {
   /// Give a pointer on the 3D quadratic incomplete pyramid structure.
   pconvex_structure pyramid_Q2_incomplete_structure();
 
-  IS_DEPRECATED inline pconvex_structure
-  prism_structure(dim_type nc) { return prism_P1_structure(nc); }
-  IS_DEPRECATED inline pconvex_structure
-  pyramid_structure(short_type k) { return pyramid_QK_structure(k); }
 
 
   /** Simplex structure with the Lagrange grid of degree k.

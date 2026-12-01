@@ -198,8 +198,6 @@ namespace bgeot {
         @param s the resulting ind_set.
      */
     void neighbors_of_convex(size_type ic, short_type f, ind_set &s) const;
-    void neighbours_of_convex(size_type ic, short_type f, ind_set &s) const
-      IS_DEPRECATED { neighbors_of_convex(ic, f, s); }
 
     /** Return in s a list of neighbors of a given convex sharing the
         intersection of a given list of faces
@@ -210,18 +208,12 @@ namespace bgeot {
     void neighbors_of_convex(size_type ic,
                              const std::vector<short_type> &ftab,
                              ind_set &s) const;
-    void neighbours_of_convex(size_type ic,
-                              const std::vector<short_type> &ftab,
-                              ind_set &s) const IS_DEPRECATED
-    { neighbors_of_convex(ic, ftab, s); }
 
     /** Return a list of neighbors of a given convex.
         @param ic the convex id.
         @param  s the resulting ind_set.
     */
     void neighbors_of_convex(size_type ic, ind_set &s) const;
-    void neighbours_of_convex(size_type ic, ind_set &s) const
-      IS_DEPRECATED { neighbors_of_convex(ic, s); }
 
     /** Return a neighbor convex of a given convex face.
         @param ic the convex id.
@@ -230,8 +222,6 @@ namespace bgeot {
         the index of the first neighbor found otherwise.
     */
     size_type neighbor_of_convex(size_type ic, short_type f) const;
-    size_type neighbour_of_convex(size_type ic, short_type f) const
-      IS_DEPRECATED { return neighbor_of_convex(ic, f); }
 
     /**Return a face of the neighbouring element that is adjacent to the
        given face
@@ -244,8 +234,6 @@ namespace bgeot {
 
     bool is_convex_having_neighbor(size_type ic, short_type f) const
     { return (neighbor_of_convex(ic, f) != size_type(-1)); }
-    bool is_convex_having_neighbour(size_type ic, short_type f) const
-    IS_DEPRECATED { return (neighbor_of_convex(ic, f) != size_type(-1)); }
 
     /** Convex ID of the first convex attached to the point ip. */
     size_type first_convex_of_point(size_type ip) const

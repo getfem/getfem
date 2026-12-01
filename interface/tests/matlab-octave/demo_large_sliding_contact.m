@@ -35,7 +35,6 @@ nonlinear_elasticity = false;
 max_iter = 100;
 draw_mesh = false;
 do_plot = true;
-generic_assembly_contact_brick = true;
 
 switch(test_case)
   case {0,1}
@@ -364,28 +363,23 @@ for nit=1:20
 
     hold on
     
-    if (generic_assembly_contact_brick)
-      slpt = gf_model_get(md, 'interpolation', 'X+u1', im1_nodes, mesh1, CONTACT_BOUNDARY1);
-      expr1 = sprintf('Interpolate_filter(%s, Interpolate(X,%s), 2) + Interpolate_filter(%s, X+u1, 0)', contact_trans, contact_trans, contact_trans);
-      mapt = gf_model_get(md, 'interpolation', expr1, im1_nodes, mesh1, CONTACT_BOUNDARY1);
-      expr2 = sprintf('Interpolate_filter(%s, Interpolate(X,%s)+Interpolate(%s,%s), 1)', contact_trans, contact_trans, u_group, contact_trans);
-      mapt = mapt + gf_model_get(md, 'interpolation', expr2, im1_nodes, mesh1, CONTACT_BOUNDARY1);
-    
-      nbpt = size(slpt,2)/N;
-      mapt = reshape(mapt, N, nbpt);
-      slpt = reshape(slpt, N, nbpt);
-      indx = [];
-      for i = 1:nbpt
-        if (norm(slpt(:,i) - mapt(:,i)) > 1E-10)
-            indx = [indx, i];
-        end
+    slpt = gf_model_get(md, 'interpolation', 'X+u1', im1_nodes, mesh1, CONTACT_BOUNDARY1);
+    expr1 = sprintf('Interpolate_filter(%s, Interpolate(X,%s), 2) + Interpolate_filter(%s, X+u1, 0)', contact_trans, contact_trans, contact_trans);
+    mapt = gf_model_get(md, 'interpolation', expr1, im1_nodes, mesh1, CONTACT_BOUNDARY1);
+    expr2 = sprintf('Interpolate_filter(%s, Interpolate(X,%s)+Interpolate(%s,%s), 1)', contact_trans, contact_trans, u_group, contact_trans);
+    mapt = mapt + gf_model_get(md, 'interpolation', expr2, im1_nodes, mesh1, CONTACT_BOUNDARY1);
+  
+    nbpt = size(slpt,2)/N;
+    mapt = reshape(mapt, N, nbpt);
+    slpt = reshape(slpt, N, nbpt);
+    indx = [];
+    for i = 1:nbpt
+      if (norm(slpt(:,i) - mapt(:,i)) > 1E-10)
+          indx = [indx, i];
       end
-      mapt = mapt(:, indx);
-      slpt = slpt(:, indx);
-    else    
-      slpt = gf_multi_contact_frame_get(mcff, 'slave points');
-      mapt = gf_multi_contact_frame_get(mcff, 'master points');
     end
+    mapt = mapt(:, indx);
+    slpt = slpt(:, indx);
   
     if (N == 2)
       line([slpt(1,:); mapt(1,:)], [slpt(2,:); mapt(2,:)], 'Color', 'blue');

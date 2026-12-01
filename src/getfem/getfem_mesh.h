@@ -436,7 +436,6 @@ namespace getfem {
     }
     /** Return true if the region of index 's' exists in the mesh */
     bool has_region(size_type s) const { return valid_cvf_sets[s]; }
-    void add_face_to_set(size_type s, size_type c, short_type f) IS_DEPRECATED;
     const dal::bit_vector &regions_index() const { return valid_cvf_sets; }
 
     /*
@@ -542,10 +541,6 @@ namespace getfem {
   /* Dummy mesh for default parameter of functions. */
   const mesh &dummy_mesh();
 
-
-  inline void APIDECL mesh::add_face_to_set(size_type s, size_type c, short_type f) {
-    region(s).add(c,f);
-  }
 
   /**
    * build a N+1 dimensions mesh from a N-dimensions mesh by extrusion.

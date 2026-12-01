@@ -225,8 +225,6 @@ namespace bgeot {
   pgeometric_trans APIDECL Q2_incomplete_geotrans(dim_type nc);
   pgeometric_trans APIDECL prism_incomplete_P2_geotrans();
   pgeometric_trans APIDECL pyramid_QK_geotrans(short_type k);
-  IS_DEPRECATED inline pgeometric_trans APIDECL
-  pyramid_geotrans(short_type k) { return pyramid_QK_geotrans(k); }
   pgeometric_trans APIDECL pyramid_Q2_incomplete_geotrans();
 
   pgeometric_trans APIDECL default_trans_of_cvs(pconvex_structure);

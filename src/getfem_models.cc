@@ -40,8 +40,6 @@ namespace getfem {
     time_integration = 0; init_step = false;
     set_time_step(scalar_type(1)); // (the data "timestep", from the start)
     add_interpolate_transformation
-      ("neighbour_elt", interpolate_transformation_neighbor_instance());
-    add_interpolate_transformation
       ("neighbor_element", interpolate_transformation_neighbor_instance());
 
     ga_tree tree1;
