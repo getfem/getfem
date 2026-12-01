@@ -129,9 +129,8 @@ The following operations are interfaced::
 
 Of course, it is not difficult to interface another operation if needed.
 
-The following interface does not correspond to an algorithm existing in |gmm|:
-
-The interface to ``gesvd`` (singular value decomposition)::
+The interface to ``gesvd`` (singular value decomposition, a native version
+is also available in ``gmm/gmm_dense_qr.h``)::
 
    svd(dense_matrix<T> &X, dense_matrix<T> &U,
        dense_matrix<T> &Vt, std::vector<T> sigma);

@@ -916,7 +916,137 @@ namespace gmm {
   }
 
 
+
+  /* ********************************************************************* */
+  /*    Singular value decomposition (one-sided Jacobi method).            */
+  /* ********************************************************************* */
+
+  /** Singular value decomposition X = U diag(sigma) Vtransposed of a dense
+      m x n matrix (real or complex). U (m x m) and Vtransposed (n x n) are
+      unitary, Vtransposed is the conjugate transpose of the matrix of the
+      right singular vectors and sigma contains the min(m,n) singular values
+      in decreasing order (same output as the Lapack ?gesvd based version).
+
+      Native implementation using the one-sided Jacobi method (Hestenes),
+      which is very accurate (small singular values are computed with a high
+      relative accuracy) and well suited for small and medium size matrices.
+  */
+  template <typename T>
+  void svd(const dense_matrix<T> &X, dense_matrix<T> &U,
+           dense_matrix<T> &Vtransposed,
+           std::vector<typename number_traits<T>::magnitude_type> &sigma) {
+    typedef typename number_traits<T>::magnitude_type R;
+    const size_type m = mat_nrows(X), n = mat_ncols(X);
+
+    if (m < n) { // X^H = V diag(sigma) U^H
+      dense_matrix<T> Xh(n, m), U2, Vt2;
+      for (size_type i = 0; i < m; ++i)
+        for (size_type j = 0; j < n; ++j)
+          Xh(j, i) = gmm::conj(X(i, j));
+      svd(Xh, U2, Vt2, sigma);
+      resize(U, m, m); resize(Vtransposed, n, n);
+      for (size_type i = 0; i < m; ++i)
+        for (size_type j = 0; j < m; ++j)
+          U(i, j) = gmm::conj(Vt2(j, i));
+      for (size_type i = 0; i < n; ++i)
+        for (size_type j = 0; j < n; ++j)
+          Vtransposed(i, j) = gmm::conj(U2(j, i));
+      return;
+    }
+
+    dense_matrix<T> A(X), V(n, n);
+    gmm::copy(identity_matrix(), V);
+    const R eps = std::numeric_limits<R>::epsilon();
+    const R tol = R(m) * eps;
+    // Columns of squared norm below this threshold are numerically zero
+    // and are not rotated anymore (rank deficient matrices).
+    const R negligible = gmm::abs_sqr(eps * mat_euclidean_norm(X));
+
+    // Jacobi sweeps: orthogonalization of the columns of A = X V
+    for (size_type sweep = 0; ; ++sweep) {
+      GMM_ASSERT1(sweep < 100, "SVD: Jacobi method failed to converge");
+      bool converged = true;
+      for (size_type p = 0; p+1 < n; ++p) {
+        T *ap = &A(0, p), *vp = &V(0, p);
+        for (size_type q = p+1; q < n; ++q) {
+          T *aq = &A(0, q), *vq = &V(0, q);
+          R alpha(0), beta(0); T gamma(0);
+          for (size_type i = 0; i < m; ++i) {
+            alpha += gmm::abs_sqr(ap[i]); beta += gmm::abs_sqr(aq[i]);
+            gamma += gmm::conj(ap[i]) * aq[i];
+          }
+          R g = std::abs(gamma); // (std::abs avoids underflow for complex)
+          if (g == R(0) || alpha <= negligible || beta <= negligible
+              || g <= tol * gmm::sqrt(alpha) * gmm::sqrt(beta))
+            continue;
+          converged = false;
+          // Rotation making columns p and q orthogonal. The phase
+          // e = gamma/|gamma| makes the problem real.
+          T ce = gmm::conj(gamma) * (R(1) / g);
+          R zeta = (beta - alpha) / (R(2)*g);
+          R t = R(1) / (gmm::abs(zeta) + gmm::sqrt(R(1) + zeta*zeta));
+          if (zeta < R(0)) t = -t;
+          R c = R(1) / gmm::sqrt(R(1) + t*t), s = c*t;
+          for (size_type i = 0; i < m; ++i) {
+            T x = ap[i], y = ce * aq[i];
+            ap[i] = c*x - s*y; aq[i] = s*x + c*y;
+          }
+          for (size_type i = 0; i < n; ++i) {
+            T x = vp[i], y = ce * vq[i];
+            vp[i] = c*x - s*y; vq[i] = s*x + c*y;
+          }
+        }
+      }
+      if (converged) break;
+    }
+
+    // Singular values sorted in decreasing order
+    std::vector<R> nrm(n);
+    for (size_type j = 0; j < n; ++j) nrm[j] = vect_norm2(mat_col(A, j));
+    std::vector<size_type> ind(n);
+    for (size_type j = 0; j < n; ++j) ind[j] = j;
+    std::stable_sort(ind.begin(), ind.end(),
+                     [&nrm](size_type i, size_type j)
+                     { return nrm[i] > nrm[j]; });
+
+    sigma.resize(n);
+    resize(U, m, m); gmm::clear(U);
+    resize(Vtransposed, n, n);
+    size_type r = 0; // number of nonzero singular values
+    for (size_type k = 0; k < n; ++k) {
+      size_type j = ind[k];
+      sigma[k] = nrm[j];
+      for (size_type i = 0; i < n; ++i)
+        Vtransposed(k, i) = gmm::conj(V(i, j));
+      if (nrm[j] > std::numeric_limits<R>::min()
+          && gmm::abs_sqr(nrm[j]) > negligible) {
+        for (size_type i = 0; i < m; ++i) U(i, k) = A(i, j) / T(nrm[j]);
+        ++r;
+      }
+    }
+
+    // Completion of U to an orthonormal basis (null singular values and
+    // m > n) by Gram-Schmidt orthogonalization of the canonical vectors.
+    std::vector<T> w(m);
+    for (size_type k = 0; r < m && k < m; ++k) {
+      gmm::clear(w); w[k] = T(1);
+      for (size_type pass = 0; pass < 2; ++pass)
+        for (size_type j = 0; j < r; ++j) {
+          T a = gmm::conj(U(k, j)); // (U_j)^H e_k, then reorthogonalization
+          if (pass == 1) {
+            a = T(0);
+            for (size_type i = 0; i < m; ++i) a += gmm::conj(U(i, j)) * w[i];
+          }
+          for (size_type i = 0; i < m; ++i) w[i] -= a * U(i, j);
+        }
+      R nw = vect_norm2(w);
+      if (nw > R(1) / (R(2) * gmm::sqrt(R(m)))) {
+        for (size_type i = 0; i < m; ++i) U(i, r) = w[i] / T(nw);
+        ++r;
+      }
+    }
+  }
+
 }
 
 #endif
-

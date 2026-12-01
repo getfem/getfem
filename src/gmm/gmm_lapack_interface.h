@@ -523,13 +523,8 @@ inline void schur(const dense_matrix<T> &A, dense_matrix<T> &S,
                   dense_matrix<T> &Q)
 { implicit_qr_schur(A, S, Q); }
 
-template <typename BLAS_TYPE>
-inline void svd(dense_matrix<BLAS_TYPE> &, dense_matrix<BLAS_TYPE> &,
-         dense_matrix<BLAS_TYPE> &, std::vector<BLAS_TYPE> &)
-{
-  GMM_ASSERT1(false, "Use of function svd(X,U,Vtransposed,sigma) requires GetFEM "
-                     "to be built with Lapack");
-}
+// The native replacement of the Lapack ?gesvd based singular value
+// decomposition svd(X, U, Vtransposed, sigma) is in gmm_dense_qr.h
 
 }// namespace gmm
 

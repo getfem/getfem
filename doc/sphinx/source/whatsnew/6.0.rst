@@ -90,3 +90,10 @@ The main changes are:
 
    * Interface: the model commands ``'first iter'`` and ``'next iter'`` and
      the ``ind_iter`` argument of ``'brick term rhs'`` have been removed.
+
+   * BLAS and Lapack are now optional in the cmake build (option
+     ``ENABLE_BLAS``, ``ON`` by default). Without them, native C++
+     replacements are used in gmm and |gf|. A native singular value
+     decomposition (``gmm::svd``, one-sided Jacobi method) has been added,
+     so that the BDM elements of degree greater than 2 are no longer
+     restricted to builds with Lapack.

@@ -31,6 +31,12 @@ The following procedures are available in the file ``gmm/gmm\_dense\_qr.h`` for 
   symmetric_qr_algorithm(M, eigval, eigvect, double tol = 1E-16) // idem,
      // compute additionally the eigenvectors in the matrix eigvect.
 
+  svd(M, U, Vt, sigma) // singular value decomposition M = U diag(sigma) Vt
+     // (one-sided Jacobi method). U and Vt are unitary and sigma contains
+     // the singular values in decreasing order. When the Lapack interface is
+     // used, the Lapack version (gesvd) is called for dense_matrix of float,
+     // double and complex types.
+
 
 
 `Remark`: The computation of eigenvectors for non hermitian matrices is not yet implemented. You can use for the moment the functions ``geev_interface_left`` and ``geev_interface_right`` from the LAPACK interface (see ``gmm/gmm_lapack_interface.h``). These LAPACK functions compute right and left eigenvectors.

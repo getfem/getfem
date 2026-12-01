@@ -42,6 +42,9 @@ option(ENABLE_SUPERLU "Enable SuperLU support" ON) # might be turned off by cmak
 option(ENABLE_MUMPS "Enable MUMPS support" ON)     # might be turned off by cmake if MUMPS is not found
 # Configure option for the ARPACK-ng eigensolver (gmm_arpack_interface.h)
 option(ENABLE_ARPACK "Enable ARPACK-ng support" ON) # might be turned off by cmake if ARPACK-ng is not found
+# Configure option for using BLAS and Lapack in the dense linear algebra of gmm
+# and GetFEM (native C++ replacements are used otherwise)
+option(ENABLE_BLAS "Use BLAS and Lapack for the dense linear algebra" ON)
 # Configure option for forcing single threaded BLAS at runtime (requires the dl library)
 option(ENABLE_FORCE_SINGLETHREAD_BLAS "Enable switching to singlethreaded blas at runtime" ON)
 option(GENERATE_GETFEM_IM_LIST_H "Run perl script that (re-)generates header file with integration methods" ON)
@@ -663,12 +666,13 @@ if(ENABLE_OPENMP)
   endif()
 endif()
 
-# in the cmake build, BLAS and Lapack are hard requirements
-find_package(BLAS REQUIRED)
-find_package(LAPACK REQUIRED)
-target_link_libraries(libgetfem PUBLIC ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
-set(GMM_USES_BLAS 1)
-set(GMM_USES_LAPACK 1)
+if(ENABLE_BLAS)
+  find_package(BLAS REQUIRED)
+  find_package(LAPACK REQUIRED)
+  target_link_libraries(libgetfem PUBLIC ${BLAS_LIBRARIES} ${LAPACK_LIBRARIES})
+  set(GMM_USES_BLAS 1)
+  set(GMM_USES_LAPACK 1)
+  message(STATUS "Building with BLAS and Lapack for the dense linear algebra")
 
 # Check the Fortran ABI of the BLAS for functions returning a value
 if(NOT CMAKE_CROSSCOMPILING)
@@ -703,6 +707,21 @@ int main() {
   return (std::fabs(d-7.) < 1e-5 && std::fabs(n-5.) < 1e-5) ? 0 : 1;
 }" GMM_BLAS_RETURN_REAL_AS_DOUBLE)
   unset(CMAKE_REQUIRED_LIBRARIES)
+endif()
+else()
+  message("Building without BLAS and Lapack for the dense linear algebra")
+  # The external solvers (MUMPS, SuperLU, ARPACK) generally still need them.
+  # They are linked if found, but not used by gmm and GetFEM themselves.
+  if(ENABLE_MUMPS OR ENABLE_SUPERLU OR ENABLE_ARPACK)
+    find_package(BLAS)
+    find_package(LAPACK)
+    if(BLAS_FOUND)
+      target_link_libraries(libgetfem PUBLIC ${BLAS_LIBRARIES})
+    endif()
+    if(LAPACK_FOUND)
+      target_link_libraries(libgetfem PUBLIC ${LAPACK_LIBRARIES})
+    endif()
+  endif()
 endif()
 
 if(ENABLE_QHULL)
@@ -749,6 +768,7 @@ message(STATUS "  ENABLE_OPENMP: ${ENABLE_OPENMP}")
 message(STATUS "  ENABLE_SUPERLU: ${ENABLE_SUPERLU}")
 message(STATUS "  ENABLE_MUMPS: ${ENABLE_MUMPS}")
 message(STATUS "  ENABLE_QHULL: ${ENABLE_QHULL}")
+message(STATUS "  ENABLE_BLAS: ${ENABLE_BLAS}")
 message(STATUS "  ENABLE_FORCE_SINGLETHREAD_BLAS: ${ENABLE_FORCE_SINGLETHREAD_BLAS}")
 message(STATUS "GetFEM version ${GETFEM_VERSION}")
 

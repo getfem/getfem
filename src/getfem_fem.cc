@@ -2295,20 +2295,21 @@ namespace getfem {
     }
 
     if (k > 2) { // Completing the base with an orthogonal base of the kernel
-#     if defined(GMM_USES_LAPACK)
-      base_vector EIG(nddl);
+      // The first ipoint rows of A are linearly independent and the other
+      // ones vanish. The kernel of A is spanned by the right singular
+      // vectors corresponding to the nddl-ipoint last singular values.
+      std::vector<scalar_type> EIG(nddl);
       base_matrix U(nddl, nddl), V(nddl, nddl), AA(A);
       gmm::svd(AA, U, V, EIG);
+      GMM_ASSERT1(ipoint > 0 && EIG[ipoint-1] > 1E-10 * EIG[0]
+                  && (ipoint == nddl || EIG[ipoint] < 1E-10 * EIG[0]),
+                  "BDMk : unexpected rank of the dof matrix");
       gmm::clean(V, 1E-14);
 
-      for (size_type i = 0; i < nddl; ++i)
-        if (gmm::abs(EIG[i]) < 1E-16) {
-          gmm::copy(gmm::mat_row(V, i), gmm::mat_row(A, ipoint));
-          add_node(ipk_center_dof(nc, ipoint), barycenter); ++ipoint;
-        }
-#     else
-      GMM_ASSERT2(false, "You need Lapack to useget BDMk with k > 2");
-#     endif
+      for (; ipoint < nddl; ++ipoint) {
+        gmm::copy(gmm::mat_row(V, ipoint), gmm::mat_row(A, ipoint));
+        add_node(ipk_center_dof(nc, ipoint), barycenter);
+      }
     }
     
     GMM_ASSERT2(ipoint == nddl, "Internal error");

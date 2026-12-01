@@ -107,6 +107,8 @@ bool test_procedure(const MAT1 &m1_, const MAT2 &m2_) {
 
   gmm::dense_matrix<T> dm1(m, n);
   gmm::copy(m1, dm1);
+  gmm::dense_matrix<T> dmsvd(m, n);
+  gmm::copy(m1, dmsvd);
   if (m >= n) {
     gmm::dense_matrix<T> q(k,m), qaux(k,m), q2(m,k), dm1aux(k,n), m1aux(k,n);
     gmm::fill_random(q); gmm::copy(q, qaux);
@@ -310,6 +312,36 @@ bool test_procedure(const MAT1 &m1_, const MAT2 &m2_) {
   error = gmm::vect_dist2(cvr, eigcr);
   if (!(error <= sqrt(prec) * gmm::vect_norm2(cvr) * R(10)))
     GMM_ASSERT1(false, "Error in QR algorithm.");
+
+  //
+  // test for gmm::svd (native version)
+  //
+  {
+    m = gmm::mat_nrows(dmsvd); n = gmm::mat_ncols(dmsvd);
+    gmm::dense_matrix<T> U, Vt, S(m, n), US(m, n), Y(m, n);
+    gmm::dense_matrix<T> I1(m, m), I2(n, n);
+    std::vector<R> sigma;
+    gmm::svd<T>(dmsvd, U, Vt, sigma);
+    GMM_ASSERT1(sigma.size() == std::min(m, n), "Wrong number of sing. val.");
+    for (size_type i = 0; i < sigma.size(); ++i) {
+      if (i > 0 && sigma[i] > sigma[i-1])
+        GMM_ASSERT1(false, "Singular values are not sorted");
+      S(i, i) = T(sigma[i]);
+    }
+    gmm::mult(U, S, US); gmm::mult(US, Vt, Y);
+    gmm::add(gmm::scaled(dmsvd, T(-1)), Y);
+    R nx = gmm::mat_euclidean_norm(dmsvd);
+    error = gmm::mat_euclidean_norm(Y);
+    if (!(error <= prec * R(10000) * std::max(nx, R(1))))
+      GMM_ASSERT1(false, "Error too large in svd: " << error);
+    gmm::mult(gmm::conjugated(U), U, I1);
+    gmm::mult(Vt, gmm::conjugated(Vt), I2);
+    for (size_type i = 0; i < m; ++i) I1(i, i) -= T(1);
+    for (size_type i = 0; i < n; ++i) I2(i, i) -= T(1);
+    error = std::max(gmm::mat_euclidean_norm(I1), gmm::mat_euclidean_norm(I2));
+    if (!(error <= prec * R(10000)))
+      GMM_ASSERT1(false, "Non unitary singular vectors in svd: " << error);
+  }
 
   if (nb_iter == 100) return true;
   return false;
