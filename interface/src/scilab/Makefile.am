@@ -127,7 +127,6 @@ EXTRA_DIST=builddoc.sce \
         help/en_US/gf_compute.xml \
         help/en_US/gf_cvstruct_get.xml \
         help/en_US/gf_delete.xml \
-        help/en_US/gf_eltm.xml \
         help/en_US/gf_fem_get.xml \
         help/en_US/gf_fem.xml \
         help/en_US/gf_geotrans_get.xml \

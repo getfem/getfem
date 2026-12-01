@@ -440,16 +440,12 @@ def main():
     meshes = letter_meshes()
     check_meshes(meshes)
     static = ROOT / "doc" / "sphinx" / "source" / ".static"
-    scilab = ROOT / "interface" / "src" / "scilab" / "help" / "latex"
     full = logo_svg(meshes)
     (static / "logo_getfem.svg").write_text(full)
     print((static / "logo_getfem.svg").relative_to(ROOT))
     small = logo_svg(meshes, tagline=False, edge_opacity=0.35)       # the mesh lighter at small sizes
     render(full, 700, static / "logogetfem.png")                       # index page, LaTeX
     render(small, 400, static / "logo_getfem_small.png")              # sidebar (shown 200 wide)
-    render(full, 700, scilab / "logogetfem.png")
-    render(full, 700, scilab / "logogetfemwhitebg.png", rgb=True)
-    render(small, 200, scilab / "logo_getfem_small.png")
     render(logo_svg(meshes, tagline=False), 440, LAB / "getfem_lab" / "app" / "resources" / "logo_getfem.png")
     icon = Image.open(ICON)
     icon.resize((48, 48), Image.LANCZOS).save(static / "icon.png", optimize=True)
