@@ -131,7 +131,10 @@ The main changes are:
      for the large ones, their operands are stored for all the points and
      multiplied by a single matrix product per element. The tangent matrices
      of nonlinear elasticity problems with P2/Q2 elements are assembled 1.1
-     to 1.5 times faster.
+     to 1.5 times faster. The products of tensors having a structure mask
+     (as ``Sym(Grad_Test_u):Sym(Grad_Test2_u)``) are also fused, as dense
+     products, which removes a slowdown compared to |gf| 5.6 for P2 and
+     higher degree elements (up to 1.5 times slower in 3D).
 
    * The sparsity structure of the (real) tangent matrix of a model is now
      kept from an assembly to the next one (the values are set to zero

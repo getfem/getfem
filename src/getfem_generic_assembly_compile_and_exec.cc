@@ -6192,6 +6192,7 @@ namespace getfem {
     const scalar_type &alpha1, &alpha2, &coeff;
     const size_type &nbpt, &ipt;
     base_vector tmp;
+    bool any_gemm = false;
 
     // Points stored at most for a gemm
     static constexpr size_type stash_points = 128;
@@ -6318,18 +6319,23 @@ namespace getfem {
       base_vector &elem = pasm->elem;
       if (ipt == 0) {
         elem.assign(t.size(), scalar_type(0));
-        for (ga_fused_term &ft : terms)
+        any_gemm = false;
+        for (ga_fused_term &ft : terms) {
           ft.gemm = gemm_size(ft, nbpt) >= gemm_min;
+          any_gemm = any_gemm || ft.gemm;
+        }
       }
-      size_type start = ipt - ipt % stash_points;
-      size_type np = std::min(stash_points, nbpt - start);
+      size_type start = 0, np = 0;
+      if (any_gemm) {
+        start = ipt - ipt % stash_points;
+        np = std::min(stash_points, nbpt - start);
+      }
       scalar_type c = coeff*alpha1*alpha2;
-      bool any_gemm = false;
       for (ga_fused_term &ft : terms) {
         scalar_type s = ft.neg ? -c : c;
         for (const base_tensor *pt : ft.mul) s *= (*pt)[0];
         for (const base_tensor *pt : ft.div) s /= (*pt)[0];
-        if (ft.gemm) { stash(ft, ipt - start, np, s); any_gemm = true; }
+        if (ft.gemm) stash(ft, ipt - start, np, s);
         else accumulate(ft, s, &elem[0]);
       }
       if (any_gemm && ipt + 1 == start + np)
@@ -8928,10 +8934,11 @@ namespace getfem {
     ft.kind = ga_fused_term::CONTR;
     ft.I = I;
     if (I > 1) {
-      // Kept as they are: the products with a sparse result or masked
+      // Kept as they are: the products with a sparse result. The masked
+      // ones are fused as dense products (faster, except for very small
+      // elements).
       if ((tc1.sparsity() == 1 && tc2.sparsity() == 1 && tc1.qdim() == I
            && tc2.qdim() == I) || ga_contraction_is_opt2_2(tc1, tc2, I)
-          || (tc1.sparsity() == 4 && tc2.sparsity() == 4)
           || tc2.sparsity() == 1) return false;
       const bgeot::multi_index &sz1 = tc1.sizes(), &sz2 = tc2.sizes();
       if (tc2.sparsity() == 2 && sz2.size() > 1
