@@ -195,6 +195,10 @@ namespace getfem {
         instructions;        // Instructions executed on each
                              // integration/interpolation point
       std::map<scalar_type, std::list<pga_tree_node> > node_list;
+      // Range in instructions of the own instructions of each compiled node
+      // (its children's excluded)
+      std::map<const ga_tree_node *, std::pair<size_type, size_type>>
+        node_instructions;
 
       region_mim_instructions(): m(0), im(0) {}
     };

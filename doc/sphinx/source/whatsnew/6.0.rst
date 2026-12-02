@@ -122,3 +122,13 @@ The main changes are:
      functions were interchanged, giving wrong results for instance for
      ``(Grad_Test2_u@Grad_Test_u)(1,1,2,2)`` or
      ``(Test2_p@Grad_Test_u):Grad_u``.
+
+   * GWFL: the matrix assembly is fused over the integration points of an
+     element when the assembled expression is a sum of products of a tensor
+     with the test functions of one variable by a tensor with the test
+     functions of the other one, times scalars (method taken from
+     GetFEM-rs). The products are added directly to the element matrix, or,
+     for the large ones, their operands are stored for all the points and
+     multiplied by a single matrix product per element. The tangent matrices
+     of nonlinear elasticity problems with P2/Q2 elements are assembled 1.1
+     to 1.5 times faster.

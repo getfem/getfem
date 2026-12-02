@@ -69,15 +69,15 @@ namespace getfem {
       }
     }
 
-    // C(M,N) = A(M,K) op(B) with op(B) = B (K,N) or B^T (B of size N,K),
-    // column major with leading dimensions lda, ldb, ldc.
+    // C(M,N) (+)= A(M,K) op(B) with op(B) = B (K,N) or B^T (B of size N,K),
+    // column major with leading dimensions lda, ldb, ldc. C += if acc.
     void ga_kernel_gemm(bool transb, size_type M, size_type N, size_type K,
                         const scalar_type *A, size_type lda,
                         const scalar_type *B, size_type ldb,
-                        scalar_type *C, size_type ldc) {
+                        scalar_type *C, size_type ldc, bool acc = false) {
       for (size_type j = 0; j < N; ++j) {
         scalar_type *c = C + j*ldc;
-        for (size_type i = 0; i < M; ++i) c[i] = scalar_type(0);
+        if (!acc) for (size_type i = 0; i < M; ++i) c[i] = scalar_type(0);
         for (size_type k = 0; k < K; ++k) {
           const scalar_type b = transb ? B[j + k*ldb] : B[k + j*ldb];
           const scalar_type *a = A + k*lda;
@@ -92,19 +92,19 @@ namespace getfem {
     inline void ga_gemm(bool transb, size_type M, size_type N, size_type K,
                         const scalar_type *A, size_type lda,
                         const scalar_type *B, size_type ldb,
-                        scalar_type *C, size_type ldc) {
+                        scalar_type *C, size_type ldc, bool acc = false) {
 #     if defined(GMM_USES_BLAS)
       if (M*N*K >= 512) {
         const BLAS_INT M_ = BLAS_INT(M), N_ = BLAS_INT(N), K_ = BLAS_INT(K),
           lda_ = BLAS_INT(lda), ldb_ = BLAS_INT(ldb), ldc_ = BLAS_INT(ldc);
         const char notrans = 'N', trans = transb ? 'T' : 'N';
-        const scalar_type one(1), zero(0);
+        const scalar_type one(1), beta(acc ? 1 : 0);
         gmm::dgemm_(&notrans, &trans, &M_, &N_, &K_, &one, A, &lda_, B, &ldb_,
-                    &zero, C, &ldc_);
+                    &beta, C, &ldc_);
         return;
       }
 #     endif
-      ga_kernel_gemm(transb, M, N, K, A, lda, B, ldb, C, ldc);
+      ga_kernel_gemm(transb, M, N, K, A, lda, B, ldb, C, ldc, acc);
     }
 
     // Amij Bnjk -> Cmnik, A of size M*I*J, B of size N*J*K
@@ -126,42 +126,87 @@ namespace getfem {
         }
     }
 
-    // Contraction Aqlm Bjm -> Tqjl (see ga_instruction_contraction_opt0_2)
-    template <int N, int Q> inline
+    // Contraction Aqlm Bjm -> Tqjl (see ga_instruction_contraction_opt0_2),
+    // T += s (Aqlm Bjm) if ACC
+    template <int N, int Q, bool ACC> inline
     void ga_opt0_2_impl(scalar_type *it, const scalar_type *tc1,
-                        const scalar_type *tc2, size_type s1, size_type s2) {
+                        const scalar_type *tc2, size_type s1, size_type s2,
+                        scalar_type s = scalar_type(1)) {
       const size_type s2_q = s2/Q, s1_qq = s1*Q, s2_qq = s2*Q;
       for (size_type i = 0; i < s1; ++i) {
         const scalar_type *it1 = tc1 + i;
         scalar_type a[Q][N];
         for (int l = 0; l < Q; ++l)
-          for (int m = 0; m < N; ++m) a[l][m] = it1[l*s1 + m*s1_qq];
+          for (int m = 0; m < N; ++m)
+            a[l][m] = (ACC ? s : scalar_type(1)) * it1[l*s1 + m*s1_qq];
         for (size_type j = 0; j < s2_q; ++j) {
           const scalar_type *it2 = tc2 + j*Q;
           for (int l = 0; l < Q; ++l, ++it) {
             scalar_type r = a[l][0] * it2[0];
             for (int m = 1; m < N; ++m) r += a[l][m] * it2[m*s2_qq];
-            *it = r;
+            if (ACC) *it += r; else *it = r;
           }
         }
       }
     }
 
-    void ga_kernel_opt0_2(int N, int Q, scalar_type *t,
+    template <bool ACC>
+    bool ga_kernel_opt0_2(int N, int Q, scalar_type *t,
                           const scalar_type *tc1, const scalar_type *tc2,
-                          size_type s1, size_type s2) {
+                          size_type s1, size_type s2,
+                          scalar_type s = scalar_type(1)) {
       switch (N*10+Q) {
-      case 12: ga_opt0_2_impl<1,2>(t, tc1, tc2, s1, s2); break;
-      case 13: ga_opt0_2_impl<1,3>(t, tc1, tc2, s1, s2); break;
-      case 14: ga_opt0_2_impl<1,4>(t, tc1, tc2, s1, s2); break;
-      case 22: ga_opt0_2_impl<2,2>(t, tc1, tc2, s1, s2); break;
-      case 23: ga_opt0_2_impl<2,3>(t, tc1, tc2, s1, s2); break;
-      case 24: ga_opt0_2_impl<2,4>(t, tc1, tc2, s1, s2); break;
-      case 32: ga_opt0_2_impl<3,2>(t, tc1, tc2, s1, s2); break;
-      case 33: ga_opt0_2_impl<3,3>(t, tc1, tc2, s1, s2); break;
-      case 34: ga_opt0_2_impl<3,4>(t, tc1, tc2, s1, s2); break;
-      default: GMM_ASSERT1(false, "Internal error");
+      case 12: ga_opt0_2_impl<1,2,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 13: ga_opt0_2_impl<1,3,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 14: ga_opt0_2_impl<1,4,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 22: ga_opt0_2_impl<2,2,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 23: ga_opt0_2_impl<2,3,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 24: ga_opt0_2_impl<2,4,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 32: ga_opt0_2_impl<3,2,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 33: ga_opt0_2_impl<3,3,ACC>(t, tc1, tc2, s1, s2, s); break;
+      case 34: ga_opt0_2_impl<3,4,ACC>(t, tc1, tc2, s1, s2, s); break;
+      default: return false;
       }
+      return true;
+    }
+
+    // T(j + s2 (l + Q i)) += s sum_m A(i Q + s1 Q m) B(j + s2 (l + Q m)),
+    // A being a vectorized gradient (see ga_instruction_contraction_opt2_0)
+    template <int N, int Q>
+    void ga_opt2_0_acc_impl(scalar_type *it, const scalar_type *tc1,
+                            const scalar_type *tc2, size_type s1,
+                            size_type s2, scalar_type s) {
+      const size_type s1_qq = s1*Q, s2_qq = s2*Q;
+      for (size_type i = 0; i < s1/Q; ++i) {
+        scalar_type x[N];
+        for (int m = 0; m < N; ++m) x[m] = s * tc1[i*Q + m*s1_qq];
+        for (int l = 0; l < Q; ++l, it += s2) {
+          const scalar_type *b = tc2 + l*s2;
+          for (size_type j = 0; j < s2; ++j) {
+            scalar_type r = x[0] * b[j];
+            for (int m = 1; m < N; ++m) r += x[m] * b[j + m*s2_qq];
+            it[j] += r;
+          }
+        }
+      }
+    }
+
+    bool ga_kernel_opt2_0_acc(int N, int Q, scalar_type *t,
+                              const scalar_type *tc1, const scalar_type *tc2,
+                              size_type s1, size_type s2, scalar_type s) {
+      switch (N*10+Q) {
+      case 12: ga_opt2_0_acc_impl<1,2>(t, tc1, tc2, s1, s2, s); break;
+      case 13: ga_opt2_0_acc_impl<1,3>(t, tc1, tc2, s1, s2, s); break;
+      case 14: ga_opt2_0_acc_impl<1,4>(t, tc1, tc2, s1, s2, s); break;
+      case 22: ga_opt2_0_acc_impl<2,2>(t, tc1, tc2, s1, s2, s); break;
+      case 23: ga_opt2_0_acc_impl<2,3>(t, tc1, tc2, s1, s2, s); break;
+      case 24: ga_opt2_0_acc_impl<2,4>(t, tc1, tc2, s1, s2, s); break;
+      case 32: ga_opt2_0_acc_impl<3,2>(t, tc1, tc2, s1, s2, s); break;
+      case 33: ga_opt2_0_acc_impl<3,3>(t, tc1, tc2, s1, s2, s); break;
+      case 34: ga_opt2_0_acc_impl<3,4>(t, tc1, tc2, s1, s2, s); break;
+      default: return false;
+      }
+      return true;
     }
   }
 
@@ -3060,7 +3105,7 @@ namespace getfem {
                     << " optimized for vectorized second tensor of type 2");
       size_type s1 = tc1.size()/(N*Q), s2 = tc2.size()/(N*Q);
       GA_DEBUG_ASSERT(t.size() == s1*s2, "Internal error");
-      ga_kernel_opt0_2(N, Q, t.data(), tc1.data(), tc2.data(), s1, s2);
+      ga_kernel_opt0_2<false>(N, Q, t.data(), tc1.data(), tc2.data(), s1, s2);
       return 0;
     }
     ga_instruction_contraction_opt0_2_dunrolled(base_tensor &t_,
@@ -5489,6 +5534,8 @@ namespace getfem {
         // Faster than a daxpy blas call on my config
         add_scaled_4(t, coeff*alpha1*alpha2, elem);
     }
+    // Adds elem to the global matrix (for the standard assemblies)
+    virtual void finalize() { GMM_ASSERT1(false, "Internal error"); }
     ga_instruction_matrix_assembly_base
     (const base_tensor &t_,
      const fem_interpolation_context &ctx1_,
@@ -5808,35 +5855,36 @@ namespace getfem {
         // Faster than a daxpy blas call on my config
         add_scaled_4(t, coeff*alpha1*alpha2, elem);
 
-      if (ipt == nbpt-1) { // finalize
-        GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
+      if (ipt == nbpt-1) finalize();
+      return 0;
+    }
+    virtual void finalize() {
+      GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
 
-        scalar_type ninf = gmm::vect_norminf(elem);
-        if (ninf == scalar_type(0)) return 0;
+      scalar_type ninf = gmm::vect_norminf(elem);
+      if (ninf == scalar_type(0)) return;
 
-        size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num(), N=ctx1.N();
-        if (cv1 == size_type(-1)) return 0;
-        auto &ct1 = pmf1->ind_scalar_basic_dof_of_element(cv1);
-        GA_DEBUG_ASSERT(ct1.size() == t.sizes()[0], "Internal error");
-        populate_dofs_vector(dofs1, ct1.size(), I1.first(), ct1);
+      size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num(), N=ctx1.N();
+      if (cv1 == size_type(-1)) return;
+      auto &ct1 = pmf1->ind_scalar_basic_dof_of_element(cv1);
+      GA_DEBUG_ASSERT(ct1.size() == t.sizes()[0], "Internal error");
+      populate_dofs_vector(dofs1, ct1.size(), I1.first(), ct1);
 
-        if (pmf2 == pmf1 && cv1 == cv2) {
-          if (I1.first() == I2.first()) {
-            add_elem_matrix(K, dofs1, dofs1, dofs1_sort, elem, ninf*1E-14, N);
-          } else {
-            populate_dofs_vector(dofs2, dofs1.size(), I2.first() - I1.first(),
-                                 dofs1);
-            add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
-          }
+      if (pmf2 == pmf1 && cv1 == cv2) {
+        if (I1.first() == I2.first()) {
+          add_elem_matrix(K, dofs1, dofs1, dofs1_sort, elem, ninf*1E-14, N);
         } else {
-          if (cv2 == size_type(-1)) return 0;
-          auto &ct2 = pmf2->ind_scalar_basic_dof_of_element(cv2);
-          GA_DEBUG_ASSERT(ct2.size() == t.sizes()[1], "Internal error");
-          populate_dofs_vector(dofs2, ct2.size(), I2.first(), ct2);
+          populate_dofs_vector(dofs2, dofs1.size(), I2.first() - I1.first(),
+                               dofs1);
           add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
         }
+      } else {
+        if (cv2 == size_type(-1)) return;
+        auto &ct2 = pmf2->ind_scalar_basic_dof_of_element(cv2);
+        GA_DEBUG_ASSERT(ct2.size() == t.sizes()[1], "Internal error");
+        populate_dofs_vector(dofs2, ct2.size(), I2.first(), ct2);
+        add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
       }
-      return 0;
     }
     ga_instruction_matrix_assembly_standard_scalar
     (const base_tensor &t_, model_real_sparse_matrix &K_,
@@ -5869,37 +5917,38 @@ namespace getfem {
         // (Far) faster than a daxpy blas call on my config.
         add_scaled_8(t, coeff*alpha1*alpha2, elem);
 
-      if (ipt == nbpt-1) { // finalize
-        GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
-
-        scalar_type ninf = gmm::vect_norminf(elem);
-        if (ninf == scalar_type(0)) return 0;
-        size_type s1 = t.sizes()[0], s2 = t.sizes()[1], N = ctx1.N();
-
-        size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num();
-        if (cv1 == size_type(-1)) return 0;
-        size_type qmult1 = pmf1->get_qdim();
-        if (qmult1 > 1) qmult1 /= pmf1->fem_of_element(cv1)->target_dim();
-        populate_dofs_vector(dofs1, s1, I1.first(), qmult1,         // --> dofs1
-                             pmf1->ind_scalar_basic_dof_of_element(cv1));
-
-        if (pmf2 == pmf1 && cv1 == cv2 && I1.first() == I2.first()) {
-          add_elem_matrix(K, dofs1, dofs1, dofs1_sort, elem, ninf*1E-14, N);
-        } else {
-          if (pmf2 == pmf1 && cv1 == cv2) {
-            populate_dofs_vector(dofs2, dofs1.size(), I2.first() - I1.first(),
-                                 dofs1);
-          } else {
-            if (cv2 == size_type(-1)) return 0;
-            size_type qmult2 = pmf2->get_qdim();
-            if (qmult2 > 1) qmult2 /= pmf2->fem_of_element(cv2)->target_dim();
-            populate_dofs_vector(dofs2, s2, I2.first(), qmult2,      // --> dofs2
-                                 pmf2->ind_scalar_basic_dof_of_element(cv2));
-          }
-          add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
-        }
-      }
+      if (ipt == nbpt-1) finalize();
       return 0;
+    }
+    virtual void finalize() {
+      GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
+
+      scalar_type ninf = gmm::vect_norminf(elem);
+      if (ninf == scalar_type(0)) return;
+      size_type s1 = t.sizes()[0], s2 = t.sizes()[1], N = ctx1.N();
+
+      size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num();
+      if (cv1 == size_type(-1)) return;
+      size_type qmult1 = pmf1->get_qdim();
+      if (qmult1 > 1) qmult1 /= pmf1->fem_of_element(cv1)->target_dim();
+      populate_dofs_vector(dofs1, s1, I1.first(), qmult1,         // --> dofs1
+                           pmf1->ind_scalar_basic_dof_of_element(cv1));
+
+      if (pmf2 == pmf1 && cv1 == cv2 && I1.first() == I2.first()) {
+        add_elem_matrix(K, dofs1, dofs1, dofs1_sort, elem, ninf*1E-14, N);
+      } else {
+        if (pmf2 == pmf1 && cv1 == cv2) {
+          populate_dofs_vector(dofs2, dofs1.size(), I2.first() - I1.first(),
+                               dofs1);
+        } else {
+          if (cv2 == size_type(-1)) return;
+          size_type qmult2 = pmf2->get_qdim();
+          if (qmult2 > 1) qmult2 /= pmf2->fem_of_element(cv2)->target_dim();
+          populate_dofs_vector(dofs2, s2, I2.first(), qmult2,      // --> dofs2
+                               pmf2->ind_scalar_basic_dof_of_element(cv2));
+        }
+        add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
+      }
     }
     ga_instruction_matrix_assembly_standard_vector
     (const base_tensor &t_, model_real_sparse_matrix &K_,
@@ -5990,6 +6039,258 @@ namespace getfem {
       static_assert(QQ >= 2 && QQ <=3,
                     "Template implemented only for QQ=2 and QQ=3");
     }
+  };
+
+  // Matrix assembly fused over the integration points of an element (from
+  // GetFEM-rs). The assembled tensor is a sum of terms, each one a product of
+  // a tensor carrying the test functions of a variable by a tensor carrying
+  // those of the other one, times scalars. The products are added to the
+  // element matrix at each point or, for the large ones, their operands are
+  // stored for the points and multiplied by a single gemm.
+  struct ga_fused_term {
+    enum kind_type { CONTR, OPT20, OPT02, DENSE };
+    kind_type kind;
+    // Product t(m + M n) = sum_k a(n + N k) b(m + M k), a with the test
+    // functions of the second variable, b of the first one (as in
+    // ga_instruction_contraction). OPT20 (resp. OPT02): a (resp. b) is a
+    // vectorized gradient. DENSE: the term is a.
+    const base_tensor *a, *b;
+    size_type I, n, q; // contraction size, derivatives and components
+    std::vector<const base_tensor *> mul, div; // scalar factors
+    bool neg;
+    bool gemm;
+    base_vector sa, sb; // operands stored for the gemm
+
+    ga_fused_term() : kind(DENSE), a(0), b(0), I(1), n(1), q(1),
+                      neg(false), gemm(false) {}
+  };
+
+  // el(m + M n) += s sum_k a(n + N k) b(m + M k)
+  template <int I>
+  static void ga_fused_acc_contract(scalar_type *el, const scalar_type *a,
+                                    size_type N, const scalar_type *b,
+                                    size_type M, scalar_type s) {
+    for (size_type n = 0; n < N; ++n, el += M) {
+      scalar_type ak[I];
+      for (int k = 0; k < I; ++k) ak[k] = s * a[n + N*k];
+      for (size_type m = 0; m < M; ++m) {
+        scalar_type x = ak[0] * b[m];
+        for (int k = 1; k < I; ++k) x += ak[k] * b[m + M*k];
+        el[m] += x;
+      }
+    }
+  }
+
+  static void ga_fused_acc_contract(scalar_type *el, const scalar_type *a,
+                                    const scalar_type *b, size_type N,
+                                    size_type M, size_type I, scalar_type s) {
+    switch (I) {
+    case 1: ga_fused_acc_contract<1>(el, a, N, b, M, s); return;
+    case 2: ga_fused_acc_contract<2>(el, a, N, b, M, s); return;
+    case 3: ga_fused_acc_contract<3>(el, a, N, b, M, s); return;
+    case 4: ga_fused_acc_contract<4>(el, a, N, b, M, s); return;
+    case 6: ga_fused_acc_contract<6>(el, a, N, b, M, s); return;
+    case 9: ga_fused_acc_contract<9>(el, a, N, b, M, s); return;
+    default:
+      for (size_type n = 0; n < N; ++n, el += M)
+        for (size_type k = 0; k < I; ++k) {
+          const scalar_type x = s * a[n + N*k], *bk = b + M*k;
+          for (size_type m = 0; m < M; ++m) el[m] += x * bk[m];
+        }
+    }
+  }
+
+  // el(j + s2 (l + q i)) += s sum_m a(i q + s1 q m) b(j + s2 (l + q m))
+  static void ga_fused_acc_opt20(scalar_type *el, const scalar_type *a,
+                                 size_type s1, const scalar_type *b,
+                                 size_type s2, size_type n, size_type q,
+                                 scalar_type s) {
+    if (ga_kernel_opt2_0_acc(int(n), int(q), el, a, b, s1, s2, s)) return;
+    for (size_type i = 0; i < s1/q; ++i)
+      for (size_type l = 0; l < q; ++l, el += s2)
+        for (size_type m = 0; m < n; ++m) {
+          const scalar_type x = s * a[i*q + s1*q*m], *bm = b + s2*(l + q*m);
+          for (size_type j = 0; j < s2; ++j) el[j] += x * bm[j];
+        }
+  }
+
+  // el(l + q j + s2 i) += s sum_m a(i + s1 (l + q m)) b(j q + s2 q m)
+  static void ga_fused_acc_opt02(scalar_type *el, const scalar_type *a,
+                                 size_type s1, const scalar_type *b,
+                                 size_type s2, size_type n, size_type q,
+                                 scalar_type s) {
+    if (ga_kernel_opt0_2<true>(int(n), int(q), el, a, b, s1, s2, s)) return;
+    for (size_type i = 0; i < s1; ++i, el += s2)
+      for (size_type j = 0; j < s2/q; ++j)
+        for (size_type l = 0; l < q; ++l) {
+          scalar_type x(0);
+          for (size_type m = 0; m < n; ++m)
+            x += a[i + s1*(l + q*m)] * b[j*q + s2*q*m];
+          el[l + q*j] += s * x;
+        }
+  }
+
+  struct ga_instruction_fused_matrix_assembly : public ga_instruction {
+    std::vector<ga_fused_term> terms;
+    // Standard assembly instruction, for the addition to the global matrix
+    std::shared_ptr<ga_instruction_matrix_assembly_base> pasm;
+    const base_tensor &t; // the assembled tensor (its sizes)
+    const scalar_type &alpha1, &alpha2, &coeff;
+    const size_type &nbpt, &ipt;
+    base_vector tmp;
+
+    // Points stored at most for a gemm
+    static constexpr size_type stash_points = 128;
+    // Minimal number of multiply-adds of a gemm (smaller: accumulated)
+    static constexpr size_type gemm_min = 1400;
+
+    // Multiply-adds of the gemm of a term for np points, 0 if accumulated
+    static size_type gemm_size(const ga_fused_term &ft, size_type np) {
+      size_type la = ft.a->size(), lb = ft.b ? ft.b->size() : 0;
+      switch (ft.kind) {
+      case ga_fused_term::CONTR: {
+        size_type N = la / ft.I, M = lb / ft.I;
+        return (N > 1 && M > 1) ? N*M*ft.I*np : 0;
+      }
+      case ga_fused_term::OPT20: case ga_fused_term::OPT02: {
+        size_type nq = ft.n*ft.q;
+        return (la/nq) * (lb/nq) / ft.q * ft.n * np;
+      }
+      default: return 0;
+      }
+    }
+
+    // Operands of the point ip (of np) stored, a scaled by s
+    static void stash(ga_fused_term &ft, size_type ip, size_type np,
+                      scalar_type s) {
+      const scalar_type *a = ft.a->data(), *b = ft.b->data();
+      size_type la = ft.a->size(), lb = ft.b->size();
+      switch (ft.kind) {
+      case ga_fused_term::CONTR:
+        ft.sa.resize(la*np); ft.sb.resize(lb*np);
+        ga_kernel_scaled_copy(&ft.sa[la*ip], a, s, la);
+        std::copy(b, b+lb, ft.sb.begin() + lb*ip);
+        break;
+      case ga_fused_term::OPT20: {
+        // sa(i + s1q (m + n ip)), sb(j + s2 (m + n ip) + s2 K l)
+        size_type n = ft.n, q = ft.q, s1 = la/(n*q), s2 = lb/(n*q);
+        size_type s1q = s1/q, K = n*np;
+        ft.sa.resize(s1q*K); ft.sb.resize(q*s2*K);
+        for (size_type m = 0; m < n; ++m) {
+          size_type c = m + n*ip;
+          for (size_type i = 0; i < s1q; ++i)
+            ft.sa[i + s1q*c] = s * a[i*q + s1*q*m];
+          for (size_type l = 0; l < q; ++l)
+            std::copy(b + s2*(l + q*m), b + s2*(l + q*m + 1),
+                      ft.sb.begin() + l*s2*K + s2*c);
+        }
+      } break;
+      case ga_fused_term::OPT02: {
+        // sa(i + s1 (m + n ip) + s1 K l), sb(j + s2j (m + n ip))
+        size_type n = ft.n, q = ft.q, s1 = la/(n*q), s2 = lb/(n*q);
+        size_type s2j = s2/q, K = n*np;
+        ft.sa.resize(q*s1*K); ft.sb.resize(s2j*K);
+        for (size_type m = 0; m < n; ++m) {
+          size_type c = m + n*ip;
+          for (size_type l = 0; l < q; ++l)
+            ga_kernel_scaled_copy(&ft.sa[l*s1*K + s1*c], a + s1*(l + q*m),
+                                  s, s1);
+          for (size_type j = 0; j < s2j; ++j)
+            ft.sb[j + s2j*c] = b[j*q + s2*q*m];
+        }
+      } break;
+      default: break;
+      }
+    }
+
+    // el += product of the stored operands of np points
+    void product(ga_fused_term &ft, size_type np, scalar_type *el) {
+      size_type la = ft.a->size(), lb = ft.b->size();
+      switch (ft.kind) {
+      case ga_fused_term::CONTR: {
+        size_type K = ft.I*np, N = la/ft.I, M = lb/ft.I;
+        ga_gemm(true, M, N, K, &ft.sb[0], M, &ft.sa[0], N, el, M, true);
+      } break;
+      case ga_fused_term::OPT20: {
+        size_type n = ft.n, q = ft.q, s1 = la/(n*q), s2 = lb/(n*q);
+        size_type s1q = s1/q, K = n*np;
+        for (size_type l = 0; l < q; ++l)
+          ga_gemm(true, s2, s1q, K, &ft.sb[l*s2*K], s2, &ft.sa[0], s1q,
+                  el + l*s2, q*s2, true);
+      } break;
+      case ga_fused_term::OPT02: {
+        size_type n = ft.n, q = ft.q, s1 = la/(n*q), s2 = lb/(n*q);
+        size_type s2j = s2/q, K = n*np;
+        tmp.resize(s2j*s1);
+        for (size_type l = 0; l < q; ++l) {
+          ga_gemm(true, s2j, s1, K, &ft.sb[0], s2j, &ft.sa[l*s1*K], s1,
+                  &tmp[0], s2j);
+          for (size_type i = 0; i < s1; ++i)
+            for (size_type j = 0; j < s2j; ++j)
+              el[s2*i + l + q*j] += tmp[j + s2j*i];
+        }
+      } break;
+      default: break;
+      }
+    }
+
+    static void accumulate(const ga_fused_term &ft, scalar_type s,
+                           scalar_type *el) {
+      const scalar_type *a = ft.a->data();
+      size_type la = ft.a->size();
+      switch (ft.kind) {
+      case ga_fused_term::CONTR: {
+        size_type lb = ft.b->size();
+        ga_fused_acc_contract(el, a, ft.b->data(), la/ft.I, lb/ft.I, ft.I, s);
+      } break;
+      case ga_fused_term::OPT20: {
+        size_type nq = ft.n*ft.q;
+        ga_fused_acc_opt20(el, a, la/nq, ft.b->data(), ft.b->size()/nq,
+                           ft.n, ft.q, s);
+      } break;
+      case ga_fused_term::OPT02: {
+        size_type nq = ft.n*ft.q;
+        ga_fused_acc_opt02(el, a, la/nq, ft.b->data(), ft.b->size()/nq,
+                           ft.n, ft.q, s);
+      } break;
+      case ga_fused_term::DENSE:
+        ga_kernel_add_scaled_to(el, a, s, la);
+        break;
+      }
+    }
+
+    virtual int exec() {
+      GA_DEBUG_INFO("Instruction: fused matrix assembly");
+      base_vector &elem = pasm->elem;
+      if (ipt == 0) {
+        elem.assign(t.size(), scalar_type(0));
+        for (ga_fused_term &ft : terms)
+          ft.gemm = gemm_size(ft, nbpt) >= gemm_min;
+      }
+      size_type start = ipt - ipt % stash_points;
+      size_type np = std::min(stash_points, nbpt - start);
+      scalar_type c = coeff*alpha1*alpha2;
+      bool any_gemm = false;
+      for (ga_fused_term &ft : terms) {
+        scalar_type s = ft.neg ? -c : c;
+        for (const base_tensor *pt : ft.mul) s *= (*pt)[0];
+        for (const base_tensor *pt : ft.div) s /= (*pt)[0];
+        if (ft.gemm) { stash(ft, ipt - start, np, s); any_gemm = true; }
+        else accumulate(ft, s, &elem[0]);
+      }
+      if (any_gemm && ipt + 1 == start + np)
+        for (ga_fused_term &ft : terms)
+          if (ft.gemm) product(ft, np, &elem[0]);
+      if (ipt + 1 == nbpt) pasm->finalize();
+      return 0;
+    }
+
+    ga_instruction_fused_matrix_assembly
+    (std::shared_ptr<ga_instruction_matrix_assembly_base> pasm_,
+     const base_tensor &t_, const scalar_type &a1, const scalar_type &a2,
+     const scalar_type &coeff_, const size_type &nbpt_, const size_type &ipt_)
+      : pasm(pasm_), t(t_), alpha1(a1), alpha2(a2), coeff(coeff_),
+        nbpt(nbpt_), ipt(ipt_) {}
   };
 
 
@@ -6429,6 +6730,7 @@ namespace getfem {
     for (size_type i = 0; i < pnode->children.size(); ++i)
       ga_compile_node(pnode->children[i], workspace, gis, rmi, m,
                       function_case, *pif_hierarchy);
+    const size_type own_instructions_begin = rmi.instructions.size();
 
     if (pnode->node_type == GA_NODE_INTERPOLATE_FILTER) {
       const std::string &intn = pnode->interpolate_name;
@@ -8188,6 +8490,8 @@ namespace getfem {
       }
     }
     rmi.node_list[pnode->hash_value].push_back(pnode);
+    rmi.node_instructions[pnode] = {own_instructions_begin,
+                                    rmi.instructions.size()};
   } // ga_compile_node
 
   void ga_compile_function(ga_workspace &workspace,
@@ -8483,6 +8787,181 @@ namespace getfem {
     }
   }
 
+  //=========================================================================
+  // Fused matrix assembly: decomposition of the compiled tree
+  //=========================================================================
+
+  struct ga_fused_decomposition {
+    struct term {
+      pga_tree_node leaf = nullptr;
+      std::vector<pga_tree_node> mul, div;
+      bool neg = false;
+    };
+    std::vector<term> terms;
+    std::vector<pga_tree_node> inner; // sum and scaling nodes
+  };
+
+  static bool ga_is_scalar_factor(const pga_tree_node pnode)
+  { return pnode->test_function_type == 0 && pnode->tensor().size() == 1; }
+
+  // Decomposes pnode into a sum of terms times scalar factors
+  static bool ga_fused_decompose(const pga_tree_node pnode,
+                                 ga_fused_decomposition::term t,
+                                 ga_fused_decomposition &d) {
+    if (pnode->test_function_type != 3) return false;
+    if (pnode->node_type == GA_NODE_OP) {
+      size_type nbc = pnode->children.size();
+      pga_tree_node c0 = nbc > 0 ? pnode->children[0] : nullptr;
+      pga_tree_node c1 = nbc > 1 ? pnode->children[1] : nullptr;
+      switch (pnode->op_type) {
+      case GA_PLUS: case GA_MINUS:
+        d.inner.push_back(pnode);
+        if (!ga_fused_decompose(c0, t, d)) return false;
+        if (pnode->op_type == GA_MINUS) t.neg = !t.neg;
+        return ga_fused_decompose(c1, t, d);
+      case GA_UNARY_MINUS:
+        d.inner.push_back(pnode);
+        t.neg = !t.neg;
+        return ga_fused_decompose(c0, t, d);
+      case GA_MULT:
+        if (ga_is_scalar_factor(c0) || ga_is_scalar_factor(c1)) {
+          d.inner.push_back(pnode);
+          bool first = ga_is_scalar_factor(c0);
+          t.mul.push_back(first ? c0 : c1);
+          return ga_fused_decompose(first ? c1 : c0, t, d);
+        }
+        break;
+      case GA_DIV:
+        if (ga_is_scalar_factor(c1)) {
+          d.inner.push_back(pnode);
+          t.div.push_back(c1);
+          return ga_fused_decompose(c0, t, d);
+        }
+        break;
+      default: break;
+      }
+    }
+    t.leaf = pnode;
+    d.terms.push_back(t);
+    return true;
+  }
+
+  // If pnode is the full contraction of a tensor with the test functions of
+  // the first variable and a tensor with those of the second one, fills the
+  // operands of ft (as ga_instruction_contraction_switch would choose them).
+  static bool ga_fused_product(const pga_tree_node pnode, ga_fused_term &ft) {
+    if (pnode->node_type != GA_NODE_OP || pnode->children.size() != 2
+        || pnode->tensor_proper_size() != 1) return false;
+    const pga_tree_node c0 = pnode->children[0], c1 = pnode->children[1];
+    size_type tt0 = c0->test_function_type, tt1 = c1->test_function_type;
+    if (!((tt0 == 1 && tt1 == 2) || (tt0 == 2 && tt1 == 1))) return false;
+    size_type I = c0->tensor_proper_size();
+    if (c1->tensor_proper_size() != I) return false;
+    switch (pnode->op_type) {
+    case GA_DOT:
+      if (c0->tensor_order() > 1 || c1->tensor_order() > 1) return false;
+      break;
+    case GA_COLON:
+      if (c0->tensor_order() > 2 || c1->tensor_order() > 2) return false;
+      break;
+    case GA_MULT:
+      if (I != 1) return false;
+      break;
+    default: return false;
+    }
+    const pga_tree_node ct1 = (tt0 == 1) ? c0 : c1, ct2 = (tt0 == 1) ? c1 : c0;
+    const assembly_tensor &tc1 = ct2->t, &tc2 = ct1->t;
+    ft.kind = ga_fused_term::CONTR;
+    ft.I = I;
+    if (I > 1) {
+      // Kept as they are: the products with a sparse result or masked
+      if ((tc1.sparsity() == 1 && tc2.sparsity() == 1 && tc1.qdim() == I
+           && tc2.qdim() == I) || ga_contraction_is_opt2_2(tc1, tc2, I)
+          || (tc1.sparsity() == 4 && tc2.sparsity() == 4)
+          || tc2.sparsity() == 1) return false;
+      const bgeot::multi_index &sz1 = tc1.sizes(), &sz2 = tc2.sizes();
+      if (tc2.sparsity() == 2 && sz2.size() > 1
+          && sz2[1] * (sz2.size() > 2 ? sz2[2] : 1) == I) {
+        ft.kind = ga_fused_term::OPT02;
+        ft.q = sz2[1]; ft.n = I / ft.q;
+      } else if (tc1.sparsity() == 2 && sz1.size() > 1
+                 && sz1[1] * (sz1.size() > 2 ? sz1[2] : 1) == I) {
+        ft.kind = ga_fused_term::OPT20;
+        ft.q = sz1[1]; ft.n = I / ft.q;
+      }
+    }
+    ft.a = &(tc1.tensor());
+    ft.b = &(tc2.tensor());
+    return true;
+  }
+
+  static void ga_fused_mark_tree(const pga_tree_node pnode,
+                                 std::set<const ga_tree_node *> &nodes) {
+    nodes.insert(pnode);
+    for (const pga_tree_node &child : pnode->children)
+      ga_fused_mark_tree(child, nodes);
+  }
+
+  // Fused assembly instruction replacing the instructions computing the
+  // terms and their sum, or none if the tree does not allow it.
+  static pga_instruction ga_fused_matrix_assembly
+  (const pga_tree_node root, ga_instruction_set::region_mim_instructions &rmi,
+   std::shared_ptr<ga_instruction_matrix_assembly_base> pasm,
+   const scalar_type &alpha1, const scalar_type &alpha2,
+   const scalar_type &coeff, const size_type &nbpt, const size_type &ipt) {
+    if (root->sparsity() == 10) return nullptr; // opt10 assembly faster
+
+    ga_fused_decomposition d;
+    if (!ga_fused_decompose(root, ga_fused_decomposition::term(), d))
+      return nullptr;
+
+    auto pgai = std::make_shared<ga_instruction_fused_matrix_assembly>
+      (pasm, root->tensor(), alpha1, alpha2, coeff, nbpt, ipt);
+    std::set<const ga_tree_node *> removed(d.inner.begin(), d.inner.end());
+    bool any_product = false;
+    for (const ga_fused_decomposition::term &t : d.terms) {
+      // A leaf copied from an equivalent node: its children not compiled
+      if (!rmi.node_instructions.count(t.leaf)) return nullptr;
+      ga_fused_term ft;
+      if (ga_fused_product(t.leaf, ft)) {
+        removed.insert(t.leaf);
+        any_product = true;
+      } else {
+        ft = ga_fused_term();
+        ft.a = &(t.leaf->tensor());
+      }
+      for (const pga_tree_node &f : t.mul) ft.mul.push_back(&(f->tensor()));
+      for (const pga_tree_node &f : t.div) ft.div.push_back(&(f->tensor()));
+      ft.neg = t.neg;
+      pgai->terms.push_back(std::move(ft));
+    }
+    if (!any_product) return nullptr;
+
+    // The tensors of the removed nodes have to be used nowhere else: no
+    // copy (by an equivalent node) of them among the other nodes.
+    std::set<const ga_tree_node *> all;
+    ga_fused_mark_tree(root, all);
+    for (const ga_tree_node *pnode : all)
+      if (!removed.count(pnode) && pnode->nb_test_functions() == 2
+          && !rmi.node_instructions.count(pnode)) return nullptr;
+
+    std::vector<bool> drop(rmi.instructions.size(), false);
+    for (const ga_tree_node *pnode : removed) {
+      auto it = rmi.node_instructions.find(pnode);
+      if (it != rmi.node_instructions.end())
+        for (size_type i = it->second.first; i < it->second.second; ++i)
+          drop[i] = true;
+      auto itl = rmi.node_list.find(pnode->hash_value);
+      if (itl != rmi.node_list.end())
+        itl->second.remove(const_cast<ga_tree_node *>(pnode));
+    }
+    size_type j = 0;
+    for (size_type i = 0; i < rmi.instructions.size(); ++i)
+      if (!drop[i]) rmi.instructions[j++] = std::move(rmi.instructions[i]);
+    rmi.instructions.resize(j);
+    return pgai;
+  }
+
   void ga_compile(ga_workspace &workspace,
                   ga_instruction_set &gis, size_type order, bool condensation) {
     gis.transformations.clear();
@@ -8772,12 +9251,23 @@ namespace getfem {
                   const scalar_type
                     &alpha1 = workspace.factor_of_variable(root->name_test1),
                     &alpha2 = workspace.factor_of_variable(root->name_test2);
+                  std::shared_ptr<ga_instruction_matrix_assembly_base> pasm;
                   if (mf1->get_qdim() == 1 && mf2->get_qdim() == 1)
-                    pgai = std::make_shared
+                    pasm = std::make_shared
                       <ga_instruction_matrix_assembly_standard_scalar>
                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                  else if (root->sparsity() == 10 && root->t.qdim() == 2)
+                  else if (root->sparsity() != 10)
+                    pasm = std::make_shared
+                      <ga_instruction_matrix_assembly_standard_vector>
+                      (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                       alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                  if (pasm) {
+                    pgai = ga_fused_matrix_assembly(root, rmi, pasm, alpha1,
+                                                    alpha2, gis.coeff,
+                                                    gis.nbpt, gis.ipt);
+                    if (!pgai) pgai = pasm;
+                  } else if (root->sparsity() == 10 && root->t.qdim() == 2)
                     pgai = std::make_shared
                       <ga_instruction_matrix_assembly_standard_vector_opt10<2>>
                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,

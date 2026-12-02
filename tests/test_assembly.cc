@@ -775,8 +775,81 @@ static void test_tensor_structure(size_type N, size_type Q, size_type NX,
 
 
 
+// Checks the matrix assembly fused over the integration points against the
+// standard one, obtained with an identity reduction of the mesh_fems (which
+// excludes the fusion). The hexahedra with 216 integration points check the
+// operands stored for the gemm by chunks of points.
+static void test_fused_assembly(size_type N, bool simplex,
+                                const std::string &im) {
+  getfem::mesh m;
+  std::vector<size_type> nsubdiv(N, 2);
+  getfem::regular_unit_mesh(m, nsubdiv, simplex
+                            ? bgeot::simplex_geotrans(N, 1)
+                            : bgeot::parallelepiped_geotrans(N, 1));
+  getfem::mesh_fem mf_u(m, bgeot::dim_type(N)), mf_p(m);
+  getfem::mesh_fem mf_ur(m, bgeot::dim_type(N)), mf_pr(m);
+  mf_u.set_classical_finite_element(2); mf_ur.set_classical_finite_element(2);
+  mf_p.set_classical_finite_element(1); mf_pr.set_classical_finite_element(1);
+  for (getfem::mesh_fem *mf : {&mf_ur, &mf_pr}) {
+    getfem::model_real_sparse_matrix Id(mf->nb_basic_dof(), mf->nb_basic_dof());
+    for (size_type i = 0; i < mf->nb_basic_dof(); ++i) Id(i, i) = 1.;
+    mf->set_reduction_matrices(Id, Id);
+  }
+  getfem::mesh_im mim(m);
+  mim.set_integration_method(getfem::int_method_descriptor(im));
+
+  size_type nu = mf_u.nb_dof(), np = mf_p.nb_dof(), nd = nu + np;
+  base_vector U(nu), P(np), V(N), A(1, 1.7);
+  for (size_type i = 0; i < nu; ++i) U[i] = 0.01*sin(1.+double(i));
+  for (size_type i = 0; i < np; ++i) P[i] = cos(2.+double(i));
+  for (size_type i = 0; i < N; ++i) V[i] = 0.3+double(i);
+
+  auto assemble = [&](const std::string &expr, bool reduced) {
+    getfem::model_real_sparse_matrix K(nd, nd);
+    getfem::ga_workspace workspace;
+    workspace.add_fem_variable("u", reduced ? mf_ur : mf_u,
+                               gmm::sub_interval(0, nu), U);
+    workspace.add_fem_variable("p", reduced ? mf_pr : mf_p,
+                               gmm::sub_interval(nu, np), P);
+    workspace.add_fixed_size_constant("V", V);
+    workspace.add_fixed_size_constant("a", A);
+    workspace.add_expression(expr, mim);
+    workspace.set_assembled_matrix(K);
+    workspace.assembly(2);
+    return K;
+  };
+
+  const char *exprs[] = { // the last ones of order 1: their tangent matrices
+    "(a*Trace(Grad_Test_u)*Id(meshdim) + (Grad_Test_u'+Grad_Test_u)/a)"
+    ":Grad_Test2_u",
+    "Grad_Test_p.Grad_Test2_p - a*Test_p*Test2_p",
+    "-(Grad_Test_u:Grad_Test2_u) + Grad_Test_u':Grad_Test2_u",
+    "Div_Test_u*Test2_p + p*Test_p*Div_Test2_u",
+    "Grad_Test2_u:(Grad_u*Grad_Test_u) - (Test_u.V)*(Test2_u.V)",
+    "(Grad_u'*Grad_Test_u):(Grad_Test2_u*Grad_u)/(1+p*p)",
+    "(Grad_Test_u*V).(Grad_Test2_u*V) + Test_u.Test2_u",
+    "((a*log(Det(Id(meshdim)+Grad_u)))*Inv(Id(meshdim)+Grad_u)'"
+    " + (Grad_u+Grad_u')):Grad_Test_u",
+    "Norm_sqr(Grad_p)*Grad_p.Grad_Test_p + p*Div_u*Test_p"
+  };
+  for (const char *expr : exprs) {
+    getfem::model_real_sparse_matrix K = assemble(expr, false);
+    getfem::model_real_sparse_matrix K2 = assemble(expr, true);
+    scalar_type norm = gmm::mat_norminf(K2);
+    gmm::add(gmm::scaled(K, scalar_type(-1)), K2);
+    scalar_type error = gmm::mat_norminf(K2);
+    cout << "Fused assembly test (N=" << N << ", " << im << ") " << expr
+         << ", error : " << error << endl;
+    GMM_ASSERT1(norm > 0., "Wrong test for " << expr);
+    GMM_ASSERT1(error < 1E-12 * norm, "Error in the fused assembly of "
+                << expr << " : " << error << " for a norm of " << norm);
+  }
+}
+
+
+
 int main(int argc, char *argv[]) {
-  
+
   GETFEM_MPI_INIT(argc, argv);
   GMM_SET_EXCEPTION_DEBUG; // Exceptions make a memory fault, to debug.
   FE_ENABLE_EXCEPT;        // Enable floating point exception for Nan.
@@ -790,6 +863,10 @@ int main(int argc, char *argv[]) {
     test_tensor_structure(2, 3, 4, 2, mode);
     test_tensor_structure(3, 2, 2, 2, mode);
   }
+
+  test_fused_assembly(2, true, "IM_TRIANGLE(4)");
+  test_fused_assembly(3, true, "IM_TETRAHEDRON(5)");
+  test_fused_assembly(3, false, "IM_GAUSS_PARALLELEPIPED(3,10)");
 
 
   // testbug();
