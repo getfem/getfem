@@ -4512,6 +4512,34 @@ namespace getfem {
   };
 
   // Performs Ai Bmj -> Cmij. To be optimized.
+  // Tensor product of A (test function 2 then proper indices) with B (test
+  // function 1 then proper indices): Amj Bnl -> Cnmjl (the first test
+  // function first in the result)
+  struct ga_instruction_spec_tmult_swapped : public ga_instruction {
+    base_tensor &t;
+    const base_tensor &tc1, &tc2;
+    const size_type I, J;
+    virtual int exec() {
+      GA_DEBUG_INFO("Instruction: specific tensor product, swapped tests");
+      GA_DEBUG_ASSERT(t.size() == tc1.size() * tc2.size(), "Wrong sizes");
+      const size_type M = tc1.size() / I, N = tc2.size() / J;
+      auto it = t.begin();
+      for (size_type j = 0; j < J; ++j)
+        for (size_type i = 0; i < I; ++i)
+          for (size_type m = 0; m < M; ++m) {
+            const scalar_type a = tc1[m+M*i];
+            const scalar_type *b = &(tc2[N*j]);
+            for (size_type n = 0; n < N; ++n) *it++ = a * b[n];
+          }
+      GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
+      return 0;
+    }
+    ga_instruction_spec_tmult_swapped(base_tensor &t_, const base_tensor &tc1_,
+                                      const base_tensor &tc2_,
+                                      size_type I_, size_type J_)
+      : t(t_), tc1(tc1_), tc2(tc2_), I(I_), J(J_) {}
+  };
+
   struct ga_instruction_spec2_tmult : public ga_instruction {
     base_tensor &t;
     const base_tensor &tc1, &tc2;
@@ -7860,7 +7888,20 @@ namespace getfem {
            else
              pgai = std::make_shared<ga_instruction_simple_tmult>
                (pnode->tensor(), child0->tensor(), child1->tensor());
-         } else if (child1->tensor_proper_size() == 1)
+         } else if (child0->test_function_type == 2
+                    && child1->test_function_type == 1) {
+           // Test function 1 in the second factor: comes first in the result
+           if (child1->tensor_proper_size() == 1)
+             pgai = std::make_shared<ga_instruction_spec2_tmult>
+               (pnode->tensor(), child0->tensor(), child1->tensor());
+           else
+             pgai = std::make_shared<ga_instruction_spec_tmult_swapped>
+               (pnode->tensor(), child0->tensor(), child1->tensor(),
+                child0->tensor_proper_size(),
+                child1->tensor_proper_size());
+         } else if (child1->tensor_proper_size() == 1
+                    && !(child0->test_function_type == 1
+                         && child1->test_function_type == 2))
            pgai = std::make_shared<ga_instruction_spec2_tmult>
              (pnode->tensor(), child0->tensor(), child1->tensor());
          else
@@ -8338,6 +8379,110 @@ namespace getfem {
                                RQpr; // partial solution for condensed variables (initially stores residuals)
   };
 
+  //=========================================================================
+  // Contractions pushed into the tensor products (before the compilation,
+  // on the copy of the tree): for c without test function, contracting all
+  // its k indices (k = 2 for ':', k = 1 for '.') with the last ones of a,
+  //   (x @ y) : c = x @ (y : c)           if the order of y is at least k,
+  //   (x @ y) : c = (x : c) @ y           if y is a scalar,
+  //   (s * y) : c = s * (y : c)           for a scalar s,
+  //   (x + y) : c = x : c + y : c,  (-x) : c = -(x : c),
+  //   (x / s) : c = (x : c) / s           for a scalar s without test,
+  // and the same for '.'. For instance, ((Grad_Test2_u@Grad_Test_u):Id):Id
+  // becomes Trace(Grad_Test2_u)@Trace(Grad_Test_u), avoiding the
+  // computation of a tensor product 81 times larger in 3D. These rules,
+  // and the idea, come from GetFEM-rs (K. Poulios).
+  //=========================================================================
+
+  static bool ga_is_proper_scalar(const pga_tree_node pnode)
+  { return pnode->tensor_order() == 0; }
+
+  // Apply the rules in the subtree (post-order). Returns true if the
+  // subtree has been modified (the semantic information of the modified
+  // nodes and of their ancestors being then out of date, no other rule is
+  // applied above them in this pass).
+  static bool ga_push_contractions_rec(ga_tree &tree, pga_tree_node pnode) {
+    bool modified = false;
+    for (pga_tree_node child : pnode->children)
+      if (ga_push_contractions_rec(tree, child)) modified = true;
+    if (modified) return true;
+
+    if (pnode->node_type != GA_NODE_OP || pnode->children.size() != 2
+        || (pnode->op_type != GA_COLON && pnode->op_type != GA_DOT))
+      return false;
+    const size_type k = (pnode->op_type == GA_COLON) ? 2 : 1;
+    pga_tree_node a = pnode->children[0], c = pnode->children[1];
+    if (c->test_function_type != 0 || c->tensor_order() != k
+        || a->node_type != GA_NODE_OP || a->nb_test_functions() == 0)
+      return false;
+    const GA_TOKEN_TYPE op = pnode->op_type;
+
+    auto set_op = [](pga_tree_node n, GA_TOKEN_TYPE opt,
+                     std::vector<pga_tree_node> ch) {
+      n->op_type = opt;
+      n->test_function_type = size_type(-1);
+      n->children = ch;
+      for (pga_tree_node child : n->children) child->parent = n;
+    };
+
+    if ((a->op_type == GA_PLUS || a->op_type == GA_MINUS)
+        && a->children.size() == 2) {
+      // (x +- y) : c  ->  (x : c) +- (y : c2), with nodes pnode, a, z
+      pga_tree_node x = a->children[0], y = a->children[1], c2(nullptr);
+      tree.copy_node(c, c2);
+      pga_tree_node z = new ga_tree_node(op, pnode->pos, pnode->expr);
+      GA_TOKEN_TYPE aop = a->op_type;
+      set_op(a, op, {x, c});
+      set_op(z, op, {y, c2});
+      set_op(pnode, aop, {a, z});
+      return true;
+    }
+    if (a->op_type == GA_UNARY_MINUS && a->children.size() == 1) {
+      pga_tree_node x = a->children[0];
+      set_op(a, op, {x, c});
+      set_op(pnode, GA_UNARY_MINUS, {a});
+      return true;
+    }
+    if (a->children.size() != 2) return false;
+    pga_tree_node x = a->children[0], y = a->children[1];
+    switch (a->op_type) {
+    case GA_DIV:
+      if (y->test_function_type != 0 || !ga_is_proper_scalar(y)) break;
+      set_op(a, op, {x, c}); set_op(pnode, GA_DIV, {a, y});
+      return true;
+    case GA_MULT:
+      if (ga_is_proper_scalar(x)) {
+        set_op(a, op, {y, c}); set_op(pnode, GA_MULT, {x, a});
+        return true;
+      }
+      if (ga_is_proper_scalar(y)) {
+        set_op(a, op, {x, c}); set_op(pnode, GA_MULT, {a, y});
+        return true;
+      }
+      break;
+    case GA_TMULT:
+      if (y->tensor_order() >= k) {
+        set_op(a, op, {y, c}); set_op(pnode, GA_TMULT, {x, a});
+        return true;
+      }
+      if (ga_is_proper_scalar(y) && x->tensor_order() >= k) {
+        set_op(a, op, {x, c}); set_op(pnode, GA_TMULT, {a, y});
+        return true;
+      }
+      break;
+    default: break;
+    }
+    return false;
+  }
+
+  static void ga_push_contractions(ga_tree &tree, const ga_workspace &workspace,
+                                   const mesh &m, size_type ref_elt_dim) {
+    for (size_type pass = 0; pass < 20 && tree.root; ++pass) {
+      if (!ga_push_contractions_rec(tree, tree.root)) break;
+      ga_semantic_analysis(tree, workspace, m, ref_elt_dim, true, false);
+    }
+  }
+
   void ga_compile(ga_workspace &workspace,
                   ga_instruction_set &gis, size_type order, bool condensation) {
     gis.transformations.clear();
@@ -8461,6 +8606,8 @@ namespace getfem {
           ga_semantic_analysis(trees.back(), workspace, td.mim->linked_mesh(),
                             ref_elt_dim_of_mesh(td.mim->linked_mesh(),*(td.rg)),
                             true, false);
+          ga_push_contractions(trees.back(), workspace, td.mim->linked_mesh(),
+                            ref_elt_dim_of_mesh(td.mim->linked_mesh(),*(td.rg)));
           pga_tree_node root = trees.back().root;
           if (root) {
             // Compile tree

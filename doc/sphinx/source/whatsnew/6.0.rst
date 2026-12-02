@@ -110,3 +110,15 @@ The main changes are:
      size at most 3 (Daleckii-Krein formula for the derivatives), which is
      several times faster (about 10 times for the tangent matrix of a
      logarithmic strain hyperelastic law) and more accurate.
+
+   * GWFL: the contractions of tensor products involving test functions are
+     simplified at compile time (rules taken from GetFEM-rs): for instance
+     ``((Grad_Test2_u@Grad_Test_u):Id(meshdim)):Id(meshdim)`` is computed as
+     ``Div_Test2_u@Div_Test_u``, about 10 times faster in 3D.
+
+   * GWFL: fix of the tensor product ``A@B`` when ``A`` contains the second
+     test function and ``B`` the first one (or ``A`` the first test function
+     and ``B`` a scalar quantity containing the second one): the two test
+     functions were interchanged, giving wrong results for instance for
+     ``(Grad_Test2_u@Grad_Test_u)(1,1,2,2)`` or
+     ``(Test2_p@Grad_Test_u):Grad_u``.
