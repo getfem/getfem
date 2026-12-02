@@ -22,6 +22,7 @@
 #include "getfem/getfem_export.h"
 #include "getfem/getfem_regular_meshes.h"
 #include "getfem/getfem_partial_mesh_fem.h"
+#include "getfem/getfem_models.h"
 #include "gmm/gmm.h"
 #include <functional>
 #ifdef GETFEM_HAVE_SYS_TIMES
@@ -848,6 +849,78 @@ static void test_fused_assembly(size_type N, bool simplex,
 
 
 
+// Checks the tangent matrix of a model, whose structure is kept from an
+// assembly to the next one (with the positions of the entries cached),
+// against the one of a new model: after several assemblies, a change of the
+// variables (with a dof constraint) and the disabling of a brick.
+static void test_kept_tangent_structure(size_type N) {
+  getfem::mesh m;
+  std::vector<size_type> nsubdiv(N, 3);
+  getfem::regular_unit_mesh(m, nsubdiv, bgeot::simplex_geotrans(N, 1));
+  getfem::mesh_region border;
+  getfem::outer_faces_of_mesh(m, border);
+  m.region(1) = border;
+  getfem::mesh_fem mf_u(m, bgeot::dim_type(N)), mf_p(m);
+  mf_u.set_classical_finite_element(2);
+  mf_p.set_classical_finite_element(1);
+  getfem::mesh_im mim(m);
+  mim.set_integration_method(4);
+
+  auto build = [&](getfem::model &md, bool disabled) {
+    md.add_fem_variable("u", mf_u);
+    md.add_fem_variable("p", mf_p);
+    md.add_initialized_scalar_data("lambda", 2.);
+    md.add_initialized_scalar_data("mu", 1.);
+    getfem::add_nonlinear_term(md, mim, "(mu*(Grad_u+Grad_u')"
+                               "+ lambda*Trace(Grad_u)*Id(meshdim)"
+                               "+ Grad_u*Grad_u'):Grad_Test_u");
+    getfem::add_nonlinear_term(md, mim, "p*Div_u*Test_p + Test_p*p"
+                               "+ Norm_sqr(Grad_p)*Grad_p.Grad_Test_p");
+    getfem::add_Dirichlet_condition_with_simplification(md, "u", 1);
+    size_type ib = getfem::add_linear_term(md, mim, "u.Test_u");
+    if (disabled) md.disable_brick(ib);
+    return ib;
+  };
+  auto set_variables = [&](getfem::model &md, scalar_type a) {
+    base_vector &U = md.set_real_variable("u");
+    for (size_type i = 0; i < U.size(); ++i) U[i] = a*sin(1.+double(i));
+    base_vector &P = md.set_real_variable("p");
+    for (size_type i = 0; i < P.size(); ++i) P[i] = a*cos(2.+double(i));
+  };
+  auto check = [&](getfem::model &md, scalar_type a, bool disabled) {
+    getfem::model md2;
+    build(md2, disabled);
+    set_variables(md2, a);
+    md2.assembly(getfem::model::BUILD_ALL);
+    getfem::model_real_sparse_matrix K(md.real_tangent_matrix());
+    scalar_type norm = gmm::mat_norminf(K);
+    gmm::add(gmm::scaled(md2.real_tangent_matrix(), scalar_type(-1)), K);
+    scalar_type error = gmm::mat_norminf(K);
+    base_vector R(md.real_rhs());
+    gmm::add(gmm::scaled(md2.real_rhs(), scalar_type(-1)), R);
+    cout << "Kept tangent structure test (N=" << N << ", a=" << a
+         << ", disabled=" << disabled << "), error : " << error
+         << ", rhs error : " << gmm::vect_norminf(R) << endl;
+    GMM_ASSERT1(error < 1E-12 * norm && gmm::vect_norminf(R) < 1E-12 * norm,
+                "Error in the tangent matrix with kept structure");
+  };
+
+  getfem::model md;
+  size_type ib = build(md, false);
+  for (scalar_type a : {0.01, 0.01, 0.01, 0.02, 0.05}) {
+    set_variables(md, a);
+    md.assembly(getfem::model::BUILD_ALL);
+    check(md, a, false);
+  }
+  md.disable_brick(ib);
+  for (int i = 0; i < 3; ++i) {
+    md.assembly(getfem::model::BUILD_ALL);
+    check(md, 0.05, true);
+  }
+}
+
+
+
 int main(int argc, char *argv[]) {
 
   GETFEM_MPI_INIT(argc, argv);
@@ -867,6 +940,9 @@ int main(int argc, char *argv[]) {
   test_fused_assembly(2, true, "IM_TRIANGLE(4)");
   test_fused_assembly(3, true, "IM_TETRAHEDRON(5)");
   test_fused_assembly(3, false, "IM_GAUSS_PARALLELEPIPED(3,10)");
+
+  test_kept_tangent_structure(2);
+  test_kept_tangent_structure(3);
 
 
   // testbug();

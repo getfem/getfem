@@ -111,6 +111,11 @@ namespace getfem {
       rTM,          // tangent matrix (only primary variables), real version
       internal_rTM; // coupling matrix between internal and primary vars (no empty rows)
     mutable model_complex_sparse_matrix cTM; // tangent matrix, complex version
+    // Structure of rTM kept from an assembly to the next one (Newton
+    // iterations) until a change of the model, with the positions of the
+    // entries added by the generic assembly
+    mutable bool keep_rTM_structure = false;
+    mutable ga_matrix_assembly_cache rTM_cache;
     mutable model_real_plain_vector
       rrhs,         // residual vector of primary variables (after condensation)
       full_rrhs,    // residual vector of primary and internal variables (pre-condensation)
@@ -454,13 +459,22 @@ namespace getfem {
     void disable_brick(size_type ib) {
       GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
       active_bricks.del(ib);
+      reset_tangent_matrix_structure();
     }
 
     /** Enable a brick.  */
     void enable_brick(size_type ib) {
       GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
       active_bricks.add(ib);
+      reset_tangent_matrix_structure();
     }
+
+    /** The sparsity structure of the (real) tangent matrix is kept from an
+        assembly to the next one (with explicit zeros for the entries no
+        longer assembled), to make the assembly faster. It is reset when the
+        sizes or the bricks of the model change, or by this function. */
+    void reset_tangent_matrix_structure() const
+    { keep_rTM_structure = false; }
 
     /** Disable a variable (and its attached mutlipliers). */
     void disable_variable(const std::string &name);

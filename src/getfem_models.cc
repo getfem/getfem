@@ -285,6 +285,7 @@ namespace getfem {
       gmm::resize(rTM, primary_size, primary_size);
       gmm::resize(rrhs, primary_size);
     }
+    reset_tangent_matrix_structure();
 
     if (full_size > primary_size) {
       GMM_ASSERT1(has_internal_variables(), "Internal error");
@@ -894,6 +895,7 @@ namespace getfem {
   { macro_dict.del_macro(name); }
 
   void model::delete_brick(size_type ib) {
+    reset_tangent_matrix_structure();
      GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
      valid_bricks.del(ib);
      active_bricks.del(ib);
@@ -1012,10 +1014,12 @@ namespace getfem {
       GMM_ASSERT1(variables.count(dname),
                   "Undefined model data or variable " << dname);
 
+    reset_tangent_matrix_structure();
     return ib;
   }
 
   void model::add_mim_to_brick(size_type ib, const mesh_im &mim) {
+    reset_tangent_matrix_structure();
     GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
     touch_brick(ib);
     bricks[ib].mims.push_back(&mim);
@@ -1023,6 +1027,7 @@ namespace getfem {
   }
 
   void model::change_terms_of_brick(size_type ib, const termlist &terms) {
+    reset_tangent_matrix_structure();
     GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
     touch_brick(ib);
     bricks[ib].tlist = terms;
@@ -1038,6 +1043,7 @@ namespace getfem {
   }
 
   void model::change_variables_of_brick(size_type ib, const varnamelist &vl) {
+    reset_tangent_matrix_structure();
     GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
     touch_brick(ib);
     bricks[ib].vlist = vl;
@@ -1046,6 +1052,7 @@ namespace getfem {
   }
 
   void model::change_data_of_brick(size_type ib, const varnamelist &dl) {
+    reset_tangent_matrix_structure();
     GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
     touch_brick(ib);
     bricks[ib].dlist = dl;
@@ -1054,6 +1061,7 @@ namespace getfem {
   }
 
   void model::change_mims_of_brick(size_type ib, const mimlist &ml) {
+    reset_tangent_matrix_structure();
     GMM_ASSERT1(valid_bricks[ib], "Inexistent brick");
     touch_brick(ib);
     bricks[ib].mims = ml;
@@ -2070,7 +2078,18 @@ namespace getfem {
       if (version & BUILD_RHS) gmm::clear(crhs);
     }
     else {
-      if (version & BUILD_MATRIX) gmm::clear(rTM);
+      if (version & BUILD_MATRIX) {
+        if (keep_rTM_structure) // the values set to zero
+          for (size_type j = 0; j < gmm::mat_ncols(rTM); ++j)
+            for (auto &e : static_cast<std::vector<gmm::elt_rsvector_
+                                       <scalar_type>> &>(rTM[j]))
+              e.e = scalar_type(0);
+        else {
+          gmm::clear(rTM);
+          rTM_cache.reset();
+          keep_rTM_structure = true;
+        }
+      }
       if (version & BUILD_RHS) gmm::clear(rrhs);
     }
     clear_dof_constraints();
@@ -2393,6 +2412,8 @@ namespace getfem {
               workspace.set_internal_coupling_matrix(intern_mat_distro);
             }
             workspace.set_assembled_matrix(tangent_matrix_distro);
+            if (&(tangent_matrix_distro.get()) == &rTM)
+              workspace.set_assembled_matrix_cache(&rTM_cache);
             workspace.assembly(2, with_internal);
           ) // end GETFEM_OMP_PARALLEL
         } // end of res0_distro scope
@@ -2407,6 +2428,8 @@ namespace getfem {
               workspace.set_internal_coupling_matrix(intern_mat_distro);
             }
             workspace.set_assembled_matrix(tangent_matrix_distro);
+            if (&(tangent_matrix_distro.get()) == &rTM)
+              workspace.set_assembled_matrix_cache(&rTM_cache);
             workspace.assembly(2, with_internal);
           ) // end GETFEM_OMP_PARALLEL
         }
@@ -2550,8 +2573,14 @@ namespace getfem {
             }
           }
           if (version & BUILD_MATRIX) {
-            gmm::clear(gmm::sub_matrix(rTM, SI, II));
-            if (is_symmetric_) gmm::clear(gmm::sub_matrix(rTM, II, SI));
+            // Rows (and columns) set to zero, the structure being kept
+            std::vector<bool> constrained(gmm::mat_nrows(rTM), false);
+            for (size_type i : dof_indices) constrained[i] = true;
+            for (size_type j = 0; j < gmm::mat_ncols(rTM); ++j)
+              for (auto &e : static_cast<std::vector<gmm::elt_rsvector_
+                                         <scalar_type>> &>(rTM[j]))
+                if (constrained[e.c] || (is_symmetric_ && constrained[j]))
+                  e.e = scalar_type(0);
 
             if (MPI_IS_MASTER()) {
               for (size_type i = 0; i < dof_indices.size(); ++i)
@@ -2751,6 +2780,7 @@ namespace getfem {
     complex_dof_constraints.clear();
     bricks.resize(0);
     rTM = model_real_sparse_matrix();
+    reset_tangent_matrix_structure();
     cTM = model_complex_sparse_matrix();
     rrhs = model_real_plain_vector();
     crhs = model_complex_plain_vector();

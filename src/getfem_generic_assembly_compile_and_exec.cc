@@ -5415,6 +5415,51 @@ namespace getfem {
   }
 
 
+  // The same as add_elem_matrix, the position of each entry in its column
+  // read from the cache (checked) or recorded in it.
+  inline void add_elem_matrix_cached
+  (gmm::col_matrix<gmm::rsvector<scalar_type>> &K,
+   const std::vector<size_type> &dofs1, const std::vector<size_type> &dofs2,
+   const base_vector &elem, scalar_type threshold,
+   ga_matrix_assembly_cache &cache) {
+    typedef gmm::elt_rsvector_<scalar_type> elt;
+    std::vector<uint16_t> &pos = cache.pos;
+    const size_type s1 = dofs1.size();
+    const scalar_type *e = elem.data();
+    for (const size_type &dof2 : dofs2) {
+      std::vector<elt> &col = K[dof2];
+      for (size_type k = 0; k < s1; ++k) {
+        const scalar_type v = e[k];
+        const size_type row = dofs1[k];
+        uint16_t p = ga_matrix_assembly_cache::UNCACHED;
+        if (!cache.recording) {
+          if (cache.cursor < pos.size()) p = pos[cache.cursor];
+          ++cache.cursor;
+          if (p < col.size() && col[p].c == row) { col[p].e += v; continue; }
+          if (p == ga_matrix_assembly_cache::ABSENT && !(gmm::abs(v) > threshold))
+            continue;
+        }
+        // Search of the entry
+        auto it = std::lower_bound(col.begin(), col.end(), elt(row));
+        size_type ind = size_type(it - col.begin());
+        bool found = (it != col.end() && it->c == row);
+        if (found)
+          it->e += v;
+        else if (gmm::abs(v) > threshold) {
+          col.insert(it, elt(row, v));
+          cache.changed = true;
+        }
+        if (cache.recording)
+          pos.push_back(!found ? ga_matrix_assembly_cache::ABSENT
+                        : (ind < ga_matrix_assembly_cache::UNCACHED
+                           ? uint16_t(ind) : ga_matrix_assembly_cache::UNCACHED));
+        else if (p != ga_matrix_assembly_cache::UNCACHED)
+          cache.changed = true; // a position no longer valid
+      }
+      e += s1;
+    }
+  }
+
   inline void add_elem_matrix_contiguous_rows
   (gmm::col_matrix<gmm::rsvector<scalar_type>> &K,
    const size_type &i1, const size_type &s1,
@@ -5536,6 +5581,15 @@ namespace getfem {
     }
     // Adds elem to the global matrix (for the standard assemblies)
     virtual void finalize() { GMM_ASSERT1(false, "Internal error"); }
+    ga_matrix_assembly_cache *pcache = nullptr;
+    void add_to_matrix(model_real_sparse_matrix &K,
+                       const std::vector<size_type> &d1,
+                       const std::vector<size_type> &d2,
+                       scalar_type threshold, size_type N) {
+      if (pcache && pcache->active)
+        add_elem_matrix_cached(K, d1, d2, elem, threshold, *pcache);
+      else add_elem_matrix(K, d1, d2, dofs1_sort, elem, threshold, N);
+    }
     ga_instruction_matrix_assembly_base
     (const base_tensor &t_,
      const fem_interpolation_context &ctx1_,
@@ -5872,18 +5926,18 @@ namespace getfem {
 
       if (pmf2 == pmf1 && cv1 == cv2) {
         if (I1.first() == I2.first()) {
-          add_elem_matrix(K, dofs1, dofs1, dofs1_sort, elem, ninf*1E-14, N);
+          add_to_matrix(K, dofs1, dofs1, ninf*1E-14, N);
         } else {
           populate_dofs_vector(dofs2, dofs1.size(), I2.first() - I1.first(),
                                dofs1);
-          add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
+          add_to_matrix(K, dofs1, dofs2, ninf*1E-14, N);
         }
       } else {
         if (cv2 == size_type(-1)) return;
         auto &ct2 = pmf2->ind_scalar_basic_dof_of_element(cv2);
         GA_DEBUG_ASSERT(ct2.size() == t.sizes()[1], "Internal error");
         populate_dofs_vector(dofs2, ct2.size(), I2.first(), ct2);
-        add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
+        add_to_matrix(K, dofs1, dofs2, ninf*1E-14, N);
       }
     }
     ga_instruction_matrix_assembly_standard_scalar
@@ -5935,7 +5989,7 @@ namespace getfem {
                            pmf1->ind_scalar_basic_dof_of_element(cv1));
 
       if (pmf2 == pmf1 && cv1 == cv2 && I1.first() == I2.first()) {
-        add_elem_matrix(K, dofs1, dofs1, dofs1_sort, elem, ninf*1E-14, N);
+        add_to_matrix(K, dofs1, dofs1, ninf*1E-14, N);
       } else {
         if (pmf2 == pmf1 && cv1 == cv2) {
           populate_dofs_vector(dofs2, dofs1.size(), I2.first() - I1.first(),
@@ -5947,7 +6001,7 @@ namespace getfem {
           populate_dofs_vector(dofs2, s2, I2.first(), qmult2,      // --> dofs2
                                pmf2->ind_scalar_basic_dof_of_element(cv2));
         }
-        add_elem_matrix(K, dofs1, dofs2, dofs1_sort, elem, ninf*1E-14, N);
+        add_to_matrix(K, dofs1, dofs2, ninf*1E-14, N);
       }
     }
     ga_instruction_matrix_assembly_standard_vector
@@ -6011,14 +6065,14 @@ namespace getfem {
                                pmf2->ind_scalar_basic_dof_of_element(cv2));
         }
         std::vector<size_type> &dofs2_ = same_dofs ? dofs1 : dofs2;
-        add_elem_matrix(K, dofs1, dofs2_, dofs1_sort, elem, ninf, N);
+        add_to_matrix(K, dofs1, dofs2_, ninf, N);
         for (size_type i = 0; i < ss1; ++i) (dofs1[i])++;
         if (!same_dofs) for (size_type i = 0; i < ss2; ++i) (dofs2[i])++;
-        add_elem_matrix(K, dofs1, dofs2_, dofs1_sort, elem, ninf, N);
+        add_to_matrix(K, dofs1, dofs2_, ninf, N);
         if (QQ >= 3) {
           for (size_type i = 0; i < ss1; ++i) (dofs1[i])++;
           if (!same_dofs) for (size_type i = 0; i < ss2; ++i) (dofs2[i])++;
-          add_elem_matrix(K, dofs1, dofs2_, dofs1_sort, elem, ninf, N);
+          add_to_matrix(K, dofs1, dofs2_, ninf, N);
         }
       }
       return 0;
@@ -9263,25 +9317,30 @@ namespace getfem {
                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
                   if (pasm) {
+                    pasm->pcache = workspace.assembled_matrix_cache();
                     pgai = ga_fused_matrix_assembly(root, rmi, pasm, alpha1,
                                                     alpha2, gis.coeff,
                                                     gis.nbpt, gis.ipt);
                     if (!pgai) pgai = pasm;
-                  } else if (root->sparsity() == 10 && root->t.qdim() == 2)
-                    pgai = std::make_shared
-                      <ga_instruction_matrix_assembly_standard_vector_opt10<2>>
-                      (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
-                       alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                  else if (root->sparsity() == 10 && root->t.qdim() == 3)
-                    pgai = std::make_shared
-                      <ga_instruction_matrix_assembly_standard_vector_opt10<3>>
-                      (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
-                       alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                  else
-                    pgai = std::make_shared
-                      <ga_instruction_matrix_assembly_standard_vector>
-                      (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
-                       alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                  } else {
+                    if (root->sparsity() == 10 && root->t.qdim() == 2)
+                      pasm = std::make_shared
+                       <ga_instruction_matrix_assembly_standard_vector_opt10<2>>
+                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                    else if (root->sparsity() == 10 && root->t.qdim() == 3)
+                      pasm = std::make_shared
+                       <ga_instruction_matrix_assembly_standard_vector_opt10<3>>
+                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                    else
+                      pasm = std::make_shared
+                        <ga_instruction_matrix_assembly_standard_vector>
+                        (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                         alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                    pasm->pcache = workspace.assembled_matrix_cache();
+                    pgai = pasm;
+                  }
                 } else if (condensation &&
                            workspace.is_internal_variable(root->name_test1) &&
                            workspace.is_internal_variable(root->name_test2)) {

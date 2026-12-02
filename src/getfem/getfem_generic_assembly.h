@@ -45,6 +45,7 @@
 
 #ifdef _WIN32
 #include <limits>
+#include <cstdint>
 #if defined(INFINITY)
 #undef INFINITY
 #endif
@@ -255,6 +256,41 @@ namespace getfem {
   bool ga_function_exists(const std::string &name);
 
   //=========================================================================
+  // Positions of the entries added to a sparse matrix whose structure is
+  // kept from an assembly to the next one (Newton iterations). The first
+  // assembly on a structure records the position of each added entry in its
+  // column, the next ones add the entries at these positions without
+  // searching them. Each position is checked: if the structure or the
+  // assembled terms change, the entries are searched (or inserted) and the
+  // positions are recorded again at the next assembly.
+  //=========================================================================
+
+  struct ga_matrix_assembly_cache {
+    static constexpr uint16_t ABSENT = 0xFFFF;   // entry absent, not added
+    static constexpr uint16_t UNCACHED = 0xFFFE; // position too large
+    std::vector<uint16_t> pos;
+    size_type cursor = 0;
+    bool valid = false;     // positions recorded on the current structure
+    bool recording = false; // positions being recorded
+    bool changed = false;   // structure or terms changed during the assembly
+    bool active = false;    // cache used by the current assembly
+    bool skip = false;      // next assembly without the cache (new structure)
+
+    void begin() {
+      active = !skip; skip = false;
+      cursor = 0; changed = false; recording = !valid;
+      if (active && recording) pos.clear();
+    }
+    void end() {
+      if (active) valid = !changed && (recording || cursor == pos.size());
+      active = false;
+    }
+    // For a new structure, built by the next assembly
+    void reset()
+    { valid = false; skip = true; pos.clear(); pos.shrink_to_fit(); }
+  };
+
+  //=========================================================================
   // Structure dealing with user defined environment : constant, variables,
   // functions, operators.
   //=========================================================================
@@ -363,6 +399,7 @@ namespace getfem {
                   const std::string varname_interpolation="");
 
     std::shared_ptr<model_real_sparse_matrix> K, KQJpr;
+    ga_matrix_assembly_cache *K_cache = nullptr;
     std::shared_ptr<base_vector> V; // reduced residual vector (primary vars + internal vars)
                                     // after condensation it partially holds the condensed residual
                                     // and the internal solution
@@ -379,6 +416,13 @@ namespace getfem {
       K = std::shared_ptr<model_real_sparse_matrix>
           (std::shared_ptr<model_real_sparse_matrix>(), &K_); // alias
     }
+    // Cache of the positions of the entries in the assembled matrix, whose
+    // structure is kept by the caller from an assembly to the next one (not
+    // used with the own matrix of the workspace)
+    void set_assembled_matrix_cache(ga_matrix_assembly_cache *c)
+    { K_cache = c; }
+    ga_matrix_assembly_cache *assembled_matrix_cache() const
+    { return K.use_count() ? nullptr : K_cache; }
     void set_assembled_vector(base_vector &V_) {
       V = std::shared_ptr<base_vector>
           (std::shared_ptr<base_vector>(), &V_); // alias

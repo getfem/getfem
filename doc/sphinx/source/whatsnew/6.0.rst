@@ -132,3 +132,14 @@ The main changes are:
      multiplied by a single matrix product per element. The tangent matrices
      of nonlinear elasticity problems with P2/Q2 elements are assembled 1.1
      to 1.5 times faster.
+
+   * The sparsity structure of the (real) tangent matrix of a model is now
+     kept from an assembly to the next one (the values are set to zero
+     instead of removing the entries, also for the rows of the dof
+     constraints), until the sizes or the bricks of the model change (or a
+     call to ``model::reset_tangent_matrix_structure``). The generic
+     assembly records the position of each added entry in its column and
+     the next assemblies (Newton iterations) add the entries at these
+     positions without searching them (``ga_matrix_assembly_cache``), which
+     makes them up to 1.25 times faster. The tangent matrix may then contain
+     some explicit zeros.

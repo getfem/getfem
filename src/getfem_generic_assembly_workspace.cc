@@ -800,6 +800,9 @@ namespace getfem {
 
     size_type nb_tot_dof = condensation ? nb_prim_dof + nb_intern_dof
                                         : nb_prim_dof;
+    ga_matrix_assembly_cache *pcache
+      = (order == 2) ? assembled_matrix_cache() : nullptr;
+    if (pcache) pcache->begin();
     if (order == 2) {
       if (K.use_count()) {
         gmm::clear(*K);
@@ -849,6 +852,7 @@ namespace getfem {
     GA_TOCTIC("Init time");
     ga_exec(gis, *this);     // --> unreduced_V, *V,
     GA_TOCTIC("Exec time");  //     unreduced_K, *K
+    if (pcache) pcache->end();
 
     if (order == 0) {
       MPI_SUM_VECTOR(assemb_t.as_vector());
