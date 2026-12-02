@@ -28,6 +28,10 @@
 // #define GA_DEBUG_INFO(a) { cout << a << endl; }
 #define GA_DEBUG_INFO(a)
 
+#if defined(GMM_USES_BLAS)
+# include "gmm/gmm_blas_interface.h"
+#endif
+
 namespace getfem {
 
   // Most time consuming loops of the assembly, written so that the
@@ -80,6 +84,27 @@ namespace getfem {
           for (size_type i = 0; i < M; ++i) c[i] += a[i] * b;
         }
       }
+    }
+
+    // The same, with BLAS (if available) for the large products, for which
+    // an optimized dgemm is much faster. For the small ones, the call of
+    // dgemm costs more than the product.
+    inline void ga_gemm(bool transb, size_type M, size_type N, size_type K,
+                        const scalar_type *A, size_type lda,
+                        const scalar_type *B, size_type ldb,
+                        scalar_type *C, size_type ldc) {
+#     if defined(GMM_USES_BLAS)
+      if (M*N*K >= 512) {
+        const BLAS_INT M_ = BLAS_INT(M), N_ = BLAS_INT(N), K_ = BLAS_INT(K),
+          lda_ = BLAS_INT(lda), ldb_ = BLAS_INT(ldb), ldc_ = BLAS_INT(ldc);
+        const char notrans = 'N', trans = transb ? 'T' : 'N';
+        const scalar_type one(1), zero(0);
+        gmm::dgemm_(&notrans, &trans, &M_, &N_, &K_, &one, A, &lda_, B, &ldb_,
+                    &zero, C, &ldc_);
+        return;
+      }
+#     endif
+      ga_kernel_gemm(transb, M, N, K, A, lda, B, ldb, C, ldc);
     }
 
     // Amij Bnjk -> Cmnik, A of size M*I*J, B of size N*J*K
@@ -2810,7 +2835,7 @@ namespace getfem {
           *it++ = tc1[1]*tc2[6] + tc1[4]*tc2[7] + tc1[7]*tc2[8]; // k=2,m=1
           *it++ = tc1[2]*tc2[6] + tc1[5]*tc2[7] + tc1[8]*tc2[8]; // k=2,m=2
         } else {
-          ga_kernel_gemm(false, M, K, J, tc1.data(), M, tc2.data(), J,
+          ga_gemm(false, M, K, J, tc1.data(), M, tc2.data(), J,
                          t.data(), M);
           it = t.end();
         }
@@ -2836,6 +2861,17 @@ namespace getfem {
       const size_type MI = tc1.size() / J,    M = MI / I,
                       NJ = tc2.size() / K,    N = NJ / J;
       GA_DEBUG_ASSERT(t.size() == M*N*I*K, "Wrong sizes");
+#     if defined(GMM_USES_BLAS)
+      if (M*N*J >= 512) {
+        size_type MN = M*N;
+        auto it = t.begin();
+        for (size_type k = 0; k < K; ++k)
+          for (size_type i = 0; i < I; ++i, it += MN)  // => t[M*N*(i+I*k)]
+            ga_gemm(true, M, N, J, &(tc1[M*i]), MI, &(tc2[NJ*k]), N,
+                    &(*it), M);
+        return 0;
+      }
+#     endif
       ga_kernel_mult_spec(t.data(), tc1.data(), tc2.data(), M, N, I, J, K);
       return 0;
     }
@@ -2860,7 +2896,7 @@ namespace getfem {
       size_type NMI = N*MI;
       auto it = t.begin();
       for (size_type k = 0; k < K; ++k, it += NMI) // => it[N*M*I*k]
-        ga_kernel_gemm(true, N, MI, J, &(tc2[NJ*k]), N, tc1.data(), MI,
+        ga_gemm(true, N, MI, J, &(tc2[NJ*k]), N, tc1.data(), MI,
                        &(*it), N);
       GA_DEBUG_ASSERT(it == t.end(), "Wrong sizes");
       return 0;
@@ -2882,7 +2918,10 @@ namespace getfem {
       size_type N = tc1.size()/I,
                 M = tc2.size()/I;
       GA_DEBUG_ASSERT(t.size() == N*M, "Internal error");
-      {
+      if (M >= 4) // Cmn = Bmi Ani, vectorized on m
+        ga_gemm(true, M, N, I, tc2.data(), M, tc1.data(), N,
+                       t.data(), M);
+      else {
         auto it1=tc1.cbegin(), it2=tc2.cbegin(), it2end=it2+M;
         if (I==7) {
           for (auto it = t.begin(); it != t.end(); ++it) {

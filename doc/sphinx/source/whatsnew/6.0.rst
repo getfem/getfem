@@ -98,9 +98,9 @@ The main changes are:
      so that the BDM elements of degree greater than 2 are no longer
      restricted to builds with Lapack.
 
-   * The generic assembly no longer uses BLAS: the most time consuming
-     elementary operations have been rewritten so that the compiler can
-     vectorize them, which is faster than BLAS calls for the small sizes
-     involved (up to 1.6 to 2 times faster for the tangent matrices of
-     nonlinear problems with P2/P3 elements). The default optimization level
+   * The most time consuming elementary operations of the generic assembly
+     have been rewritten so that the compiler can vectorize them, which is
+     faster than BLAS calls for the small sizes involved (up to 1.6 to 2
+     times faster for the tangent matrices of nonlinear problems with P2/P3
+     elements). BLAS is only used, when available, for the large products. The default optimization level
      of the cmake build is now ``-O3`` (as for the autotools build).
