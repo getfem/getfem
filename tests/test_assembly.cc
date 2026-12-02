@@ -830,6 +830,8 @@ static void test_fused_assembly(size_type N, bool simplex,
     "(Grad_u'*Grad_Test_u):(Grad_Test2_u*Grad_u)/(1+p*p)",
     "(Grad_Test_u*V).(Grad_Test2_u*V) + Test_u.Test2_u",
     "Sym(Grad_Test_u):Sym(Grad_Test2_u) + a*Div_Test_u*Div_Test2_u",
+    "a*Test_u.Test2_u + Grad_Test_u:Grad_Test2_u/a",
+    "-(Grad_Test_u:Grad_Test2_u)*p - Test_u.Test2_u",
     "(Grad_Test_u+Grad_Test_u'):(Grad_Test2_u'*a)",
     "((a*log(Det(Id(meshdim)+Grad_u)))*Inv(Id(meshdim)+Grad_u)'"
     " + (Grad_u+Grad_u')):Grad_Test_u",

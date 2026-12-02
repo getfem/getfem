@@ -134,7 +134,10 @@ The main changes are:
      to 1.5 times faster. The products of tensors having a structure mask
      (as ``Sym(Grad_Test_u):Sym(Grad_Test2_u)``) are also fused, as dense
      products, which removes a slowdown compared to |gf| 5.6 for P2 and
-     higher degree elements (up to 1.5 times slower in 3D).
+     higher degree elements (up to 1.5 times slower in 3D). The terms of
+     vector fields assembled by their scalar block (as ``Test_u.Test2_u``
+     or ``Grad_Test_u:Grad_Test2_u``) are also fused, only the scalar block
+     being computed (up to 2.6 times faster for P4 elements in 3D).
 
    * The sparsity structure of the (real) tangent matrix of a model is now
      kept from an assembly to the next one (the values are set to zero

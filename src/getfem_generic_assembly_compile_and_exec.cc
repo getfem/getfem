@@ -6046,36 +6046,39 @@ namespace getfem {
             *itel++ += (*it) * e;
         }
       }
-      if (ipt == nbpt-1) { // finalize
-        GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
+      if (ipt == nbpt-1) finalize();
+      return 0;
+    }
+    // elem: the scalar block, added on the QQ diagonal blocks
+    virtual void finalize() {
+      GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
+      size_type ss1 = t.sizes()[0]/QQ, ss2 = t.sizes()[1]/QQ;
 
-        scalar_type ninf = gmm::vect_norminf(elem) * 1E-14;
-        if (ninf == scalar_type(0)) return 0;
-        size_type N = ctx1.N();
-        size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num();
-        size_type i1 = I1.first(), i2 = I2.first();
-        if (cv1 == size_type(-1)) return 0;
-        populate_dofs_vector(dofs1, ss1, i1,
-                             pmf1->ind_scalar_basic_dof_of_element(cv1));
-        bool same_dofs(pmf2 == pmf1 && cv1 == cv2 && i1 == i2);
+      scalar_type ninf = gmm::vect_norminf(elem) * 1E-14;
+      if (ninf == scalar_type(0)) return;
+      size_type N = ctx1.N();
+      size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num();
+      size_type i1 = I1.first(), i2 = I2.first();
+      if (cv1 == size_type(-1)) return;
+      populate_dofs_vector(dofs1, ss1, i1,
+                           pmf1->ind_scalar_basic_dof_of_element(cv1));
+      bool same_dofs(pmf2 == pmf1 && cv1 == cv2 && i1 == i2);
 
-        if (!same_dofs) {
-          if (cv2 == size_type(-1)) return 0;
-          populate_dofs_vector(dofs2, ss2, i2,
-                               pmf2->ind_scalar_basic_dof_of_element(cv2));
-        }
-        std::vector<size_type> &dofs2_ = same_dofs ? dofs1 : dofs2;
-        add_to_matrix(K, dofs1, dofs2_, ninf, N);
+      if (!same_dofs) {
+        if (cv2 == size_type(-1)) return;
+        populate_dofs_vector(dofs2, ss2, i2,
+                             pmf2->ind_scalar_basic_dof_of_element(cv2));
+      }
+      std::vector<size_type> &dofs2_ = same_dofs ? dofs1 : dofs2;
+      add_to_matrix(K, dofs1, dofs2_, ninf, N);
+      for (size_type i = 0; i < ss1; ++i) (dofs1[i])++;
+      if (!same_dofs) for (size_type i = 0; i < ss2; ++i) (dofs2[i])++;
+      add_to_matrix(K, dofs1, dofs2_, ninf, N);
+      if (QQ >= 3) {
         for (size_type i = 0; i < ss1; ++i) (dofs1[i])++;
         if (!same_dofs) for (size_type i = 0; i < ss2; ++i) (dofs2[i])++;
         add_to_matrix(K, dofs1, dofs2_, ninf, N);
-        if (QQ >= 3) {
-          for (size_type i = 0; i < ss1; ++i) (dofs1[i])++;
-          if (!same_dofs) for (size_type i = 0; i < ss2; ++i) (dofs2[i])++;
-          add_to_matrix(K, dofs1, dofs2_, ninf, N);
-        }
       }
-      return 0;
     }
 
     ga_instruction_matrix_assembly_standard_vector_opt10
@@ -6102,12 +6105,14 @@ namespace getfem {
   // element matrix at each point or, for the large ones, their operands are
   // stored for the points and multiplied by a single gemm.
   struct ga_fused_term {
-    enum kind_type { CONTR, OPT20, OPT02, DENSE };
+    enum kind_type { CONTR, OPT20, OPT02, OPT11, OPT22, DENSE };
     kind_type kind;
     // Product t(m + M n) = sum_k a(n + N k) b(m + M k), a with the test
     // functions of the second variable, b of the first one (as in
     // ga_instruction_contraction). OPT20 (resp. OPT02): a (resp. b) is a
-    // vectorized gradient. DENSE: the term is a.
+    // vectorized gradient. OPT11 (resp. OPT22): a and b are vectorized
+    // values (resp. gradients), only the scalar block of the product is
+    // computed (matrix assembly of format 10). DENSE: the term is a.
     const base_tensor *a, *b;
     size_type I, n, q; // contraction size, derivatives and components
     std::vector<const base_tensor *> mul, div; // scalar factors
@@ -6193,6 +6198,7 @@ namespace getfem {
     const size_type &nbpt, &ipt;
     base_vector tmp;
     bool any_gemm = false;
+    size_type q10; // qdim of a matrix assembly of format 10, 0 otherwise
 
     // Points stored at most for a gemm
     static constexpr size_type stash_points = 128;
@@ -6210,6 +6216,10 @@ namespace getfem {
       case ga_fused_term::OPT20: case ga_fused_term::OPT02: {
         size_type nq = ft.n*ft.q;
         return (la/nq) * (lb/nq) / ft.q * ft.n * np;
+      }
+      case ga_fused_term::OPT11: case ga_fused_term::OPT22: {
+        size_type nqq = ft.n*ft.q*ft.q;
+        return (la/nqq) * (lb/nqq) * ft.n * np;
       }
       default: return 0;
       }
@@ -6254,6 +6264,19 @@ namespace getfem {
             ft.sb[j + s2j*c] = b[j*q + s2*q*m];
         }
       } break;
+      case ga_fused_term::OPT11: case ga_fused_term::OPT22: {
+        // scalar parts: sa(j + na (m + n ip)), sb(i + nb (m + n ip))
+        size_type n = ft.n, q = ft.q, s1 = la/(n*q), s2 = lb/(n*q);
+        size_type na = s1/q, nb = s2/q, K = n*np;
+        ft.sa.resize(na*K); ft.sb.resize(nb*K);
+        for (size_type m = 0; m < n; ++m) {
+          size_type c = m + n*ip;
+          for (size_type j = 0; j < na; ++j)
+            ft.sa[j + na*c] = s * a[j*q + s1*q*m];
+          for (size_type i = 0; i < nb; ++i)
+            ft.sb[i + nb*c] = b[i*q + s2*q*m];
+        }
+      } break;
       default: break;
       }
     }
@@ -6285,6 +6308,11 @@ namespace getfem {
               el[s2*i + l + q*j] += tmp[j + s2j*i];
         }
       } break;
+      case ga_fused_term::OPT11: case ga_fused_term::OPT22: {
+        size_type nqq = ft.n*ft.q*ft.q, na = la/nqq, nb = lb/nqq;
+        ga_gemm(true, nb, na, ft.n*np, &ft.sb[0], nb, &ft.sa[0], na,
+                el, nb, true);
+      } break;
       default: break;
       }
     }
@@ -6308,6 +6336,17 @@ namespace getfem {
         ga_fused_acc_opt02(el, a, la/nq, ft.b->data(), ft.b->size()/nq,
                            ft.n, ft.q, s);
       } break;
+      case ga_fused_term::OPT11: case ga_fused_term::OPT22: {
+        // el(i + nb j) += s sum_m a(j q + s1 q m) b(i q + s2 q m)
+        size_type n = ft.n, q = ft.q, s1 = la/(n*q), s2 = ft.b->size()/(n*q);
+        size_type na = s1/q, nb = s2/q;
+        const scalar_type *b = ft.b->data();
+        for (size_type j = 0; j < na; ++j, el += nb)
+          for (size_type m = 0; m < n; ++m) {
+            const scalar_type x = s * a[j*q + s1*q*m], *bm = b + s2*q*m;
+            for (size_type i = 0; i < nb; ++i) el[i] += x * bm[i*q];
+          }
+      } break;
       case ga_fused_term::DENSE:
         ga_kernel_add_scaled_to(el, a, s, la);
         break;
@@ -6318,7 +6357,7 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: fused matrix assembly");
       base_vector &elem = pasm->elem;
       if (ipt == 0) {
-        elem.assign(t.size(), scalar_type(0));
+        elem.assign(t.size() / (q10 ? q10*q10 : 1), scalar_type(0));
         any_gemm = false;
         for (ga_fused_term &ft : terms) {
           ft.gemm = gemm_size(ft, nbpt) >= gemm_min;
@@ -6348,9 +6387,10 @@ namespace getfem {
     ga_instruction_fused_matrix_assembly
     (std::shared_ptr<ga_instruction_matrix_assembly_base> pasm_,
      const base_tensor &t_, const scalar_type &a1, const scalar_type &a2,
-     const scalar_type &coeff_, const size_type &nbpt_, const size_type &ipt_)
+     const scalar_type &coeff_, const size_type &nbpt_, const size_type &ipt_,
+     size_type q10_)
       : pasm(pasm_), t(t_), alpha1(a1), alpha2(a2), coeff(coeff_),
-        nbpt(nbpt_), ipt(ipt_) {}
+        nbpt(nbpt_), ipt(ipt_), q10(q10_) {}
   };
 
 
@@ -8909,7 +8949,10 @@ namespace getfem {
   // If pnode is the full contraction of a tensor with the test functions of
   // the first variable and a tensor with those of the second one, fills the
   // operands of ft (as ga_instruction_contraction_switch would choose them).
-  static bool ga_fused_product(const pga_tree_node pnode, ga_fused_term &ft) {
+  // q10 > 0: matrix assembly of format 10 of qdim q10, only the products of
+  // vectorized values or gradients.
+  static bool ga_fused_product(const pga_tree_node pnode, ga_fused_term &ft,
+                               size_type q10) {
     if (pnode->node_type != GA_NODE_OP || pnode->children.size() != 2
         || pnode->tensor_proper_size() != 1) return false;
     const pga_tree_node c0 = pnode->children[0], c1 = pnode->children[1];
@@ -8933,7 +8976,16 @@ namespace getfem {
     const assembly_tensor &tc1 = ct2->t, &tc2 = ct1->t;
     ft.kind = ga_fused_term::CONTR;
     ft.I = I;
-    if (I > 1) {
+    if (q10) {
+      if (tc1.sparsity() == 1 && tc2.sparsity() == 1 && tc1.qdim() == q10
+          && tc2.qdim() == q10 && I == q10) {
+        ft.kind = ga_fused_term::OPT11;
+        ft.q = q10; ft.n = 1;
+      } else if (ga_contraction_is_opt2_2(tc1, tc2, I) && tc1.qdim() == q10) {
+        ft.kind = ga_fused_term::OPT22;
+        ft.q = q10; ft.n = I / q10;
+      } else return false;
+    } else if (I > 1) {
       // Kept as they are: the products with a sparse result. The masked
       // ones are fused as dense products (faster, except for very small
       // elements).
@@ -8969,25 +9021,29 @@ namespace getfem {
   (const pga_tree_node root, ga_instruction_set::region_mim_instructions &rmi,
    std::shared_ptr<ga_instruction_matrix_assembly_base> pasm,
    const scalar_type &alpha1, const scalar_type &alpha2,
-   const scalar_type &coeff, const size_type &nbpt, const size_type &ipt) {
-    if (root->sparsity() == 10) return nullptr; // opt10 assembly faster
+   const scalar_type &coeff, const size_type &nbpt, const size_type &ipt,
+   size_type q10 = 0) {
+    // A result of format 10 only with the corresponding assembly
+    if ((root->sparsity() == 10) != (q10 > 0)) return nullptr;
 
     ga_fused_decomposition d;
     if (!ga_fused_decompose(root, ga_fused_decomposition::term(), d))
       return nullptr;
 
     auto pgai = std::make_shared<ga_instruction_fused_matrix_assembly>
-      (pasm, root->tensor(), alpha1, alpha2, coeff, nbpt, ipt);
+      (pasm, root->tensor(), alpha1, alpha2, coeff, nbpt, ipt, q10);
     std::set<const ga_tree_node *> removed(d.inner.begin(), d.inner.end());
     bool any_product = false;
     for (const ga_fused_decomposition::term &t : d.terms) {
       // A leaf copied from an equivalent node: its children not compiled
       if (!rmi.node_instructions.count(t.leaf)) return nullptr;
       ga_fused_term ft;
-      if (ga_fused_product(t.leaf, ft)) {
+      if (ga_fused_product(t.leaf, ft, q10)) {
         removed.insert(t.leaf);
         any_product = true;
-      } else {
+      } else if (q10) // not representable by its scalar block
+        return nullptr;
+      else {
         ft = ga_fused_term();
         ft.a = &(t.leaf->tensor());
       }
@@ -9330,23 +9386,31 @@ namespace getfem {
                                                     gis.nbpt, gis.ipt);
                     if (!pgai) pgai = pasm;
                   } else {
-                    if (root->sparsity() == 10 && root->t.qdim() == 2)
+                    size_type q10 = 0;
+                    if (root->sparsity() == 10 && root->t.qdim() == 2) {
+                      q10 = 2;
                       pasm = std::make_shared
                        <ga_instruction_matrix_assembly_standard_vector_opt10<2>>
                        (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                         alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                    else if (root->sparsity() == 10 && root->t.qdim() == 3)
+                    } else if (root->sparsity() == 10 && root->t.qdim() == 3) {
+                      q10 = 3;
                       pasm = std::make_shared
                        <ga_instruction_matrix_assembly_standard_vector_opt10<3>>
                        (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                         alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                    else
+                    } else
                       pasm = std::make_shared
                         <ga_instruction_matrix_assembly_standard_vector>
                         (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                          alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
                     pasm->pcache = workspace.assembled_matrix_cache();
-                    pgai = pasm;
+                    pgai = q10 ? ga_fused_matrix_assembly(root, rmi, pasm,
+                                                          alpha1, alpha2,
+                                                          gis.coeff, gis.nbpt,
+                                                          gis.ipt, q10)
+                               : nullptr;
+                    if (!pgai) pgai = pasm;
                   }
                 } else if (condensation &&
                            workspace.is_internal_variable(root->name_test1) &&
