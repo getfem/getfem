@@ -104,3 +104,9 @@ The main changes are:
      times faster for the tangent matrices of nonlinear problems with P2/P3
      elements). BLAS is only used, when available, for the large products. The default optimization level
      of the cmake build is now ``-O3`` (as for the autotools build).
+
+   * The GWFL operators ``Expm`` and ``Logm`` and their derivatives are
+     computed with a spectral decomposition for the symmetric matrices of
+     size at most 3 (Daleckii-Krein formula for the derivatives), which is
+     several times faster (about 10 times for the tangent matrix of a
+     logarithmic strain hyperelastic law) and more accurate.

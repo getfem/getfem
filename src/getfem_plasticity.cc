@@ -175,6 +175,156 @@ namespace getfem {
   }
 
 
+  //=========================================================================
+  // Spectral computation of the matrix exponential and logarithm of a
+  // symmetric matrix A = Q diag(lambda) Q^T and of their derivatives
+  // (Daleckii-Krein formula): for any (non necessarily symmetric) E,
+  //   Df(A)[E] = Q (F o (Q^T E Q)) Q^T,  F_pq = f[lambda_p, lambda_q]
+  // with the divided differences f[a,b] = (f(a)-f(b))/(a-b), f[a,a] = f'(a).
+  // Used for symmetric matrices of size N <= 3, the general algorithms
+  // being used otherwise. Matrices are stored column-wise in fixed arrays.
+  //=========================================================================
+
+  struct small_spectral_data {
+    size_type N;
+    scalar_type q[9];      // eigenvectors (columns)
+    scalar_type lambda[3]; // eigenvalues
+  };
+
+  // Cyclic Jacobi method for the symmetric matrix a (destroyed).
+  static void symmetric_jacobi_eigen(scalar_type *a, small_spectral_data &sd) {
+    const size_type N = sd.N;
+    scalar_type *q = sd.q;
+    for (size_type i = 0; i < N*N; ++i) q[i] = scalar_type(0);
+    for (size_type i = 0; i < N; ++i) q[i*(N+1)] = scalar_type(1);
+    scalar_type frob2(0);
+    for (size_type i = 0; i < N*N; ++i) frob2 += a[i]*a[i];
+    const scalar_type eps = gmm::default_tol(scalar_type());
+    for (size_type sweep = 0; sweep < 50; ++sweep) {
+      scalar_type off(0);
+      for (size_type j = 1; j < N; ++j)
+        for (size_type p = 0; p < j; ++p) off += a[p+N*j]*a[p+N*j];
+      if (off <= eps*eps*eps*frob2) break;
+      for (size_type j = 1; j < N; ++j)
+        for (size_type p = 0; p < j; ++p) {
+          scalar_type apq = a[p+N*j];
+          if (apq == scalar_type(0)) continue;
+          scalar_type theta = (a[j+N*j] - a[p+N*p]) / (scalar_type(2)*apq);
+          scalar_type t = (gmm::abs(theta) > scalar_type(1E150))
+            ? scalar_type(1) / (scalar_type(2)*gmm::abs(theta))
+            : scalar_type(1) / (gmm::abs(theta) + sqrt(theta*theta + 1));
+          if (theta < scalar_type(0)) t = -t;
+          scalar_type c = scalar_type(1) / sqrt(t*t + 1), s = t * c;
+          for (size_type k = 0; k < N; ++k) { // columns p and j
+            scalar_type akp = a[k+N*p], akq = a[k+N*j];
+            a[k+N*p] = c*akp - s*akq; a[k+N*j] = s*akp + c*akq;
+          }
+          for (size_type k = 0; k < N; ++k) { // rows p and j
+            scalar_type apk = a[p+N*k], aqk = a[j+N*k];
+            a[p+N*k] = c*apk - s*aqk; a[j+N*k] = s*apk + c*aqk;
+          }
+          a[p+N*j] = a[j+N*p] = scalar_type(0);
+          for (size_type k = 0; k < N; ++k) {
+            scalar_type qkp = q[k+N*p], qkq = q[k+N*j];
+            q[k+N*p] = c*qkp - s*qkq; q[k+N*j] = s*qkp + c*qkq;
+          }
+        }
+    }
+    for (size_type i = 0; i < N; ++i) sd.lambda[i] = a[i*(N+1)];
+  }
+
+  // exp[a,b] = exp((a+b)/2) sinh(x)/x, x = (a-b)/2
+  static scalar_type exp_divided_difference(scalar_type a, scalar_type b) {
+    scalar_type x = (a - b) / scalar_type(2);
+    scalar_type r = (gmm::abs(x) < 1E-4) ? scalar_type(1) + x*x/scalar_type(6)
+                                         : sinh(x) / x;
+    return exp((a + b) / scalar_type(2)) * r;
+  }
+
+  // log[a,b] = atanh(x)/(m x), m = (a+b)/2, x = (a-b)/(a+b), a, b > 0
+  static scalar_type log_divided_difference(scalar_type a, scalar_type b) {
+    scalar_type m = (a + b) / scalar_type(2), x = (a - b) / (a + b);
+    scalar_type r = (gmm::abs(x) < 1E-4) ? scalar_type(1) + x*x/scalar_type(3)
+                                         : atanh(x) / x;
+    return r / m;
+  }
+
+  // Spectral data of a symmetric matrix of size N <= 3 for the exponential
+  // (logarithm = false) or the logarithm (logarithm = true). Returns false
+  // if the matrix is too large, not symmetric, or not positive definite for
+  // the logarithm.
+  static bool spectral_data(const base_tensor &arg, bool logarithm,
+                            small_spectral_data &sd) {
+    const size_type N = arg.sizes()[0];
+    if (N > 3) return false;
+    sd.N = N;
+    scalar_type a[9], amax(0), dmax(0);
+    for (size_type j = 0; j < N; ++j)
+      for (size_type i = 0; i < N; ++i) {
+        amax = std::max(amax, gmm::abs(arg[i+N*j]));
+        dmax = std::max(dmax, gmm::abs(arg[i+N*j] - arg[j+N*i]));
+      }
+    if (dmax > scalar_type(4) * gmm::default_tol(scalar_type()) * amax)
+      return false;
+    for (size_type j = 0; j < N; ++j)  // exact symmetrization
+      for (size_type i = 0; i <= j; ++i)
+        a[i+N*j] = a[j+N*i] = (arg[i+N*j] + arg[j+N*i]) / scalar_type(2);
+    symmetric_jacobi_eigen(a, sd);
+    if (logarithm)
+      for (size_type i = 0; i < N; ++i)
+        if (!(sd.lambda[i] > scalar_type(0))) return false;
+    return true;
+  }
+
+  // f(A) = Q diag(f(lambda)) Q^T, made exactly symmetric
+  static void spectral_value(const small_spectral_data &sd, bool logarithm,
+                             base_tensor &result) {
+    const size_type N = sd.N;
+    scalar_type fl[3];
+    for (size_type p = 0; p < N; ++p)
+      fl[p] = logarithm ? log(sd.lambda[p]) : exp(sd.lambda[p]);
+    for (size_type j = 0; j < N; ++j)
+      for (size_type i = 0; i <= j; ++i) {
+        scalar_type v(0);
+        for (size_type p = 0; p < N; ++p) v += sd.q[i+N*p]*fl[p]*sd.q[j+N*p];
+        result[i+N*j] = result[j+N*i] = v;
+      }
+  }
+
+  // result(i,j,k,l) = d f(A)_ij / d A_kl
+  //                 = sum_pq Q_ip Q_jq F_pq Q_kp Q_lq
+  static void spectral_derivative(const small_spectral_data &sd,
+                                  bool logarithm, base_tensor &result) {
+    const size_type N = sd.N, N2 = N*N;
+    const scalar_type *q = sd.q;
+    scalar_type F[9], W[9], QW[9];
+    for (size_type j = 0; j < N; ++j)
+      for (size_type p = 0; p < N; ++p)
+        F[p+N*j] = logarithm
+          ? log_divided_difference(sd.lambda[p], sd.lambda[j])
+          : exp_divided_difference(sd.lambda[p], sd.lambda[j]);
+    for (size_type l = 0; l < N; ++l)
+      for (size_type k = 0; k < N; ++k) {
+        for (size_type j = 0; j < N; ++j)
+          for (size_type p = 0; p < N; ++p)
+            W[p+N*j] = F[p+N*j] * q[k+N*p] * q[l+N*j];
+        for (size_type j = 0; j < N; ++j)   // QW = Q W
+          for (size_type i = 0; i < N; ++i) {
+            scalar_type v(0);
+            for (size_type p = 0; p < N; ++p) v += q[i+N*p] * W[p+N*j];
+            QW[i+N*j] = v;
+          }
+        scalar_type *r = &(result[N2*(k+N*l)]);
+        for (size_type j = 0; j < N; ++j)   // r = QW Q^T
+          for (size_type i = 0; i < N; ++i) {
+            scalar_type v(0);
+            for (size_type p = 0; p < N; ++p) v += QW[i+N*p] * q[j+N*p];
+            r[i+N*j] = v;
+          }
+      }
+  }
+
+
   // Matrix exponential
   struct matrix_exponential_operator : public ga_nonlinear_operator {
     bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
@@ -187,6 +337,9 @@ namespace getfem {
     // Value:
     void value(const arg_list &args, base_tensor &result) const {
       size_type N = args[0]->sizes()[0];
+      small_spectral_data sd;
+      if (spectral_data(*args[0], false, sd))
+        { spectral_value(sd, false, result); return; }
       base_matrix inpmat(N,N), outmat(N,N);
       gmm::copy(args[0]->as_vector(), inpmat.as_vector());
       bool info = expm(inpmat, outmat);
@@ -199,6 +352,9 @@ namespace getfem {
     void derivative(const arg_list &args, size_type /*nder*/,
                     base_tensor &result) const {
       size_type N = args[0]->sizes()[0];
+      small_spectral_data sd;
+      if (spectral_data(*args[0], false, sd))
+        { spectral_derivative(sd, false, result); return; }
       base_matrix inpmat(N,N);
       gmm::copy(args[0]->as_vector(), inpmat.as_vector());
       bool info = expm_deriv(inpmat, result);
@@ -226,6 +382,9 @@ namespace getfem {
     // Value:
     void value(const arg_list &args, base_tensor &result) const {
       size_type N = args[0]->sizes()[0];
+      small_spectral_data sd;
+      if (spectral_data(*args[0], true, sd))
+        { spectral_value(sd, true, result); return; }
       base_matrix inpmat(N,N), outmat(N,N);
       gmm::copy(args[0]->as_vector(), inpmat.as_vector());
       gmm::logm(inpmat, outmat);
@@ -236,6 +395,9 @@ namespace getfem {
     void derivative(const arg_list &args, size_type /*nder*/,
                     base_tensor &result) const {
       size_type N = args[0]->sizes()[0];
+      small_spectral_data sd;
+      if (spectral_data(*args[0], true, sd))
+        { spectral_derivative(sd, true, result); return; }
       base_matrix inpmat(N,N), outmat(N,N), tmpmat(N*N,N*N);
       gmm::copy(args[0]->as_vector(), inpmat.as_vector());
       gmm::logm(inpmat, outmat);
