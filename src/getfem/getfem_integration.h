@@ -153,7 +153,7 @@ namespace getfem
     /// Gives an array of integration nodes.
     // const bgeot::stored_point_tab &integration_points(void) const
     // { return *(pint_points); }
-    bgeot::pstored_point_tab pintegration_points(void) const
+    const bgeot::pstored_point_tab &pintegration_points(void) const
     { return pint_points; }
     /// Gives the integration node i on the reference element.
     const base_node &point(size_type i) const

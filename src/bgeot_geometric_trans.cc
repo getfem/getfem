@@ -67,32 +67,29 @@ namespace bgeot {
   // in C of size MxP
   void mat_tmult(const scalar_type *A, const scalar_type *B, scalar_type *C,
                  size_type M, size_type N, size_type P) {
+    // N <= 3: the coefficients of B out of the inner loop (vectorized)
     auto itC = C;
+    const scalar_type *A1 = A + M, *A2 = A + 2*M;
     switch (N) {
     case 0 : std::fill(C, C+M*P, scalar_type(0)); break;
     case 1 :
-      for (size_type j = 0; j < P; ++j)
-        for (size_type i = 0; i < M; ++i, ++itC) {
-          auto itA = A+i, itB = B+j;
-          *itC = (*itA) * (*itB);
-        }
+      for (size_type j = 0; j < P; ++j, itC += M) {
+        const scalar_type b0 = B[j];
+        for (size_type i = 0; i < M; ++i) itC[i] = A[i] * b0;
+      }
       break;
     case 2 :
-      for (size_type j = 0; j < P; ++j)
-        for (size_type i = 0; i < M; ++i, ++itC) {
-          auto itA = A+i, itB = B+j;
-          *itC = (*itA) * (*itB);
-          itA += M; itB += P; *itC += (*itA) * (*itB);
-        }
+      for (size_type j = 0; j < P; ++j, itC += M) {
+        const scalar_type b0 = B[j], b1 = B[j+P];
+        for (size_type i = 0; i < M; ++i) itC[i] = A[i] * b0 + A1[i] * b1;
+      }
       break;
     case 3 :
-      for (size_type j = 0; j < P; ++j)
-        for (size_type i = 0; i < M; ++i, ++itC) {
-          auto itA = A+i, itB = B+j;
-          *itC = (*itA) * (*itB);
-          itA += M; itB += P; *itC += (*itA) * (*itB);
-          itA += M; itB += P; *itC += (*itA) * (*itB);
-        }
+      for (size_type j = 0; j < P; ++j, itC += M) {
+        const scalar_type b0 = B[j], b1 = B[j+P], b2 = B[j+2*P];
+        for (size_type i = 0; i < M; ++i)
+          itC[i] = A[i] * b0 + A1[i] * b1 + A2[i] * b2;
+      }
       break;
     default :
       for (size_type j = 0; j < P; ++j)

@@ -935,6 +935,21 @@ namespace getfem {
       : a(tt[0]), t(tt), Z(Z_), coeff(co), qdim(q) {}
   };
 
+  // t(q + Q k) = sum_j coeff(q + Q j) Z(j + ndof k): gradient of a field of
+  // Q components of a scalar fem
+  template <int Q>
+  void ga_vector_field_grad(scalar_type *t, const scalar_type *coeff,
+                            const scalar_type *Z, size_type ndof,
+                            size_type N) {
+    for (size_type k = 0; k < N; ++k, Z += ndof, t += Q) {
+      scalar_type acc[Q] = {};
+      const scalar_type *c = coeff;
+      for (size_type j = 0; j < ndof; ++j, c += Q)
+        for (int q = 0; q < Q; ++q) acc[q] += c[q] * Z[j];
+      for (int q = 0; q < Q; ++q) t[q] = acc[q];
+    }
+  }
+
   struct ga_instruction_grad : public ga_instruction_val {
     // Z(ndof,target_dim,N), coeff(Qmult,ndof) --> t(target_dim*Qmult,N)
     virtual int exec() {
@@ -957,6 +972,11 @@ namespace getfem {
           GA_DEBUG_ASSERT(t.size() == N*qdim, "dimensions mismatch");
           GA_DEBUG_ASSERT(coeff.size() == ndof*qdim,
                           "Wrong size for coeff vector");
+          if (qdim == 2 || qdim == 3) {
+            (qdim == 2 ? ga_vector_field_grad<2> : ga_vector_field_grad<3>)
+              (t.data(), coeff.data(), Z.data(), ndof, N);
+            return 0;
+          }
           for (size_type q = 0; q < qdim; ++q) {
             auto itZ = Z.begin(); auto it = t.begin() + q;
             for (size_type k = 0; k < N; ++k) {
@@ -1928,7 +1948,8 @@ namespace getfem {
       GA_DEBUG_INFO("Instruction: addition with scale");
       GA_DEBUG_ASSERT(t.size() == tc1.size(), "internal error " << t.size()
                       << " incompatible with " << tc1.size());
-      ga_kernel_add_scaled_to(t.data(), tc1.data(), coeff, t.size());
+      if (t.size() == 1) t[0] += coeff * tc1[0];
+      else ga_kernel_add_scaled_to(t.data(), tc1.data(), coeff, t.size());
       return 0;
     }
     ga_instruction_add_to_coeff(base_tensor &t_, const base_tensor &tc1_,
@@ -9997,15 +10018,18 @@ namespace getfem {
           if (mim.convex_index().is_in(v.cv())) {
             // cout << "proceed with elt " << v.cv() << " face " << v.f()<<endl;
             if (v.cv() != old_cv) {
-              pgt = m.trans_of_convex(v.cv());
+              // Shared pointers copied only when they change
+              const bgeot::pgeometric_trans &pgt_cv = m.trans_of_convex(v.cv());
+              if (pgt != pgt_cv) pgt = pgt_cv;
               pim = mim.int_method_of_element(v.cv());
               m.points_of_convex(v.cv(), G1);
 
               if (pim->type() == IM_NONE) continue;
               GMM_ASSERT1(pim->type() == IM_APPROX, "Sorry, exact methods "
                           "cannot be used in high level generic assembly");
-              pai = pim->approx_method();
-              pspt = pai->pintegration_points();
+              if (pai != pim->approx_method()) pai = pim->approx_method();
+              if (pspt != pai->pintegration_points())
+                pspt = pai->pintegration_points();
               if (pspt->size()) {
                 if (pgp && gis.pai == pai && pgt_old == pgt) {
                   gis.ctx.change(pgp, 0, 0, G1, v.cv(), v.f());

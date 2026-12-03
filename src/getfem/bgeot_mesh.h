@@ -77,7 +77,7 @@ namespace bgeot {
     /** Return the bgeot::geometric_trans attached to a convex.
         @param ic the convex number.
     */
-    bgeot::pgeometric_trans trans_of_convex(size_type ic) const {
+    const bgeot::pgeometric_trans &trans_of_convex(size_type ic) const {
       GMM_ASSERT1(trans_exists[ic],
                   "No geometric transformation or nonexisting element");
       return gtab[ic];
@@ -97,8 +97,8 @@ namespace bgeot {
       G.base_resize(N, Np);
       auto it = G.begin();
       for (size_type i = 0; i < Np; ++i, it += N) {
-        const base_node &P = pts[rct[i]];
-        std::copy(P.begin(),  P.end(), it);
+        const scalar_type *p = pts[rct[i]].const_begin(); // a single access
+        std::copy(p, p + N, it);
       }
     }
 
