@@ -149,3 +149,12 @@ The main changes are:
      positions without searching them (``ga_matrix_assembly_cache``), which
      makes them up to 1.25 times faster. The tangent matrix may then contain
      some explicit zeros.
+
+   * Lower cost of the loop on the elements and integration points of the
+     generic assembly: the real point of an integration point is computed
+     in place (no allocation per point), the reference and real points of
+     a ``geotrans_interpolation_context`` are invalidated without freeing
+     their storage, the shared pointers of the context are copied only when
+     they change, and the unit normal of an element (outside the faces) is
+     computed only when it is used. Simple integrals are assembled up to
+     1.5 times faster.

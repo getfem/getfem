@@ -88,6 +88,7 @@ namespace getfem {
     scalar_type elt_size;          // Estimate of the diameter of the element
                                    // if needed.
     bool need_elt_size;
+    bool need_normal; // unit normal used (outside the faces)
     scalar_type coeff;             // Coefficient for the Gauss point
     size_type nbpt, ipt;           // Number and index of Gauss point
     bgeot::geotrans_precomp_pool gp_pool;
@@ -212,7 +213,8 @@ namespace getfem {
     // storage of intermediary tensors for condensation of variables
     std::list<std::shared_ptr<base_tensor>> condensation_tensors;
 
-    ga_instruction_set() : need_elt_size(false), nbpt(0), ipt(0) {}
+    ga_instruction_set()
+      : need_elt_size(false), need_normal(false), nbpt(0), ipt(0) {}
   };
 
   

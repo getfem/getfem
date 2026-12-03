@@ -791,12 +791,12 @@ namespace getfem {
     bool is_on_face() const;
     /** get the current fem_precomp_ */
     pfem_precomp pfp() const { return pfp_; }
-    void set_pfp(pfem_precomp newpfp);
+    void set_pfp(const pfem_precomp &newpfp);
     void set_pf(pfem newpf);
     int xfem_side() const { return xfem_side_; }
     void set_xfem_side(int side) { xfem_side_ = side; }
-    void change(bgeot::pgeotrans_precomp pgp__,
-		pfem_precomp pfp__, size_type ii__,
+    void change(const bgeot::pgeotrans_precomp &pgp__,
+		const pfem_precomp &pfp__, size_type ii__,
 		const base_matrix& G__, size_type convex_num__,
 		short_type face_num__ = short_type(-1)) {
       bgeot::geotrans_interpolation_context::change(pgp__,ii__,G__);

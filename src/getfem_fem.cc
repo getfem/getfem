@@ -290,7 +290,7 @@ namespace getfem {
     }
   }
 
-  void fem_interpolation_context::set_pfp(pfem_precomp newpfp) {
+  void fem_interpolation_context::set_pfp(const pfem_precomp &newpfp) {
     if (pfp_ != newpfp) {
       pfp_ = newpfp;
       if (pfp_) { pf_ = pfp()->get_pfem(); }

@@ -290,15 +290,16 @@ namespace bgeot {
     if (!have_xref()) {
       if (pspt_) xref_ = (*pspt_)[ii_];
       else GMM_ASSERT1(false, "Missing xref");
+      have_xref_ = true;
     }
     return xref_;
   }
 
   const base_node& geotrans_interpolation_context::xreal() const {
     if (!have_xreal()) {
-      if (have_pgp()) {
-        xreal_ = pgp_->transform(ii_, G());
-      } else xreal_ = pgt()->transform(xref(),G());
+      if (have_pgp()) pgp_->transform(ii_, G(), xreal_);
+      else xreal_ = pgt()->transform(xref(),G());
+      have_xreal_ = true;
     }
     return xreal_;
   }
@@ -454,10 +455,10 @@ namespace bgeot {
   }
 
   void geotrans_interpolation_context::set_xref(const base_node& P) {
-    xref_ = P;
+    xref_ = P; have_xref_ = true;
     if (pgt_ && !pgt()->is_linear())
       { have_K_ = have_B_ = have_B3_ = have_B32_ = have_J_ = false; }
-    xreal_.resize(0); ii_ = size_type(-1); pspt_ = 0;
+    have_xreal_ = false; ii_ = size_type(-1); pspt_ = 0;
   }
 
 
@@ -1381,16 +1382,22 @@ namespace bgeot {
 
   base_node geotrans_precomp_::transform(size_type i,
                                          const base_matrix &G) const {
+    base_node P;
+    transform(i, G, P);
+    return P;
+  }
+
+  void geotrans_precomp_::transform(size_type i, const base_matrix &G,
+                                    base_node &P) const {
     if (c.empty()) init_val();
     size_type N = G.nrows(), k = pgt->nb_points();
-    base_node P(N);
-    base_matrix::const_iterator git = G.begin();
-    for (size_type l = 0; l < k; ++l) {
-      scalar_type a = c[i][l];
-      base_node::iterator pit = P.begin(), pite = P.end();
-      for (; pit != pite; ++git, ++pit) *pit += a * (*git);
-    }
-    return P;
+    P.resize(N);
+    scalar_type *p = P.begin(); // a single access to the storage
+    std::fill(p, p+N, scalar_type(0));
+    const scalar_type *g = &(*G.begin());
+    const base_vector &ci = c[i];
+    for (size_type l = 0; l < k; ++l, g += N)
+      for (size_type j = 0; j < N; ++j) p[j] += ci[l] * g[j];
   }
 
   pgeotrans_precomp geotrans_precomp(pgeometric_trans pg,

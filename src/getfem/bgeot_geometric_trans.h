@@ -329,6 +329,8 @@ namespace bgeot {
     void transform(const CONT& G, size_type ii, VEC& pt) const;
 
     base_node transform(size_type i, const base_matrix &G) const;
+    /// The same, the result in P (its storage reused)
+    void transform(size_type i, const base_matrix &G, base_node &P) const;
     pgeometric_trans get_trans() const { return pgt; }
     // inline const stored_point_tab& get_point_tab() const { return *pspt; }
     inline pstored_point_tab get_ppoint_tab() const { return pspt; }
@@ -417,7 +419,9 @@ namespace bgeot {
   class APIDECL geotrans_interpolation_context {
   protected:
     mutable base_node xref_;  /** reference point */
+    mutable bool have_xref_ = false; // xref_ valid
     mutable base_node xreal_; /** transformed point */
+    mutable bool have_xreal_ = false; // xreal_ valid (storage kept)
     const base_matrix *G_;    /** pointer to the matrix of real nodes of the convex */
     mutable base_node cv_center_; /** real center of convex (average of columns of G) */
     mutable base_matrix K_, B_, B3_, B32_; /** see documentation (getfem kernel doc) for more details */
@@ -432,8 +436,8 @@ namespace bgeot {
     mutable bool have_J_, have_B_, have_B3_, have_B32_, have_K_, have_cv_center_;
     void compute_J() const;
   public:
-    bool have_xref() const { return !xref_.empty(); }
-    bool have_xreal() const { return !xreal_.empty(); }
+    bool have_xref() const { return have_xref_; }
+    bool have_xreal() const { return have_xreal_; }
     bool have_G() const { return G_ != 0; }
     bool have_K() const { return have_K_; }
     bool have_B() const { return have_B_; }
@@ -470,20 +474,24 @@ namespace bgeot {
       if (ii_ != ii__) {
         if (pgt_ && !pgt()->is_linear())
           { have_K_ = have_B_ = have_B3_ = have_B32_ = have_J_ = false; }
-        xref_.resize(0); xreal_.resize(0);
+        have_xref_ = have_xreal_ = false;
         ii_=ii__;
       }
     }
     /** change the current point (coordinates given in the reference convex) */
     void set_xref(const base_node& P);
-    void change(bgeot::pgeotrans_precomp pgp__,
+    void change(const bgeot::pgeotrans_precomp &pgp__,
                 size_type ii__,
                 const base_matrix& G__) {
-      G_ = &G__; pgt_ = pgp__->get_trans(); pgp_ = pgp__;
-      pspt_ = pgp__->get_ppoint_tab(); ii_ = ii__;
+      G_ = &G__;
+      if (pgp_ != pgp__ || !pspt_) { // shared pointers copied only if changed
+        pgt_ = pgp__->get_trans(); pgp_ = pgp__;
+        pspt_ = pgp__->get_ppoint_tab();
+      }
+      ii_ = ii__;
       have_J_ = have_B_ = have_B3_ = have_B32_ = have_K_ = false;
       have_cv_center_ = false;
-      xref_.resize(0); xreal_.resize(0); cv_center_.resize(0);
+      have_xref_ = have_xreal_ = false; cv_center_.resize(0);
     }
     void change(bgeot::pgeometric_trans pgt__,
                 bgeot::pstored_point_tab pspt__,
@@ -492,16 +500,17 @@ namespace bgeot {
       G_ = &G__; pgt_ = pgt__; pgp_ = 0; pspt_ = pspt__; ii_ = ii__;
       have_J_ = have_B_ = have_B3_ = have_B32_ = have_K_ = false;
       have_cv_center_ = false;
-      xref_.resize(0); xreal_.resize(0); cv_center_.resize(0);
+      have_xref_ = have_xreal_ = false; cv_center_.resize(0);
     }
     void change(bgeot::pgeometric_trans pgt__,
                 const base_node& xref__,
                 const base_matrix& G__) {
-      xref_ = xref__; G_ = &G__; pgt_ = pgt__; pgp_ = 0; pspt_ = 0;
+      xref_ = xref__; have_xref_ = true;
+      G_ = &G__; pgt_ = pgt__; pgp_ = 0; pspt_ = 0;
       ii_ = size_type(-1);
       have_J_ = have_B_ = have_B3_ = have_B32_ = have_K_ = false;
       have_cv_center_ = false;
-      xreal_.resize(0); cv_center_.resize(0);
+      have_xreal_ = false; cv_center_.resize(0);
     }
 
     geotrans_interpolation_context()
@@ -524,7 +533,8 @@ namespace bgeot {
     geotrans_interpolation_context(bgeot::pgeometric_trans pgt__,
                                    const base_node& xref__,
                                    const base_matrix& G__)
-      : xref_(xref__), G_(&G__), pgt_(pgt__), pgp_(0), pspt_(0),
+      : xref_(xref__), have_xref_(true), G_(&G__), pgt_(pgt__), pgp_(0),
+      pspt_(0),
       ii_(size_type(-1)), have_J_(false), have_B_(false), have_B3_(false),
       have_B32_(false), have_K_(false), have_cv_center_(false) {}
   };

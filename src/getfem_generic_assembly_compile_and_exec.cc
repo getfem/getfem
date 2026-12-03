@@ -6929,6 +6929,7 @@ namespace getfem {
             (pnode->tensor(), mimls, gis.ctx);
           rmi.instructions.push_back(std::move(pgai));
         } else {
+          gis.need_normal = true;
           pgai = std::make_shared<ga_instruction_copy_Normal>
             (pnode->tensor(), gis.Normal);
           rmi.instructions.push_back(std::move(pgai));
@@ -8684,6 +8685,7 @@ namespace getfem {
              workspace.interpolate_transformation(transname), gis.ctx,
              m, gis.ipt, gis.pai, gis.gp_pool, gis.neighbor_corresp);
         } else {
+          gis.need_normal = true;
           pgai = std::make_shared<ga_instruction_transformation_call>
             (workspace, rmi.interpolate_infos[transname],
              workspace.interpolate_transformation(transname), gis.ctx,
@@ -9932,7 +9934,7 @@ namespace getfem {
                 gmm::scale(up,1.0/nup);
                 gmm::clean(up, 1e-13);
                 gis.Normal = up;
-              } else // unit normal of a curve in 2D or a surface in 3D
+              } else if (gis.need_normal) // of a curve in 2D, a surface in 3D
                 gis.Normal = bgeot::compute_unit_element_normal(gis.ctx);
             }
             gmm::clear(workspace.assembled_tensor().as_vector());
@@ -10050,7 +10052,7 @@ namespace getfem {
                     J1 *= nup;
                     gmm::scale(gis.Normal, 1.0/nup);
                     gmm::clean(gis.Normal, 1e-13);
-                  } else // unit normal of a curve in 2D or a surface in 3D
+                  } else if (gis.need_normal) // of a curve in 2D or a surface
                     gis.Normal = bgeot::compute_unit_element_normal(gis.ctx);
                 }
                 auto ipt_coeff = pai->coeff(first_ind+gis.ipt);
@@ -10198,7 +10200,7 @@ namespace getfem {
                           J1 *= nup;
                           gmm::scale(gis.Normal, 1.0/nup);
                           gmm::clean(gis.Normal, 1e-13);
-                        } else // curve in 2D or surface in 3D
+                        } else if (gis.need_normal) // curve 2D, surface 3D
                           gis.Normal
                             = bgeot::compute_unit_element_normal(gis.ctx);
                       }
