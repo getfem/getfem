@@ -19,6 +19,7 @@
 ===========================================================================*/
 
 #include <array>
+#include <cstring>
 #include "getfem/getfem_mesh_im_level_set.h"
 #include "getfem/getfem_generic_assembly_tree.h"
 #include "getfem/getfem_generic_assembly_semantic.h"
@@ -5343,20 +5344,17 @@ namespace getfem {
       }
   }
 
-  // static const std::vector<size_type> *the_indto_sort;
-  // int compare_my_indices(const void *a, const void *b) {
-  //   size_type aa = *((const size_type *)(a));
-  //   size_type bb = *((const size_type *)(b));
-  //   return  int((*the_indto_sort)[aa]) - int((*the_indto_sort)[bb]);
-  // }
-
+  // Merge of the element matrix in the columns of K. The rows are sorted and
+  // the entries above threshold compacted without branch, the position of
+  // each row searched linearly from the previous one (binary search beyond
+  // 16 steps).
   inline void add_elem_matrix
   (gmm::col_matrix<gmm::rsvector<scalar_type>> &K,
    const std::vector<size_type> &dofs1, const std::vector<size_type> &dofs2,
    std::vector<size_type> &dofs1_sort,
    const base_vector &elem, scalar_type threshold, size_type N) {
-
-    size_type s1 = dofs1.size();
+    typedef gmm::elt_rsvector_<scalar_type> elt;
+    const size_type s1 = dofs1.size();
 
     dofs1_sort.resize(s1);
     for (size_type i = 0; i < s1; ++i) { // insertion sort
@@ -5366,71 +5364,43 @@ namespace getfem {
       dofs1_sort[j] = i;
     }
 
-    // dofs1_sort.resize(s1); // test with qsort: not faster in the tested cases
-    // for (size_type i = 0; i < s1; ++i) dofs1_sort[i] = i;
-    // the_indto_sort = &dofs1;
-    // qsort(&(dofs1_sort[0]), s1, sizeof(size_type), compare_my_indices);
+    static thread_local std::vector<elt> kept;
+    kept.resize(s1);
+    const scalar_type *e = elem.data();
+    for (const size_type &dof2 : dofs2) {
+      size_type nk = 0;
+      for (const size_type &k : dofs1_sort) {
+        kept[nk] = elt(dofs1[k], e[k]);
+        nk += size_type(std::abs(e[k]) > threshold);
+      }
+      e += s1;
 
-    gmm::elt_rsvector_<scalar_type> ev;
-
-    size_type maxest = (N+1) * s1;
-    base_vector::const_iterator it = elem.cbegin();
-    bool first(true);
-    for (const size_type &dof2 : dofs2) { // Iteration on columns
-      if (first) first = false;
-      else it += s1;
-      std::vector<gmm::elt_rsvector_<scalar_type>> &col = K[dof2];
-      size_type nb = col.size();
-
-      if (nb == 0) {
-        col.reserve(maxest);
-        for (size_type k : dofs1_sort) {
-          ev.e = *(it+k);
-          if (gmm::abs(ev.e) > threshold) {
-            ev.c=dofs1[k];
-            col.push_back(ev);
-          }
+      std::vector<elt> &col = K[dof2];
+      if (col.empty()) {
+        col.reserve((N+1) * s1);
+        col.assign(kept.begin(), kept.begin() + nk);
+        continue;
+      }
+      size_type ind = 0;
+      for (size_type i = 0; i < nk; ++i) {
+        const size_type nb = col.size(), row = kept[i].c;
+        elt *c = col.data();
+        const size_type lim = std::min(nb, ind + 16);
+        while (ind < lim && c[ind].c < row) ++ind;
+        if (ind == lim && lim < nb)
+          ind = size_type(std::lower_bound(c + ind, c + nb, kept[i]) - c);
+        if (ind < nb && c[ind].c == row)
+          c[ind].e += kept[i].e;
+        else {
+          if (nb - ind > 1300)
+            GMM_WARNING2("Inefficient addition of element in rsvector with "
+                         << nb - ind << " non-zero entries");
+          col.push_back(kept[i]);
+          c = col.data();
+          std::memmove(c + ind + 1, c + ind, (nb - ind) * sizeof(elt));
+          c[ind] = kept[i];
         }
-      } else { // column merge
-        size_type ind = 0;
-        for (size_type k : dofs1_sort) {
-          ev.e = *(it+k);
-          if (gmm::abs(ev.e) > threshold) {
-            ev.c = dofs1[k];
-
-            size_type count = nb - ind, step, l;
-            while (count > 0) {
-              step = count / 2;
-              l = ind + step;
-              if (col[l].c < ev.c) {
-                ind = ++l;
-                count -= step + 1;
-              }
-              else
-                count = step;
-            }
-
-            auto itc = col.begin() + ind;
-            if (ind != nb && itc->c == ev.c)
-              itc->e += ev.e;
-            else {
-              if (nb - ind > 1300)
-                GMM_WARNING2("Inefficient addition of element in rsvector with "
-                             << col.size() - ind << " non-zero entries");
-              col.push_back(ev);
-              if (ind != nb) {
-                itc = col.begin() + ind;
-                auto ite = col.end();
-                --ite;
-                auto itee = ite;
-                for (; ite != itc; --ite) { --itee; *ite = *itee; }
-                *itc = ev;
-              }
-              ++nb;
-            }
-            ++ind;
-          }
-        }
+        ++ind;
       }
     }
   }

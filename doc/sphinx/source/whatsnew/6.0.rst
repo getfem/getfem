@@ -159,3 +159,11 @@ The main changes are:
      computed only when it is used. Simple integrals are assembled up to
      1.7 times faster. Faster computation of the gradients of the vector
      fields and of the real gradients of the base functions.
+
+   * Faster addition of the element matrices to a sparse matrix of the
+     generic assembly (``col_matrix<rsvector>``): the entries above the
+     threshold are selected without branching and the position of each one
+     in its column is searched linearly from the previous one (instead of a
+     binary search), which reduces the branch mispredictions. The assembly
+     of a new matrix is up to 1.3 times faster (3D linear elasticity with
+     P2 elements).
