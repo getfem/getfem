@@ -252,20 +252,20 @@ namespace getfem {
   // Spectral data of a symmetric matrix of size N <= 3 for the exponential
   // (logarithm = false) or the logarithm (logarithm = true). Returns false
   // if the matrix is too large, not symmetric, or not positive definite for
-  // the logarithm. The last result is kept: the value and the derivative
-  // are usually asked for the same matrix.
+  // the logarithm. The last result of each kind is kept: the value and the
+  // derivative are usually asked for the same matrix.
   static bool spectral_data(const base_tensor &arg, bool logarithm,
                             small_spectral_data &sd) {
     const size_type N = arg.sizes()[0];
     if (N > 3) return false;
     static thread_local struct {
-      size_type N = 0; bool logarithm = false, ok = false;
+      size_type N = 0; bool ok = false;
       scalar_type arg[9]; small_spectral_data sd;
-    } last;
-    if (last.N == N && last.logarithm == logarithm
-        && std::equal(arg.begin(), arg.begin() + N*N, last.arg))
+    } cache[2]; // one for Expm, one for Logm (used alternately)
+    auto &last = cache[logarithm];
+    if (last.N == N && std::equal(arg.begin(), arg.begin() + N*N, last.arg))
       { sd = last.sd; return last.ok; }
-    last.N = N; last.logarithm = logarithm; last.ok = false;
+    last.N = N; last.ok = false;
     std::copy(arg.begin(), arg.begin() + N*N, last.arg);
 
     sd.N = N;

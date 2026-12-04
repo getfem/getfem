@@ -204,6 +204,9 @@ The main changes are:
      derivative of the same matrix (assembly of tangent matrices with an
      Ogden law 5 to 10 % faster).
 
+   * Expm and Logm keep separately their last eigen decomposition (tangent
+     matrices with an Ogden law 8 to 15 % faster).
+
    * Faster product of a matrix by a tensor depending on a test function
      (for instance F*Grad_Test_u), in one pass on the result (assembly of
      linearized elasticity in 3D and of tangent matrices of hyperelastic
