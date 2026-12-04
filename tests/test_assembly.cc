@@ -869,7 +869,8 @@ static void test_fused_assembly(size_type N, bool simplex,
     "a*(V.Test_u) - (Grad_u*V).Test_u/a + p*Div_u*(u.Test_u)",
     "((a*log(Det(Id(meshdim)+Grad_u)))*Inv(Id(meshdim)+Grad_u)'"
     " + (Grad_u+Grad_u')):Grad_Test_u - u.Test_u",
-    "Test_p", "p*Test_p + Grad_p.Grad_Test_p*Norm_sqr(Grad_p) - a*Test_p"
+    "Test_p", "p*Test_p + Grad_p.Grad_Test_p*Norm_sqr(Grad_p) - a*Test_p",
+    "p*Div_Test_u + Grad_u:Grad_Test_u - a*Div_Test_u"
   };
   auto replace_all = [](std::string &str, const std::string &a,
                         const std::string &b) {
@@ -879,6 +880,7 @@ static void test_fused_assembly(size_type N, bool simplex,
   };
   for (const char *expr : vexprs) {
     std::string unfused(expr);
+    replace_all(unfused, "Div_Test_u", "Trace(GTU)");
     replace_all(unfused, "Grad_Test_u", "GTU");
     replace_all(unfused, "Grad_Test_p", "GTP");
     replace_all(unfused, "Test_u", "(Id(meshdim)*TU)");

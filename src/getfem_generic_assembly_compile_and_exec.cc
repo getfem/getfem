@@ -5268,14 +5268,16 @@ namespace getfem {
   // terms el(i q + l) += s sum_m Z(i + nd m) f(l + q m), Z the values or
   // gradients of the scalar base functions (nd of them, m < n derivatives),
   // f a tensor without test function (1 if absent) and s the weight times
-  // scalar factors. Avoids the vectorized copy of the base functions and
-  // the contraction at each point.
+  // scalar factors. For a divergence: el(i q + l) += s f Z(i + nd l).
+  // Avoids the vectorized copy of the base functions and the contraction at
+  // each point.
   struct ga_fused_vterm {
     const base_tensor *Z, *f;
     size_type q, n;
+    bool diverg;
     std::vector<const base_tensor *> mul, div; // scalar factors
     bool neg;
-    ga_fused_vterm() : Z(0), f(0), q(1), n(1), neg(false) {}
+    ga_fused_vterm() : Z(0), f(0), q(1), n(1), diverg(false), neg(false) {}
   };
 
   template <int Q>
@@ -5288,6 +5290,13 @@ namespace getfem {
       for (size_type i = 0; i < nd; ++i)
         for (int l = 0; l < Q; ++l) el[i*Q + l] += Z[i] * sf[l];
     }
+  }
+
+  template <int Q>
+  void ga_fused_vacc_diverg(scalar_type *el, const scalar_type *Z,
+                            size_type nd, scalar_type s) {
+    for (size_type i = 0; i < nd; ++i)
+      for (int l = 0; l < Q; ++l) el[i*Q + l] += s * Z[i + nd*l];
   }
 
   struct ga_instruction_fused_vector_assembly_mf
@@ -5304,6 +5313,12 @@ namespace getfem {
         for (const base_tensor *pt : ft.mul) s *= (*pt)[0];
         for (const base_tensor *pt : ft.div) s /= (*pt)[0];
         const scalar_type *f = ft.f ? ft.f->data() : &one;
+        if (ft.diverg) {
+          s *= f[0];
+          if (ft.q == 2) ga_fused_vacc_diverg<2>(&elem[0], ft.Z->data(), nd, s);
+          else ga_fused_vacc_diverg<3>(&elem[0], ft.Z->data(), nd, s);
+          continue;
+        }
         switch (ft.q) {
         case 1: ga_fused_vacc<1>(&elem[0], ft.Z->data(), f, nd, ft.n, s); break;
         case 2: ga_fused_vacc<2>(&elem[0], ft.Z->data(), f, nd, ft.n, s); break;
@@ -9168,13 +9183,21 @@ namespace getfem {
                              const mesh_fem *mf, size_type I,
                              ga_fused_vterm &ft) {
     if (pnode->test_function_type != 1) return false;
-    bool grad = (pnode->node_type == GA_NODE_GRAD_TEST);
+    bool diverg = (pnode->node_type == GA_NODE_DIVERG_TEST);
+    bool grad = (pnode->node_type == GA_NODE_GRAD_TEST) || diverg;
     if (!grad && pnode->node_type != GA_NODE_VAL_TEST) return false;
     size_type q = mf->get_qdim();
     if (q > 3 || (q > 1 && !mf->is_uniformly_vectorized())) return false;
     auto &bases = grad ? rmi.grad : rmi.base;
     auto it = bases.find(mf);
     if (it == bases.end()) return false;
+    if (diverg) { // of a field of meshdim components of a scalar fem
+      if (q < 2 || q != mf->linked_mesh().dim()
+          || pnode->tensor_proper_size() != 1
+          || I != 1) return false;
+      ft.Z = &(it->second); ft.q = q; ft.n = q; ft.diverg = true;
+      return true;
+    }
     size_type n = grad ? pnode->tensor().sizes().back() : 1;
     // the proper sizes of the node: q (q*n) for a scalar fem
     if (pnode->tensor_proper_size() != q*n || I != q*n) return false;
@@ -10056,11 +10079,34 @@ namespace getfem {
     }
   }
 
+  // Unit outward normal B nref / |B nref| on a face (entries below 1e-13
+  // cleaned), returns |B nref|
+  static scalar_type ga_face_normal(const base_matrix &B,
+                                    const base_small_vector &nref,
+                                    base_small_vector &normal) {
+    size_type N = gmm::mat_nrows(B), P = gmm::mat_ncols(B);
+    normal.resize(N);
+    const scalar_type *b = &(*(B.begin()));
+    auto itr = nref.begin();
+    auto itn = normal.begin();
+    scalar_type nup2(0);
+    for (size_type i = 0; i < N; ++i) {
+      scalar_type a(0);
+      for (size_type k = 0; k < P; ++k) a += b[i + N*k] * itr[k];
+      itn[i] = a; nup2 += a*a;
+    }
+    scalar_type nup = gmm::sqrt(nup2), inv = scalar_type(1) / nup;
+    for (size_type i = 0; i < N; ++i) {
+      itn[i] *= inv;
+      if (gmm::abs(itn[i]) < 1e-13) itn[i] = scalar_type(0);
+    }
+    return nup;
+  }
+
   void ga_interpolation_exec(ga_instruction_set &gis,
                              ga_workspace &workspace,
                              ga_interpolation_context &gic) {
     base_matrix G;
-    base_small_vector un, up;
 
     for (const std::string &t : gis.transformations)
       workspace.interpolate_transformation(t)->init(workspace);
@@ -10093,9 +10139,6 @@ namespace getfem {
         if (pspt.get() && ind.size() && pspt->size()) {
           m.points_of_convex(v.cv(), G);
           bgeot::pgeometric_trans pgt = m.trans_of_convex(v.cv());
-          up.resize(G.nrows());
-          un.resize(pgt->dim());
-
           if (gis.ctx.have_pgp() && gis.ctx.pgt() == pgt && pai_old == gis.pai) {
             gis.ctx.change(gis.ctx.pgp(), 0, 0, G, v.cv(), v.f());
           } else {
@@ -10119,15 +10162,9 @@ namespace getfem {
 
             if (ii == 0 || !(pgt->is_linear())) {
               // Computation of unit normal vector in case of a boundary
-              if (v.f() != short_type(-1)) {
-                const base_matrix& B = gis.ctx.B();
-                gmm::copy(pgt->normals()[v.f()], un);
-                gmm::mult(B, un, up);
-                scalar_type nup = gmm::vect_norm2(up);
-                gmm::scale(up,1.0/nup);
-                gmm::clean(up, 1e-13);
-                gis.Normal = up;
-              } else if (gis.need_normal) // of a curve in 2D, a surface in 3D
+              if (v.f() != short_type(-1))
+                ga_face_normal(gis.ctx.B(), pgt->normals()[v.f()], gis.Normal);
+              else if (gis.need_normal) // of a curve in 2D, a surface in 3D
                 gis.Normal = bgeot::compute_unit_element_normal(gis.ctx);
             }
             gmm::clear(workspace.assembled_tensor().as_vector());
@@ -10149,7 +10186,6 @@ namespace getfem {
 
   void ga_exec(ga_instruction_set &gis, ga_workspace &workspace) {
     base_matrix G1, G2;
-    base_small_vector un;
     scalar_type J1(0), J2(0);
 
     for (const std::string &t : gis.transformations)
@@ -10239,16 +10275,10 @@ namespace getfem {
                 if (gis.ipt == 0 || !(pgt->is_linear())) {
                   J1 = gis.ctx.J();
                   // Computation of unit normal vector in case of a boundary
-                  if (v.f() != short_type(-1)) {
-                    gis.Normal.resize(G1.nrows());
-                    un.resize(pgt->dim());
-                    gmm::copy(pgt->normals()[v.f()], un);
-                    gmm::mult(gis.ctx.B(), un, gis.Normal);
-                    scalar_type nup = gmm::vect_norm2(gis.Normal);
-                    J1 *= nup;
-                    gmm::scale(gis.Normal, 1.0/nup);
-                    gmm::clean(gis.Normal, 1e-13);
-                  } else if (gis.need_normal) // of a curve in 2D or a surface
+                  if (v.f() != short_type(-1))
+                    J1 *= ga_face_normal(gis.ctx.B(), pgt->normals()[v.f()],
+                                         gis.Normal);
+                  else if (gis.need_normal) // of a curve in 2D or a surface
                     gis.Normal = bgeot::compute_unit_element_normal(gis.ctx);
                 }
                 auto ipt_coeff = pai->coeff(first_ind+gis.ipt);
@@ -10387,32 +10417,22 @@ namespace getfem {
 
                       if (gis.ipt == 0 || !(pgt1->is_linear())) {
                         J1 = gis.ctx.J();
-                        if (v1.f() != short_type(-1)) {
-                          gis.Normal.resize(G1.nrows());
-                          un.resize(pgt1->dim());
-                          gmm::copy(pgt1->normals()[v1.f()], un);
-                          gmm::mult(gis.ctx.B(), un, gis.Normal);
-                          scalar_type nup = gmm::vect_norm2(gis.Normal);
-                          J1 *= nup;
-                          gmm::scale(gis.Normal, 1.0/nup);
-                          gmm::clean(gis.Normal, 1e-13);
-                        } else if (gis.need_normal) // curve 2D, surface 3D
+                        if (v1.f() != short_type(-1))
+                          J1 *= ga_face_normal(gis.ctx.B(),
+                                               pgt1->normals()[v1.f()],
+                                               gis.Normal);
+                        else if (gis.need_normal) // curve 2D, surface 3D
                           gis.Normal
                             = bgeot::compute_unit_element_normal(gis.ctx);
                       }
 
                       if (gis.ipt == 0 || !(pgt2->is_linear())) {
                         J2 = sdi.ctx.J();
-                        if (v2.f() != short_type(-1)) {
-                          sdi.Normal.resize(G2.nrows());
-                          un.resize(pgt2->dim());
-                          gmm::copy(pgt2->normals()[v2.f()], un);
-                          gmm::mult(sdi.ctx.B(), un, sdi.Normal);
-                          scalar_type nup = gmm::vect_norm2(sdi.Normal);
-                          J2 *= nup;
-                          gmm::scale(sdi.Normal, 1.0/nup);
-                          gmm::clean(sdi.Normal, 1e-13);
-                        } else // curve in 2D or surface in 3D
+                        if (v2.f() != short_type(-1))
+                          J2 *= ga_face_normal(sdi.ctx.B(),
+                                               pgt2->normals()[v2.f()],
+                                               sdi.Normal);
+                        else // curve in 2D or surface in 3D
                           sdi.Normal
                             = bgeot::compute_unit_element_normal(sdi.ctx);
                       }

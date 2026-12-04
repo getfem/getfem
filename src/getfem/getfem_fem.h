@@ -667,10 +667,10 @@ namespace getfem {
     /// returns hessians of the base functions
     inline const base_tensor &hess(size_type i) const
       { if (hpc.empty()) init_hess(); return hpc[i]; }
-    inline pfem get_pfem() const { return pf; }
+    inline const pfem &get_pfem() const { return pf; }
     // inline const bgeot::stored_point_tab& get_point_tab() const
     //  { return *pspt; }
-    inline bgeot::pstored_point_tab get_ppoint_tab() const
+    inline const bgeot::pstored_point_tab &get_ppoint_tab() const
     { return pspt; }
     fem_precomp_(const pfem, const bgeot::pstored_point_tab);
     ~fem_precomp_() { DAL_STORED_OBJECT_DEBUG_DESTROYED(this, "Fem_precomp"); }

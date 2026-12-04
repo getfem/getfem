@@ -180,3 +180,8 @@ The main changes are:
      of the base functions, the contraction and the assembly at each point
      are replaced by a single accumulation. Up to 1.7 times faster for the
      residual of a nonlinear problem.
+
+   * Lower cost of the assemblies on faces (computation of the unit normal
+     vector) and of the base function values copied at each integration
+     point. The divergence of the test functions is also accepted by the
+     fused vector assembly.
