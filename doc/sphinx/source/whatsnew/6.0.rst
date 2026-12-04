@@ -172,3 +172,11 @@ The main changes are:
      integration points (sums kept in registers, for fields of 1 to 3
      components of a scalar fem) and of the jacobian matrix of
      non-linear geometric transformations in dimension 1 to 3.
+
+   * Vector assembly fused over the integration points of an element when
+     the assembled expression is a sum of products of the value or the
+     gradient of the test functions of a variable (of a scalar or uniformly
+     vectorized fem) by tensors without test function: the vectorized copy
+     of the base functions, the contraction and the assembly at each point
+     are replaced by a single accumulation. Up to 1.7 times faster for the
+     residual of a nonlinear problem.

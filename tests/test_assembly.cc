@@ -849,6 +849,54 @@ static void test_fused_assembly(size_type N, bool simplex,
     GMM_ASSERT1(error < 1E-12 * norm, "Error in the fused assembly of "
                 << expr << " : " << error << " for a norm of " << norm);
   }
+
+  // Vector assembly: against the one of the same expression with test
+  // functions which cannot be fused
+  auto assemble_vec = [&](const std::string &expr) {
+    base_vector R(nd);
+    getfem::ga_workspace workspace;
+    workspace.add_fem_variable("u", mf_u, gmm::sub_interval(0, nu), U);
+    workspace.add_fem_variable("p", mf_p, gmm::sub_interval(nu, np), P);
+    workspace.add_fixed_size_constant("V", V);
+    workspace.add_fixed_size_constant("a", A);
+    workspace.add_expression(expr, mim);
+    workspace.set_assembled_vector(R);
+    workspace.assembly(1);
+    return R;
+  };
+  const char *vexprs[] = {
+    "u.Test_u", "-Test_u.V",
+    "a*(V.Test_u) - (Grad_u*V).Test_u/a + p*Div_u*(u.Test_u)",
+    "((a*log(Det(Id(meshdim)+Grad_u)))*Inv(Id(meshdim)+Grad_u)'"
+    " + (Grad_u+Grad_u')):Grad_Test_u - u.Test_u",
+    "Test_p", "p*Test_p + Grad_p.Grad_Test_p*Norm_sqr(Grad_p) - a*Test_p"
+  };
+  auto replace_all = [](std::string &str, const std::string &a,
+                        const std::string &b) {
+    for (size_type i = str.find(a); i != std::string::npos;
+         i = str.find(a, i + b.size()))
+      str.replace(i, a.size(), b);
+  };
+  for (const char *expr : vexprs) {
+    std::string unfused(expr);
+    replace_all(unfused, "Grad_Test_u", "GTU");
+    replace_all(unfused, "Grad_Test_p", "GTP");
+    replace_all(unfused, "Test_u", "(Id(meshdim)*TU)");
+    replace_all(unfused, "Test_p", "((TP*V).V/(V.V))");
+    replace_all(unfused, "GTU", "(Grad_Test_u*Id(meshdim))");
+    replace_all(unfused, "GTP", "(Id(meshdim)*Grad_Test_p)");
+    replace_all(unfused, "TU", "Test_u");
+    replace_all(unfused, "TP", "Test_p");
+    base_vector R = assemble_vec(expr), R2 = assemble_vec(unfused);
+    scalar_type norm = gmm::vect_norminf(R2);
+    gmm::add(gmm::scaled(R, scalar_type(-1)), R2);
+    scalar_type error = gmm::vect_norminf(R2);
+    cout << "Fused vector assembly test (N=" << N << ", " << im << ") "
+         << expr << ", error : " << error << endl;
+    GMM_ASSERT1(norm > 0., "Wrong test for " << expr);
+    GMM_ASSERT1(error < 1E-12 * norm, "Error in the fused assembly of "
+                << expr << " : " << error << " for a norm of " << norm);
+  }
 }
 
 

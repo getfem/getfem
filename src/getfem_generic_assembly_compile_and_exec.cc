@@ -5218,24 +5218,26 @@ namespace getfem {
         // gmm::add(gmm::scaled(t.as_vector(), coeff), elem);
         add_scaled_4(t, coeff, elem);
 
-      if (ipt == nbpt-1 || interpolate) { // finalize
-        GA_DEBUG_ASSERT(mf, "Internal error");
-        if (!ctx.is_convex_num_valid()) return 0;
-        size_type cv_1 = ctx.convex_num();
-        size_type qmult = mf->get_qdim();
-        if (qmult > 1) qmult /= mf->fem_of_element(cv_1)->target_dim();
-        base_vector &V = reduced_mf ? Vi : VI;
-        GA_DEBUG_ASSERT(V.size() >= I->first() + mf->nb_basic_dof(),
-                        "Bad assembly vector size " << V.size() << ">=" <<
-                        I->first() << "+"<< mf->nb_basic_dof());
-        auto itr = elem.cbegin();
-        auto itw = V.begin() + I->first();
-        for (const auto &dof : mf->ind_scalar_basic_dof_of_element(cv_1))
-          for (size_type q = 0; q < qmult; ++q)
-              *(itw+dof+q) += *itr++;
-        GMM_ASSERT1(itr == elem.end(), "Internal error");
-      }
+      if (ipt == nbpt-1 || interpolate) finalize();
       return 0;
+    }
+
+    void finalize() { // addition of elem to the assembled vector
+      GA_DEBUG_ASSERT(mf, "Internal error");
+      if (!ctx.is_convex_num_valid()) return;
+      size_type cv_1 = ctx.convex_num();
+      size_type qmult = mf->get_qdim();
+      if (qmult > 1) qmult /= mf->fem_of_element(cv_1)->target_dim();
+      base_vector &V = reduced_mf ? Vi : VI;
+      GA_DEBUG_ASSERT(V.size() >= I->first() + mf->nb_basic_dof(),
+                      "Bad assembly vector size " << V.size() << ">=" <<
+                      I->first() << "+"<< mf->nb_basic_dof());
+      auto itr = elem.cbegin();
+      auto itw = V.begin() + I->first();
+      for (const auto &dof : mf->ind_scalar_basic_dof_of_element(cv_1))
+        for (size_type q = 0; q < qmult; ++q)
+            *(itw+dof+q) += *itr++;
+      GMM_ASSERT1(itr == elem.end(), "Internal error");
     }
 
     ga_instruction_vector_assembly_mf
@@ -5260,6 +5262,66 @@ namespace getfem {
       coeff(coeff_), nbpt(nbpt_), ipt(ipt_), interpolate(interpolate_) {}
   protected:
     const bool false_=false;
+  };
+
+  // Vector assembly fused over the integration points of an element: sum of
+  // terms el(i q + l) += s sum_m Z(i + nd m) f(l + q m), Z the values or
+  // gradients of the scalar base functions (nd of them, m < n derivatives),
+  // f a tensor without test function (1 if absent) and s the weight times
+  // scalar factors. Avoids the vectorized copy of the base functions and
+  // the contraction at each point.
+  struct ga_fused_vterm {
+    const base_tensor *Z, *f;
+    size_type q, n;
+    std::vector<const base_tensor *> mul, div; // scalar factors
+    bool neg;
+    ga_fused_vterm() : Z(0), f(0), q(1), n(1), neg(false) {}
+  };
+
+  template <int Q>
+  void ga_fused_vacc(scalar_type *el, const scalar_type *Z,
+                     const scalar_type *f, size_type nd, size_type n,
+                     scalar_type s) {
+    for (size_type m = 0; m < n; ++m, Z += nd, f += Q) {
+      scalar_type sf[Q];
+      for (int l = 0; l < Q; ++l) sf[l] = s * f[l];
+      for (size_type i = 0; i < nd; ++i)
+        for (int l = 0; l < Q; ++l) el[i*Q + l] += Z[i] * sf[l];
+    }
+  }
+
+  struct ga_instruction_fused_vector_assembly_mf
+    : public ga_instruction_vector_assembly_mf {
+    std::vector<ga_fused_vterm> terms;
+
+    virtual int exec() {
+      GA_DEBUG_INFO("Instruction: fused vector assembly");
+      const ga_fused_vterm &t0 = terms[0];
+      size_type nd = t0.Z->sizes()[0];
+      if (ipt == 0) elem.assign(nd * t0.q, scalar_type(0));
+      for (const ga_fused_vterm &ft : terms) {
+        scalar_type s = ft.neg ? -coeff : coeff, one(1);
+        for (const base_tensor *pt : ft.mul) s *= (*pt)[0];
+        for (const base_tensor *pt : ft.div) s /= (*pt)[0];
+        const scalar_type *f = ft.f ? ft.f->data() : &one;
+        switch (ft.q) {
+        case 1: ga_fused_vacc<1>(&elem[0], ft.Z->data(), f, nd, ft.n, s); break;
+        case 2: ga_fused_vacc<2>(&elem[0], ft.Z->data(), f, nd, ft.n, s); break;
+        case 3: ga_fused_vacc<3>(&elem[0], ft.Z->data(), f, nd, ft.n, s); break;
+        default: GMM_ASSERT1(false, "Internal error");
+        }
+      }
+      if (ipt == nbpt-1) finalize();
+      return 0;
+    }
+
+    ga_instruction_fused_vector_assembly_mf
+    (const base_tensor &t_, base_vector &V_,
+     const fem_interpolation_context &ctx_,
+     const gmm::sub_interval &I_, const mesh_fem &mf_,
+     const scalar_type &coeff_, const size_type &nbpt_, const size_type &ipt_)
+      : ga_instruction_vector_assembly_mf(t_, V_, ctx_, I_, mf_, coeff_,
+                                          nbpt_, ipt_, false) {}
   };
 
   struct ga_instruction_vector_assembly_imd : public ga_instruction {
@@ -8927,8 +8989,9 @@ namespace getfem {
   // Decomposes pnode into a sum of terms times scalar factors
   static bool ga_fused_decompose(const pga_tree_node pnode,
                                  ga_fused_decomposition::term t,
-                                 ga_fused_decomposition &d) {
-    if (pnode->test_function_type != 3) return false;
+                                 ga_fused_decomposition &d,
+                                 size_type tft = 3) {
+    if (pnode->test_function_type != tft) return false;
     if (pnode->node_type == GA_NODE_OP) {
       size_type nbc = pnode->children.size();
       pga_tree_node c0 = nbc > 0 ? pnode->children[0] : nullptr;
@@ -8936,26 +8999,26 @@ namespace getfem {
       switch (pnode->op_type) {
       case GA_PLUS: case GA_MINUS:
         d.inner.push_back(pnode);
-        if (!ga_fused_decompose(c0, t, d)) return false;
+        if (!ga_fused_decompose(c0, t, d, tft)) return false;
         if (pnode->op_type == GA_MINUS) t.neg = !t.neg;
-        return ga_fused_decompose(c1, t, d);
+        return ga_fused_decompose(c1, t, d, tft);
       case GA_UNARY_MINUS:
         d.inner.push_back(pnode);
         t.neg = !t.neg;
-        return ga_fused_decompose(c0, t, d);
+        return ga_fused_decompose(c0, t, d, tft);
       case GA_MULT:
         if (ga_is_scalar_factor(c0) || ga_is_scalar_factor(c1)) {
           d.inner.push_back(pnode);
           bool first = ga_is_scalar_factor(c0);
           t.mul.push_back(first ? c0 : c1);
-          return ga_fused_decompose(first ? c1 : c0, t, d);
+          return ga_fused_decompose(first ? c1 : c0, t, d, tft);
         }
         break;
       case GA_DIV:
         if (ga_is_scalar_factor(c1)) {
           d.inner.push_back(pnode);
           t.div.push_back(c1);
-          return ga_fused_decompose(c0, t, d);
+          return ga_fused_decompose(c0, t, d, tft);
         }
         break;
       default: break;
@@ -9088,6 +9151,113 @@ namespace getfem {
       if (it != rmi.node_instructions.end())
         for (size_type i = it->second.first; i < it->second.second; ++i)
           drop[i] = true;
+      auto itl = rmi.node_list.find(pnode->hash_value);
+      if (itl != rmi.node_list.end())
+        itl->second.remove(const_cast<ga_tree_node *>(pnode));
+    }
+    size_type j = 0;
+    for (size_type i = 0; i < rmi.instructions.size(); ++i)
+      if (!drop[i]) rmi.instructions[j++] = std::move(rmi.instructions[i]);
+    rmi.instructions.resize(j);
+    return pgai;
+  }
+
+  // Test function node of a fused vector term: the scalar base Z, q and n
+  static bool ga_fused_vtest(const pga_tree_node pnode,
+                             ga_instruction_set::region_mim_instructions &rmi,
+                             const mesh_fem *mf, size_type I,
+                             ga_fused_vterm &ft) {
+    if (pnode->test_function_type != 1) return false;
+    bool grad = (pnode->node_type == GA_NODE_GRAD_TEST);
+    if (!grad && pnode->node_type != GA_NODE_VAL_TEST) return false;
+    size_type q = mf->get_qdim();
+    if (q > 3 || (q > 1 && !mf->is_uniformly_vectorized())) return false;
+    auto &bases = grad ? rmi.grad : rmi.base;
+    auto it = bases.find(mf);
+    if (it == bases.end()) return false;
+    size_type n = grad ? pnode->tensor().sizes().back() : 1;
+    // the proper sizes of the node: q (q*n) for a scalar fem
+    if (pnode->tensor_proper_size() != q*n || I != q*n) return false;
+    ft.Z = &(it->second); ft.q = q; ft.n = n;
+    return true;
+  }
+
+  // Fused vector assembly instruction replacing the instructions computing
+  // the terms, their sum and the copies of the base functions, or none if
+  // the tree does not allow it.
+  static pga_instruction ga_fused_vector_assembly
+  (const pga_tree_node root, ga_instruction_set::region_mim_instructions &rmi,
+   const mesh_fem &mf, base_vector &V, const fem_interpolation_context &ctx,
+   const gmm::sub_interval &I, const scalar_type &coeff,
+   const size_type &nbpt, const size_type &ipt) {
+    ga_fused_decomposition d;
+    if (!ga_fused_decompose(root, ga_fused_decomposition::term(), d, 1))
+      return nullptr;
+
+    auto pgai = std::make_shared<ga_instruction_fused_vector_assembly_mf>
+      (root->tensor(), V, ctx, I, mf, coeff, nbpt, ipt);
+    std::set<const ga_tree_node *> removed(d.inner.begin(), d.inner.end());
+    std::vector<const ga_tree_node *> tests;
+    for (const ga_fused_decomposition::term &t : d.terms) {
+      ga_fused_vterm ft;
+      pga_tree_node test = t.leaf;
+      if (!ga_fused_vtest(test, rmi, &mf, 1, ft)) {
+        // product of a test function node by a tensor
+        const pga_tree_node pnode = t.leaf;
+        if (pnode->node_type != GA_NODE_OP || pnode->children.size() != 2
+            || pnode->tensor_proper_size() != 1) return nullptr;
+        const pga_tree_node c0 = pnode->children[0], c1 = pnode->children[1];
+        bool first = (c0->test_function_type == 1);
+        test = first ? c0 : c1;
+        const pga_tree_node data = first ? c1 : c0;
+        if (data->test_function_type != 0) return nullptr;
+        size_type I = data->tensor_proper_size();
+        switch (pnode->op_type) {
+        case GA_DOT:
+          if (c0->tensor_order() > 1 || c1->tensor_order() > 1)
+            return nullptr;
+          break;
+        case GA_COLON:
+          if (c0->tensor_order() > 2 || c1->tensor_order() > 2)
+            return nullptr;
+          break;
+        case GA_MULT:
+          if (I != 1) return nullptr;
+          break;
+        default: return nullptr;
+        }
+        if (!rmi.node_instructions.count(pnode)
+            || !ga_fused_vtest(test, rmi, &mf, I, ft)) return nullptr;
+        ft.f = &(data->tensor());
+        removed.insert(pnode);
+      }
+      removed.insert(test);
+      tests.push_back(test);
+      for (const pga_tree_node &f : t.mul) ft.mul.push_back(&(f->tensor()));
+      for (const pga_tree_node &f : t.div) ft.div.push_back(&(f->tensor()));
+      ft.neg = t.neg;
+      pgai->terms.push_back(std::move(ft));
+    }
+
+    // The tensors of the removed nodes have to be used nowhere else
+    std::set<const ga_tree_node *> all;
+    ga_fused_mark_tree(root, all);
+    for (const ga_tree_node *pnode : all)
+      if (!removed.count(pnode) && pnode->nb_test_functions() == 1
+          && !rmi.node_instructions.count(pnode)) return nullptr;
+
+    std::vector<bool> drop(rmi.instructions.size(), false);
+    for (const ga_tree_node *pnode : removed) {
+      auto it = rmi.node_instructions.find(pnode);
+      bool is_test = std::find(tests.begin(), tests.end(), pnode)
+                     != tests.end();
+      if (it != rmi.node_instructions.end())
+        for (size_type i = it->second.first; i < it->second.second; ++i)
+          // of a test function node, only the copy of the base functions
+          drop[i] = !is_test || dynamic_cast<ga_instruction_copy_val_base *>
+                                  (rmi.instructions[i].get())
+                             || dynamic_cast<ga_instruction_copy_vect_val_base *>
+                                  (rmi.instructions[i].get());
       auto itl = rmi.node_list.find(pnode->hash_value);
       if (itl != rmi.node_list.end())
         itl->second.remove(const_cast<ga_tree_node *>(pnode));
@@ -9307,9 +9477,14 @@ namespace getfem {
                          ? workspace.temporary_interval_of_variable
                                      (root->name_test1)
                          : workspace.interval_of_variable(root->name_test1);
-                    pgai = std::make_shared<ga_instruction_vector_assembly_mf>
-                           (root->tensor(), V, ctx, I, *mf,
-                            gis.coeff, gis.nbpt, gis.ipt, interpolate);
+                    if (intn1.empty())
+                      pgai = ga_fused_vector_assembly(root, rmi, *mf, V, ctx,
+                                                      I, gis.coeff, gis.nbpt,
+                                                      gis.ipt);
+                    if (!pgai)
+                      pgai = std::make_shared<ga_instruction_vector_assembly_mf>
+                             (root->tensor(), V, ctx, I, *mf,
+                              gis.coeff, gis.nbpt, gis.ipt, interpolate);
                     if (mf->is_reduced())
                       gis.unreduced_terms.emplace(root->name_test1, "");
                   }
