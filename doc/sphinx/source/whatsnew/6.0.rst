@@ -167,3 +167,8 @@ The main changes are:
      binary search), which reduces the branch mispredictions. The assembly
      of a new matrix is up to 1.3 times faster (3D linear elasticity with
      P2 elements).
+
+   * Faster computation of the value and gradient of a variable at the
+     integration points (sums kept in registers, for fields of 1 to 3
+     components of a scalar fem) and of the jacobian matrix of
+     non-linear geometric transformations in dimension 1 to 3.

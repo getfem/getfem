@@ -263,12 +263,36 @@ namespace bgeot {
 
 
 
+  // K(i,j) = sum_k G(i,k) pc(k,j) for small N and Q, all sums in registers
+  template <int NN, int QQ>
+  static void small_K_matrix(const scalar_type *G, const scalar_type *pc,
+                             scalar_type *K, size_type P) {
+    scalar_type acc[QQ][NN] = {};
+    for (size_type k = 0; k < P; ++k, G += NN)
+      for (int j = 0; j < QQ; ++j) {
+        const scalar_type p = pc[k + j*P];
+        for (int i = 0; i < NN; ++i) acc[j][i] += G[i] * p;
+      }
+    for (int j = 0; j < QQ; ++j)
+      for (int i = 0; i < NN; ++i) K[i + j*NN] = acc[j][i];
+  }
+
   void geometric_trans::compute_K_matrix
     (const base_matrix &G, const base_matrix &pc, base_matrix &K) const {
     // gmm::mult(G, pc, K);
     // Faster than the lapack call on my config ...
     size_type N=gmm::mat_nrows(G), P=gmm::mat_nrows(pc), Q=gmm::mat_ncols(pc);
     if (N && P && Q) {
+      const scalar_type *g = &(*(G.begin())), *p = &(*(pc.begin()));
+      scalar_type *k = &(*(K.begin()));
+      if (N <= 3 && Q <= 3) switch (N*4 + Q) {
+      case  5: small_K_matrix<1, 1>(g, p, k, P); return;
+      case  9: small_K_matrix<2, 1>(g, p, k, P); return;
+      case 10: small_K_matrix<2, 2>(g, p, k, P); return;
+      case 13: small_K_matrix<3, 1>(g, p, k, P); return;
+      case 14: small_K_matrix<3, 2>(g, p, k, P); return;
+      case 15: small_K_matrix<3, 3>(g, p, k, P); return;
+      }
       auto itK = K.begin();
       for (size_type j = 0; j < Q; ++j) {
         auto itpc_j = pc.begin() + j*P, itG_b = G.begin();

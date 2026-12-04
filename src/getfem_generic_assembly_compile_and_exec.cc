@@ -880,6 +880,47 @@ namespace getfem {
     {}
   };
 
+  // t(q + Q k) = sum_j coeff(q + Q j) Z(j + ndof k), k < N: value (N = 1)
+  // or gradient of a field of Q components of a scalar fem. All the sums in
+  // registers.
+  template <int Q, int NN>
+  void ga_field_kernel(scalar_type *t, const scalar_type *coeff,
+                       const scalar_type *Z, size_type ndof) {
+    scalar_type acc[NN][Q] = {};
+    for (size_type j = 0; j < ndof; ++j, coeff += Q)
+      for (int k = 0; k < NN; ++k) {
+        const scalar_type z = Z[j + k*ndof];
+        for (int q = 0; q < Q; ++q) acc[k][q] += coeff[q] * z;
+      }
+    for (int k = 0; k < NN; ++k)
+      for (int q = 0; q < Q; ++q) t[q + Q*k] = acc[k][q];
+  }
+
+  template <int Q>
+  void ga_field_kernel(scalar_type *t, const scalar_type *coeff,
+                       const scalar_type *Z, size_type ndof, size_type N) {
+    switch (N) {
+    case 1: ga_field_kernel<Q, 1>(t, coeff, Z, ndof); break;
+    case 2: ga_field_kernel<Q, 2>(t, coeff, Z, ndof); break;
+    case 3: ga_field_kernel<Q, 3>(t, coeff, Z, ndof); break;
+    default:
+      for (size_type k = 0; k < N; ++k)
+        ga_field_kernel<Q, 1>(t + Q*k, coeff, Z + ndof*k, ndof);
+    }
+  }
+
+  // False if Q > 3 (not handled)
+  inline bool ga_field_kernel(size_type Q, scalar_type *t,
+                              const scalar_type *coeff, const scalar_type *Z,
+                              size_type ndof, size_type N) {
+    switch (Q) {
+    case 1: ga_field_kernel<1>(t, coeff, Z, ndof, N); return true;
+    case 2: ga_field_kernel<2>(t, coeff, Z, ndof, N); return true;
+    case 3: ga_field_kernel<3>(t, coeff, Z, ndof, N); return true;
+    }
+    return false;
+  }
+
   struct ga_instruction_val : public ga_instruction {
     scalar_type &a;
     base_tensor &t;
@@ -892,6 +933,9 @@ namespace getfem {
       size_type ndof = Z.sizes()[0];
       if (!ndof) { gmm::clear(t.as_vector()); return 0; }
       GA_DEBUG_ASSERT(t.size() == qdim, "dimensions mismatch");
+      if ((qdim == 1 || Z.sizes()[1] == 1)
+          && ga_field_kernel(qdim, t.data(), coeff.data(), Z.data(), ndof, 1))
+        return 0;
 
       if (qdim == 1) {
         GA_DEBUG_ASSERT(gmm::vect_size(coeff) == ndof,
@@ -936,21 +980,6 @@ namespace getfem {
       : a(tt[0]), t(tt), Z(Z_), coeff(co), qdim(q) {}
   };
 
-  // t(q + Q k) = sum_j coeff(q + Q j) Z(j + ndof k): gradient of a field of
-  // Q components of a scalar fem
-  template <int Q>
-  void ga_vector_field_grad(scalar_type *t, const scalar_type *coeff,
-                            const scalar_type *Z, size_type ndof,
-                            size_type N) {
-    for (size_type k = 0; k < N; ++k, Z += ndof, t += Q) {
-      scalar_type acc[Q] = {};
-      const scalar_type *c = coeff;
-      for (size_type j = 0; j < ndof; ++j, c += Q)
-        for (int q = 0; q < Q; ++q) acc[q] += c[q] * Z[j];
-      for (int q = 0; q < Q; ++q) t[q] = acc[q];
-    }
-  }
-
   struct ga_instruction_grad : public ga_instruction_val {
     // Z(ndof,target_dim,N), coeff(Qmult,ndof) --> t(target_dim*Qmult,N)
     virtual int exec() {
@@ -958,6 +987,9 @@ namespace getfem {
       size_type ndof = Z.sizes()[0];
       if (!ndof) { gmm::clear(t.as_vector()); return 0; }
       size_type N = Z.sizes()[2];
+      if ((qdim == 1 || Z.sizes()[1] == 1)
+          && ga_field_kernel(qdim, t.data(), coeff.data(), Z.data(), ndof, N))
+        return 0;
       if (qdim == 1) {
         GA_DEBUG_ASSERT(t.size() == N, "dimensions mismatch");
         GA_DEBUG_ASSERT(coeff.size() == ndof, "Wrong size for coeff vector");
@@ -973,11 +1005,6 @@ namespace getfem {
           GA_DEBUG_ASSERT(t.size() == N*qdim, "dimensions mismatch");
           GA_DEBUG_ASSERT(coeff.size() == ndof*qdim,
                           "Wrong size for coeff vector");
-          if (qdim == 2 || qdim == 3) {
-            (qdim == 2 ? ga_vector_field_grad<2> : ga_vector_field_grad<3>)
-              (t.data(), coeff.data(), Z.data(), ndof, N);
-            return 0;
-          }
           for (size_type q = 0; q < qdim; ++q) {
             auto itZ = Z.begin(); auto it = t.begin() + q;
             for (size_type k = 0; k < N; ++k) {
