@@ -109,9 +109,35 @@ namespace getfem {
     }
 
     // Amij Bnjk -> Cmnik, A of size M*I*J, B of size N*J*K
+    // Case M = 1: Tnik = Aij Bnjk, one pass on t (J = JJ if JJ > 0)
+    template <int JJ>
+    void ga_kernel_mult_spec_m1(scalar_type *t, const scalar_type *tc1,
+                                const scalar_type *tc2, size_type N,
+                                size_type I, size_type J, size_type K) {
+      if (JJ > 0) J = JJ;
+      for (size_type k = 0; k < K; ++k) {
+        const scalar_type *b = tc2 + N*J*k;
+        for (size_type i = 0; i < I; ++i, t += N) {
+          const scalar_type *a = tc1 + i;
+          for (size_type n = 0; n < N; ++n) t[n] = a[0] * b[n];
+          for (size_type j = 1; j < J; ++j) {
+            const scalar_type aj = a[I*j], *bj = b + N*j;
+            for (size_type n = 0; n < N; ++n) t[n] += aj * bj[n];
+          }
+        }
+      }
+    }
+
     void ga_kernel_mult_spec(scalar_type *t, const scalar_type *tc1,
                              const scalar_type *tc2, size_type M, size_type N,
                              size_type I, size_type J, size_type K) {
+      if (M == 1) {
+        switch (J) {
+        case 2: ga_kernel_mult_spec_m1<2>(t, tc1, tc2, N, I, J, K); return;
+        case 3: ga_kernel_mult_spec_m1<3>(t, tc1, tc2, N, I, J, K); return;
+        default: ga_kernel_mult_spec_m1<0>(t, tc1, tc2, N, I, J, K); return;
+        }
+      }
       const size_type MI = M*I, NJ = N*J, MN = M*N;
       for (size_type k = 0; k < K; ++k)
         for (size_type i = 0; i < I; ++i, t += MN) {
@@ -2961,7 +2987,7 @@ namespace getfem {
                       NJ = tc2.size() / K,    N = NJ / J;
       GA_DEBUG_ASSERT(t.size() == M*N*I*K, "Wrong sizes");
 #     if defined(GMM_USES_BLAS)
-      if (M*N*J >= 512) {
+      if (M > 1 && M*N*J >= 512) {
         size_type MN = M*N;
         auto it = t.begin();
         for (size_type k = 0; k < K; ++k)
