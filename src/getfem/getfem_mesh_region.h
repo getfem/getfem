@@ -55,6 +55,7 @@ namespace getfem {
   public:
     using face_bitset = std::bitset<MAX_FACES_PER_CV+1>;
     using map_t = std::map<size_type, face_bitset>;
+    using flat_t = std::vector<std::pair<size_type, face_bitset>>;
 
   private:
 
@@ -64,6 +65,9 @@ namespace getfem {
       mutable map_t m;
       mutable omp_distribute<dal::bit_vector> index_;
       mutable dal::bit_vector serial_index_;
+      // contiguous copy of m, for a faster serial iteration (shared with
+      // the visitors, which keep it valid if m is changed meanwhile)
+      mutable std::shared_ptr<const flat_t> flat_;
     };
     std::shared_ptr<impl> p;  /* the real region data */
 
@@ -96,6 +100,9 @@ namespace getfem {
     void update_index() const;
 
     void update_partition_iterators() const;
+
+    /** contiguous copy of the region (serial use only) */
+    std::shared_ptr<const flat_t> flat() const;
 
     impl &wp() { return *p.get(); }
     const impl &rp() const { return *p.get(); }
@@ -236,9 +243,12 @@ namespace getfem {
     class visitor {
 
       typedef mesh_region::map_t::const_iterator const_iterator;
-      bool whole_mesh;
+      typedef const std::pair<size_type, face_bitset> *flat_iterator;
+      bool whole_mesh, is_flat;
       dal::bit_const_iterator itb, iteb;
       const_iterator it, ite;
+      flat_iterator itf, itfe;
+      std::shared_ptr<const mesh_region::flat_t> flat_;
       face_bitset c;
       size_type cv_;
       short_type f_;

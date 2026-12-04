@@ -189,3 +189,8 @@ The main changes are:
    * Faster access to slices of tensors in GWFL (``Grad_u(1,:)``, ...):
      strided copy instead of a multi-index loop (1.6 times faster
      assembly for expressions using them).
+
+   * Faster iteration on the regions of convex faces: a contiguous copy
+     of the region (kept until the region is changed) is iterated instead
+     of its map, in serial code (up to 1.4 times faster assembly on a
+     boundary in 2D).

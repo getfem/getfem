@@ -64,7 +64,8 @@ namespace getfem {
     serial_index_updated = false;
   }
 
-  void mesh_region::touch_parent_mesh(){
+  void mesh_region::touch_parent_mesh(){ // called at each change
+    if (p) p->flat_.reset();
     if (parent_mesh) parent_mesh->touch_from_region(id_);
   }
 
@@ -181,6 +182,12 @@ namespace getfem {
     auto it = rp().m.begin();
     for (size_type i = 0; i < index_end && it != rp().m.end(); ++i) ++it;
     return it;
+  }
+
+  std::shared_ptr<const mesh_region::flat_t> mesh_region::flat() const {
+    if (!rp().flat_)
+      rp().flat_ = std::make_shared<flat_t>(rp().m.begin(), rp().m.end());
+    return rp().flat_;
   }
 
   mesh_region::const_iterator mesh_region::begin() const{
@@ -563,12 +570,18 @@ namespace getfem {
       return true;
     }
     while (c.none()){
-      if (it == ite) { finished_=true; return false; }
-      cv_ = it->first;
-      c   = it->second;
+      if (is_flat) {
+        if (itf == itfe) { finished_=true; return false; }
+        cv_ = itf->first;
+        c   = itf->second;
+        ++itf;
+      } else {
+        if (it == ite) { finished_=true; return false; }
+        cv_ = it->first;
+        c   = it->second;
+        ++it;
+      }
       f_ = short_type(-1);
-      ++it;
-      if (c.none()) continue;
     }
     next_face();
     return true;
@@ -580,7 +593,7 @@ namespace getfem {
   }
 
   void mesh_region::visitor::init(const dal::bit_vector &bv){
-    whole_mesh = true;
+    whole_mesh = true; is_flat = false;
     itb = bv.begin(); iteb = bv.end();
     while (itb != iteb && !(*itb)) ++itb;
     next();
@@ -588,8 +601,15 @@ namespace getfem {
 
   void mesh_region::visitor::init(const mesh_region &s){
     whole_mesh = false;
-    it  = s.begin();
-    ite = s.end();
+    is_flat = !me_is_multithreaded_now();
+    if (is_flat) {
+      GMM_ASSERT1(s.p != 0, "Internal error");
+      flat_ = s.flat();
+      itf = flat_->data(); itfe = flat_->data() + flat_->size();
+    } else {
+      it  = s.begin();
+      ite = s.end();
+    }
     next();
   }
 
