@@ -899,6 +899,28 @@ static void test_fused_assembly(size_type N, bool simplex,
     GMM_ASSERT1(error < 1E-12 * norm, "Error in the fused assembly of "
                 << expr << " : " << error << " for a norm of " << norm);
   }
+
+  // Slices of tensors (component access with ':') against the full tensors
+  std::string sl1, sl2;
+  for (size_type i = 1; i <= N; ++i) {
+    std::string si = std::to_string(i);
+    sl1 += (i > 1 ? "+" : "") + std::string("Grad_u(")+si+",:).Grad_u("+si+",:)";
+    sl2 += (i > 1 ? "+" : "") + std::string("Grad_Test_u(")+si+",:).Grad_u("+si+",:)";
+  }
+  const std::string slices[][2] = {
+    {sl2, "Grad_Test_u:Grad_u"}, {"Grad_Test_u(:,:):Grad_u", "Grad_Test_u:Grad_u"},
+    {"(" + sl1 + ")*Test_p", "(Grad_u:Grad_u)*Test_p"}
+  };
+  for (const auto &sl : slices) {
+    base_vector R = assemble_vec(sl[0]), R2 = assemble_vec(sl[1]);
+    scalar_type norm = gmm::vect_norminf(R2);
+    gmm::add(gmm::scaled(R, scalar_type(-1)), R2);
+    scalar_type error = gmm::vect_norminf(R2);
+    cout << "Tensor slice test (N=" << N << ") " << sl[0] << ", error : "
+         << error << endl;
+    GMM_ASSERT1(norm > 0. && error < 1E-12 * norm, "Error in the slices "
+                << sl[0] << " : " << error << " for a norm of " << norm);
+  }
 }
 
 

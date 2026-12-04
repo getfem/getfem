@@ -4967,14 +4967,36 @@ namespace getfem {
     base_tensor &t;
     const base_tensor &tc1;
     bgeot::multi_index mi, indices;
+    std::vector<size_type> st; // strides in tc1 of the indices of t
     virtual int exec() {
       GA_DEBUG_INFO("Instruction: tensor slice");
-      size_type order = t.sizes().size();
-      for (bgeot::multi_index mi3(order); !mi3.finished(t.sizes());
-           mi3.incrementation(t.sizes())) {
-        for (size_type j = 0; j < order; ++j)
-          mi[indices[j]] = mi3[j];
-        t(mi3) = tc1(mi);
+      size_type order = t.sizes().size(), order1 = tc1.sizes().size();
+      // offset of the fixed indices and strides of the free ones
+      size_type base = 0, stride = 1;
+      st.resize(order);
+      for (size_type k = 0, j = 0; k < order1; ++k) {
+        if (j < order && indices[j] == k) st[j++] = stride;
+        else base += mi[k] * stride;
+        stride *= tc1.sizes()[k];
+      }
+      const scalar_type *p = tc1.data() + base;
+      scalar_type *it = t.data();
+      switch (order) {
+      case 0: *it = *p; break;
+      case 1:
+        for (size_type i = 0; i < t.sizes()[0]; ++i) it[i] = p[i*st[0]];
+        break;
+      case 2:
+        for (size_type i1 = 0; i1 < t.sizes()[1]; ++i1, p += st[1])
+          for (size_type i0 = 0; i0 < t.sizes()[0]; ++i0) *it++ = p[i0*st[0]];
+        break;
+      default:
+        for (bgeot::multi_index mi3(order); !mi3.finished(t.sizes());
+             mi3.incrementation(t.sizes())) {
+          size_type o = 0;
+          for (size_type j = 0; j < order; ++j) o += mi3[j] * st[j];
+          *it++ = p[o];
+        }
       }
       return 0;
     }

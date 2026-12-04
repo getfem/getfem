@@ -185,3 +185,7 @@ The main changes are:
      vector) and of the base function values copied at each integration
      point. The divergence of the test functions is also accepted by the
      fused vector assembly.
+
+   * Faster access to slices of tensors in GWFL (``Grad_u(1,:)``, ...):
+     strided copy instead of a multi-index loop (1.6 times faster
+     assembly for expressions using them).
