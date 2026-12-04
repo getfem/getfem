@@ -693,8 +693,13 @@ namespace getfem {
       // else ctx.set_pf(mf.fem_of_element(ctx.convex_num()));
       // GMM_ASSERT1(ctx.pf(), "Undefined finite element method");
       // ctx.base_value(t);
-      if (ctx.have_pgp()) ctx.pfp_base_value(t, pfp);
-      else {
+      if (ctx.have_pgp()) {
+        if (pfp->get_pfem()->is_standard()) { // direct copy
+          const base_tensor &v = pfp->val(ctx.ii());
+          if (t.sizes() == v.sizes()) std::copy(v.begin(), v.end(), t.begin());
+          else t = v;
+        } else ctx.pfp_base_value(t, pfp);
+      } else {
         ctx.set_pf(mf.fem_of_element(ctx.convex_num()));
         GMM_ASSERT1(ctx.pf(), "Undefined finite element method");
         ctx.base_value(t);

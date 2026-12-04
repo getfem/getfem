@@ -194,3 +194,6 @@ The main changes are:
      of the region (kept until the region is changed) is iterated instead
      of its map, in serial code (up to 1.4 times faster assembly on a
      boundary in 2D).
+
+   * Direct copy of the precomputed values of the base functions of a
+     standard fem at each integration point.
