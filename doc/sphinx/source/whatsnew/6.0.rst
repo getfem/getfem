@@ -197,3 +197,9 @@ The main changes are:
 
    * Direct copy of the precomputed values of the base functions of a
      standard fem at each integration point.
+
+   * Faster derivatives of Expm and Logm for small symmetric matrices
+     (factorized Daleckii-Krein formula, about ten times fewer operations)
+     and reuse of the eigen decomposition between the value and the
+     derivative of the same matrix (assembly of tangent matrices with an
+     Ogden law 5 to 10 % faster).

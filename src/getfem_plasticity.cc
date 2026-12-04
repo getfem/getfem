@@ -252,11 +252,22 @@ namespace getfem {
   // Spectral data of a symmetric matrix of size N <= 3 for the exponential
   // (logarithm = false) or the logarithm (logarithm = true). Returns false
   // if the matrix is too large, not symmetric, or not positive definite for
-  // the logarithm.
+  // the logarithm. The last result is kept: the value and the derivative
+  // are usually asked for the same matrix.
   static bool spectral_data(const base_tensor &arg, bool logarithm,
                             small_spectral_data &sd) {
     const size_type N = arg.sizes()[0];
     if (N > 3) return false;
+    static thread_local struct {
+      size_type N = 0; bool logarithm = false, ok = false;
+      scalar_type arg[9]; small_spectral_data sd;
+    } last;
+    if (last.N == N && last.logarithm == logarithm
+        && std::equal(arg.begin(), arg.begin() + N*N, last.arg))
+      { sd = last.sd; return last.ok; }
+    last.N = N; last.logarithm = logarithm; last.ok = false;
+    std::copy(arg.begin(), arg.begin() + N*N, last.arg);
+
     sd.N = N;
     scalar_type a[9], amax(0), dmax(0);
     for (size_type j = 0; j < N; ++j)
@@ -273,6 +284,7 @@ namespace getfem {
     if (logarithm)
       for (size_type i = 0; i < N; ++i)
         if (!(sd.lambda[i] > scalar_type(0))) return false;
+    last.ok = true; last.sd = sd;
     return true;
   }
 
@@ -293,35 +305,37 @@ namespace getfem {
 
   // result(i,j,k,l) = d f(A)_ij / d A_kl
   //                 = sum_pq Q_ip Q_jq F_pq Q_kp Q_lq
+  //                 = sum_p T(i,k,p) U(j,l,p),  T(i,k,p) = Q_ip Q_kp,
+  //                   U(j,l,p) = sum_q F_pq T(j,l,q)
   static void spectral_derivative(const small_spectral_data &sd,
                                   bool logarithm, base_tensor &result) {
     const size_type N = sd.N, N2 = N*N;
     const scalar_type *q = sd.q;
-    scalar_type F[9], W[9], QW[9];
+    scalar_type F[9], T[27], U[27];
     for (size_type j = 0; j < N; ++j)
-      for (size_type p = 0; p < N; ++p)
-        F[p+N*j] = logarithm
+      for (size_type p = 0; p <= j; ++p)
+        F[p+N*j] = F[j+N*p] = logarithm
           ? log_divided_difference(sd.lambda[p], sd.lambda[j])
           : exp_divided_difference(sd.lambda[p], sd.lambda[j]);
-    for (size_type l = 0; l < N; ++l)
-      for (size_type k = 0; k < N; ++k) {
-        for (size_type j = 0; j < N; ++j)
-          for (size_type p = 0; p < N; ++p)
-            W[p+N*j] = F[p+N*j] * q[k+N*p] * q[l+N*j];
-        for (size_type j = 0; j < N; ++j)   // QW = Q W
-          for (size_type i = 0; i < N; ++i) {
-            scalar_type v(0);
-            for (size_type p = 0; p < N; ++p) v += q[i+N*p] * W[p+N*j];
-            QW[i+N*j] = v;
-          }
-        scalar_type *r = &(result[N2*(k+N*l)]);
-        for (size_type j = 0; j < N; ++j)   // r = QW Q^T
-          for (size_type i = 0; i < N; ++i) {
-            scalar_type v(0);
-            for (size_type p = 0; p < N; ++p) v += QW[i+N*p] * q[j+N*p];
-            r[i+N*j] = v;
-          }
+    for (size_type p = 0; p < N; ++p)
+      for (size_type k = 0; k < N; ++k)
+        for (size_type i = 0; i < N; ++i)
+          T[i+N*k+N2*p] = q[i+N*p] * q[k+N*p];
+    for (size_type p = 0; p < N; ++p)
+      for (size_type jl = 0; jl < N2; ++jl) {
+        scalar_type v(0);
+        for (size_type r = 0; r < N; ++r) v += F[p+N*r] * T[jl+N2*r];
+        U[jl+N2*p] = v;
       }
+    for (size_type l = 0; l < N; ++l)
+      for (size_type k = 0; k < N; ++k)
+        for (size_type j = 0; j < N; ++j)
+          for (size_type i = 0; i < N; ++i) {
+            scalar_type v(0);
+            for (size_type p = 0; p < N; ++p)
+              v += T[i+N*k+N2*p] * U[j+N*l+N2*p];
+            result[i+N*j+N2*(k+N*l)] = v;
+          }
   }
 
 
