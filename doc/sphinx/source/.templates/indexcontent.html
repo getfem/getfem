@@ -20,20 +20,48 @@
 <section class="gf-section" aria-labelledby="documentation">
   <h2 id="documentation">{%trans%}Documentation{%endtrans%}</h2>
   <div class="gf-cards">
-    <a class="gf-card" href="#what-is-getfem"><span class="gf-card-title">{%trans%}What is GetFEM?{%endtrans%}</span><span class="gf-card-text">{%trans%}Principles and strong points of the library{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("tutorial/index") }}"><span class="gf-card-title">{%trans%}Tutorial{%endtrans%}</span><span class="gf-card-text">{%trans%}Begin with GetFEM{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("userdoc/index") }}"><span class="gf-card-title">{%trans%}Using the library{%endtrans%}</span><span class="gf-card-text">{%trans%}User documentation of the library{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("python/index") }}"><span class="gf-card-title">{%trans%}Python interface{%endtrans%}</span><span class="gf-card-text">{%trans%}Documentation for Python programmers{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("lab/index") }}"><span class="gf-card-title">{%trans%}GetFEM Lab{%endtrans%} <span class="gf-badge">{%trans%}Experimental{%endtrans%}</span></span><span class="gf-card-text">{%trans%}User documentation of the graphical interface; its first official version is intended for GetFEM 6.0{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("matlab_octave/index") }}"><span class="gf-card-title">{%trans%}Octave/Matlab interface{%endtrans%}</span><span class="gf-card-text">{%trans%}Documentation for Octave/Matlab programmers{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("scilab/index") }}"><span class="gf-card-title">{%trans%}SciLab interface{%endtrans%}</span><span class="gf-card-text">{%trans%}Documentation for SciLab programmers{%endtrans%}</span></a>
-    <a class="gf-card" href="http://download-mirror.savannah.gnu.org/releases/getfem/doc/getfem_reference/"><span class="gf-card-title">{%trans%}Library reference{%endtrans%}</span><span class="gf-card-text">{%trans%}Keep this under your pillow{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("screenshots/shots") }}"><span class="gf-card-title">{%trans%}Screenshots{%endtrans%}</span><span class="gf-card-text">{%trans%}GetFEM in action{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("whatsnew/" + version) }}"><span class="gf-card-title">{%trans%}What's new in GetFEM{%endtrans%} {{ version }}?</span><span class="gf-card-text">{%trans%}And all the "What's new" documents since 1.0{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("gmm") }}"><span class="gf-card-title">{%trans%}Gmm++{%endtrans%}</span><span class="gf-card-text">{%trans%}The template matrix library{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("project/index") }}"><span class="gf-card-title">{%trans%}Contributor's guide{%endtrans%}</span><span class="gf-card-text">{%trans%}Description of the project and how to contribute{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("documenting/index") }}"><span class="gf-card-title">{%trans%}Documenting{%endtrans%}</span><span class="gf-card-text">{%trans%}Guide for documentation authors{%endtrans%}</span></a>
-    <a class="gf-card" href="{{ pathto("download") }}"><span class="gf-card-title">{%trans%}Download/Install{%endtrans%}</span><span class="gf-card-text">{%trans%}Download and install{%endtrans%} {{ project }}</span></a>
+    <a class="gf-card" href="#what-is-getfem">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/what.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}What is GetFEM?{%endtrans%}</span><span class="gf-card-text">{%trans%}Principles and strong points of the library{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("tutorial/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/tutorial.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Tutorial{%endtrans%}</span><span class="gf-card-text">{%trans%}Begin with GetFEM{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("userdoc/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/userdoc.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Using the library{%endtrans%}</span><span class="gf-card-text">{%trans%}User documentation of the library{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("python/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/python.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Python interface{%endtrans%}</span><span class="gf-card-text">{%trans%}Documentation for Python programmers{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("lab/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/lab.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}GetFEM Lab{%endtrans%} <span class="gf-badge">{%trans%}Experimental{%endtrans%}</span></span><span class="gf-card-text">{%trans%}User documentation of the graphical interface; its first official version is intended for GetFEM 6.0{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("matlab_octave/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/matlab.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Octave/Matlab interface{%endtrans%}</span><span class="gf-card-text">{%trans%}Documentation for Octave/Matlab programmers{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("scilab/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/scilab.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}SciLab interface{%endtrans%}</span><span class="gf-card-text">{%trans%}Documentation for SciLab programmers{%endtrans%}</span></span></a>
+    <a class="gf-card" href="http://download-mirror.savannah.gnu.org/releases/getfem/doc/getfem_reference/">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/reference.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Library reference{%endtrans%}</span><span class="gf-card-text">{%trans%}Keep this under your pillow{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("screenshots/shots") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/screenshots.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Screenshots{%endtrans%}</span><span class="gf-card-text">{%trans%}GetFEM in action{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("whatsnew/" + version) }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/whatsnew.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}What's new in GetFEM{%endtrans%} {{ version }}?</span><span class="gf-card-text">{%trans%}And all the "What's new" documents since 1.0{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("gmm") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/gmm.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Gmm++{%endtrans%}</span><span class="gf-card-text">{%trans%}The template matrix library{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("project/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/project.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Contributor's guide{%endtrans%}</span><span class="gf-card-text">{%trans%}Description of the project and how to contribute{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("documenting/index") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/documenting.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Documenting{%endtrans%}</span><span class="gf-card-text">{%trans%}Guide for documentation authors{%endtrans%}</span></span></a>
+    <a class="gf-card" href="{{ pathto("download") }}">
+      <img class="gf-card-img" src="{{ pathto('_static/cards/download.png', 1) }}" alt="">
+      <span class="gf-card-body"><span class="gf-card-title">{%trans%}Download/Install{%endtrans%}</span><span class="gf-card-text">{%trans%}Download and install{%endtrans%} {{ project }}</span></span></a>
   </div>
 </section>
 

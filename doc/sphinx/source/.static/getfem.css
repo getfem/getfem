@@ -573,14 +573,27 @@ div.body .gf-section h2 {
 }
 
 .gf-card {
-    display: block;
-    padding: 16px 20px;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
     background-color: #ffffff;
     border: 1px solid var(--gf-line);
     border-radius: 12px;
 }
 
 .gf-card:hover { border-color: var(--gf-teal); text-decoration: none; box-shadow: 0 2px 8px rgba(22, 50, 79, .08); }
+
+.gf-card-img {
+    flex: none;
+    width: 64px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--gf-line);
+}
+
+.gf-card-body { display: block; min-width: 0; }
 
 .gf-card-title {
     display: flex;
