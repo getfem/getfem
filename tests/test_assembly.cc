@@ -840,6 +840,10 @@ static void test_fused_assembly(size_type N, bool simplex,
     " + Test_p*Test2_p",
     "Skew(Grad_Test_u):Skew(Grad_Test2_u)*a - Test_u.Test2_u"
     " + Div_Test_u*Div_Test2_u",
+    "((Id(meshdim)+Grad_u)*Grad_Test_u):((Id(meshdim)+Grad_u)*Grad_Test2_u)"
+    " + Trace(Grad_u*Grad_Test_u)*Trace(Grad_u*Grad_Test2_u)",
+    "Grad_Test_u:(Grad_Test2_u*Grad_u')*a + Test_u.Test2_u",
+    "(Grad_Test_u*Grad_u):((Grad_u+Id(meshdim))*Grad_Test2_u)",
     "((a*log(Det(Id(meshdim)+Grad_u)))*Inv(Id(meshdim)+Grad_u)'"
     " + (Grad_u+Grad_u')):Grad_Test_u",
     "Norm_sqr(Grad_p)*Grad_p.Grad_Test_p + p*Div_u*Test_p"

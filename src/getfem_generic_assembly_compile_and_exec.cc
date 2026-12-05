@@ -6253,7 +6253,7 @@ namespace getfem {
   // element matrix at each point or, for the large ones, their operands are
   // stored for the points and multiplied by a single gemm.
   struct ga_fused_term {
-    enum kind_type { CONTR, OPT20, OPT02, OPT11, OPT22, DENSE };
+    enum kind_type { CONTR, OPT20, OPT02, OPT11, OPT22, COUPL, DENSE };
     kind_type kind;
     // Product t(m + M n) = sum_k a(n + N k) b(m + M k), a with the test
     // functions of the second variable, b of the first one (as in
@@ -6262,8 +6262,14 @@ namespace getfem {
     // values (resp. gradients), only the scalar block of the product is
     // computed (matrix assembly of format 10, or accumulated in blk and
     // added to the diagonal blocks of the element matrix if block).
+    // COUPL: (B*Gb*R):(A*Ga*Q) for vectorized gradients Ga, Gb and matrices
+    // A, B, Q, R (the identity if null, one of A, Q and one of B, R at most):
+    // the block (p,r) of the element matrix is (B'A)_pr times the scalar
+    // block of grad(phi_b) R Q' grad(phi_a) (accumulated in blk).
     // DENSE: the term is a.
-    const base_tensor *a, *b;
+    const base_tensor *a, *b, *ca = nullptr, *cb = nullptr;
+    const base_tensor *da = nullptr, *db = nullptr;
+    std::vector<const ga_tree_node *> inner; // other nodes replaced
     size_type I, n, q; // contraction size, derivatives and components
     // Scalar coefficient: sum of products of scalar factors (several when
     // the same product appears in several terms of the sum)
@@ -6506,7 +6512,49 @@ namespace getfem {
       case ga_fused_term::DENSE:
         ga_kernel_add_scaled_to(el, a, s, la);
         break;
+      case ga_fused_term::COUPL: break; // see accumulate_coupled
       }
+    }
+
+    // COUPL: S(i + nb j) = sum_kl b(i q + s2 q k) D(k,l) a(j q + s1 q l)
+    // with D = RQ', then blk(. + nab (p + q r)) += s (B'A)_pr S
+    void accumulate_coupled(ga_fused_term &ft, scalar_type s) {
+      size_type n = ft.n, q = ft.q, s1 = ft.a->size()/(n*q);
+      size_type s2 = ft.b->size()/(n*q), na = s1/q, nb = s2/q, nab = na*nb;
+      const scalar_type *a = ft.a->data(), *b = ft.b->data();
+      tmp.assign(nab + nb*n, scalar_type(0));
+      scalar_type *S = &tmp[0], *bD = &tmp[nab];
+      if (ft.da || ft.db) { // bD(i + nb l) = sum_k b(i q + s2 q k) D(k,l)
+        for (size_type l = 0; l < n; ++l)
+          for (size_type k = 0; k < n; ++k) {
+            scalar_type d(0); // D(k,l) = sum_m R(k,m) Q(l,m)
+            if (ft.da && ft.db)
+              for (size_type m = 0; m < n; ++m)
+                d += (*ft.db)[k + n*m] * (*ft.da)[l + n*m];
+            else d = ft.db ? (*ft.db)[k + n*l] : (*ft.da)[l + n*k];
+            const scalar_type *bk = b + s2*q*k;
+            for (size_type i = 0; i < nb; ++i) bD[i + nb*l] += d * bk[i*q];
+          }
+      } else
+        for (size_type l = 0; l < n; ++l)
+          for (size_type i = 0; i < nb; ++i) bD[i + nb*l] = b[i*q + s2*q*l];
+      for (size_type j = 0; j < na; ++j, S += nb)
+        for (size_type l = 0; l < n; ++l) {
+          const scalar_type x = a[j*q + s1*q*l], *bl = bD + nb*l;
+          for (size_type i = 0; i < nb; ++i) S[i] += x * bl[i];
+        }
+      for (size_type r = 0; r < q; ++r)
+        for (size_type p = 0; p < q; ++p) {
+          scalar_type c(0); // (B'A)_pr, A(i,r) = A[i + q r]
+          if (ft.ca && ft.cb)
+            for (size_type i = 0; i < q; ++i)
+              c += (*ft.cb)[i + q*p] * (*ft.ca)[i + q*r];
+          else if (ft.ca) c = (*ft.ca)[p + q*r];
+          else if (ft.cb) c = (*ft.cb)[r + q*p];
+          else c = (p == r) ? scalar_type(1) : scalar_type(0);
+          if (c != scalar_type(0))
+            ga_kernel_add_scaled_to(&ft.blk[nab*(p + q*r)], &tmp[0], s*c, nab);
+        }
     }
 
     virtual int exec() {
@@ -6518,9 +6566,10 @@ namespace getfem {
         for (ga_fused_term &ft : terms) {
           ft.gemm = gemm_size(ft, nbpt) >= gemm_min;
           any_gemm = any_gemm || ft.gemm;
-          if (ft.block)
+          if (ft.block || ft.kind == ga_fused_term::COUPL)
             ft.blk.assign(ft.a->size()*ft.b->size()
-                          / (ft.n*ft.n*ft.q*ft.q*ft.q*ft.q), scalar_type(0));
+                          / (ft.n*ft.n*ft.q*ft.q*(ft.block ? ft.q*ft.q : 1)),
+                          scalar_type(0));
         }
       }
       size_type start = 0, np = 0;
@@ -6537,7 +6586,8 @@ namespace getfem {
           for (const base_tensor *pt : sc.div) r /= (*pt)[0];
           s += r;
         }
-        if (ft.gemm) stash(ft, ipt - start, np, s);
+        if (ft.kind == ga_fused_term::COUPL) accumulate_coupled(ft, s);
+        else if (ft.gemm) stash(ft, ipt - start, np, s);
         else accumulate(ft, s, ft.block ? &ft.blk[0] : &elem[0]);
       }
       if (any_gemm && ipt + 1 == start + np)
@@ -6545,7 +6595,19 @@ namespace getfem {
           if (ft.gemm) product(ft, np, ft.block ? &ft.blk[0] : &elem[0]);
       if (ipt + 1 == nbpt) {
         for (ga_fused_term &ft : terms)
-          if (ft.block) { // el(i q + l + M (j q + l)) += blk(i + nb j)
+          if (ft.kind == ga_fused_term::COUPL) {
+            // el(i q + p + M (j q + r)) += blk(i + nb j + nab (p + q r))
+            size_type q = ft.q, nb = ft.b->size() / (ft.n*q*q);
+            size_type nab = ft.blk.size() / (q*q), na = nab / nb, M = nb*q;
+            for (size_type r = 0; r < q; ++r)
+              for (size_type p = 0; p < q; ++p) {
+                const scalar_type *bk = &ft.blk[nab*(p + q*r)];
+                for (size_type j = 0; j < na; ++j, bk += nb) {
+                  scalar_type *el = &elem[p + M*(j*q + r)];
+                  for (size_type i = 0; i < nb; ++i) el[i*q] += bk[i];
+                }
+              }
+          } else if (ft.block) { // el(i q + l + M (j q + l)) += blk(i + nb j)
             size_type q = ft.q, nb = ft.b->size() / (ft.n*q*q);
             size_type na = ft.blk.size() / nb, M = nb*q;
             for (size_type j = 0; j < na; ++j)
@@ -9130,7 +9192,59 @@ namespace getfem {
   // operands of ft (as ga_instruction_contraction_switch would choose them).
   // q10 > 0: matrix assembly of format 10 of qdim q10, only the products of
   // vectorized values or gradients.
+  // Vectorized gradient G (sizes ndof x q x q), or product M*G or G*M with
+  // M a q x q matrix without test function: G, M on the left or the right
+  static bool ga_fused_coupled_side
+  (const pga_tree_node pnode, ga_instruction_set::region_mim_instructions &rmi,
+   const ga_tree_node *&g, const ga_tree_node *&ml, const ga_tree_node *&mr) {
+    auto is_vgrad = [](const ga_tree_node *pn) {
+      const bgeot::multi_index &sz = pn->t.sizes();
+      return pn->t.sparsity() == 2 && pn->tensor_order() == 2
+        && sz.size() == 3 && sz[1] == sz[2] && pn->t.qdim() == sz[1];
+    };
+    auto is_matrix = [](const ga_tree_node *pn, size_type q) {
+      return pn->test_function_type == 0 && pn->tensor_order() == 2
+        && pn->tensor_proper_size(0) == q && pn->tensor_proper_size(1) == q;
+    };
+    ml = mr = nullptr; g = pnode;
+    if (is_vgrad(g)) return true;
+    if (pnode->node_type != GA_NODE_OP || pnode->op_type != GA_MULT
+        || !rmi.node_instructions.count(pnode)) return false;
+    const pga_tree_node c0 = pnode->children[0], c1 = pnode->children[1];
+    if (is_vgrad(c1) && is_matrix(c0, c1->t.qdim())) { ml = c0; g = c1; }
+    else if (is_vgrad(c0) && is_matrix(c1, c0->t.qdim())) { mr = c1; g = c0; }
+    else return false;
+    return true;
+  }
+
+  // (B*Gb*R):(A*Ga*Q) with vectorized gradients, a matrix at least
+  static bool ga_fused_coupled
+  (const pga_tree_node pa, const pga_tree_node pb,
+   ga_instruction_set::region_mim_instructions &rmi, ga_fused_term &ft) {
+    const ga_tree_node *ga, *gb, *la, *lb, *ra, *rb;
+    if (!ga_fused_coupled_side(pb, rmi, gb, lb, rb)) return false;
+    if (!ga_fused_coupled_side(pa, rmi, ga, la, ra)) {
+      // M*Grad_Test2_u copied from M*Grad_Test_u (same variable)
+      if (!(lb || rb) || &(pa->tensor()) != &(pb->tensor())) return false;
+      ga = gb; la = lb; ra = rb;
+    }
+    // in 2D, the full product (by a gemm) is not slower
+    if (!(la || lb || ra || rb) || ga->t.qdim() != gb->t.qdim()
+        || ga->t.qdim() < 3) return false;
+    ft.kind = ga_fused_term::COUPL;
+    ft.q = ft.n = ga->t.qdim(); ft.I = ft.q*ft.q;
+    ft.a = &(ga->tensor()); ft.b = &(gb->tensor());
+    ft.ca = la ? &(la->tensor()) : nullptr;
+    ft.cb = lb ? &(lb->tensor()) : nullptr;
+    ft.da = ra ? &(ra->tensor()) : nullptr;
+    ft.db = rb ? &(rb->tensor()) : nullptr;
+    if (ga != pa) ft.inner.push_back(pa);
+    if (gb != pb) ft.inner.push_back(pb);
+    return true;
+  }
+
   static bool ga_fused_product(const pga_tree_node pnode, ga_fused_term &ft,
+                               ga_instruction_set::region_mim_instructions &rmi,
                                size_type q10) {
     if (pnode->node_type != GA_NODE_OP || pnode->children.size() != 2
         || pnode->tensor_proper_size() != 1) return false;
@@ -9153,6 +9267,8 @@ namespace getfem {
     }
     const pga_tree_node ct1 = (tt0 == 1) ? c0 : c1, ct2 = (tt0 == 1) ? c1 : c0;
     const assembly_tensor &tc1 = ct2->t, &tc2 = ct1->t;
+    if (!q10 && pnode->op_type == GA_COLON
+        && ga_fused_coupled(ct2, ct1, rmi, ft)) return true;
     ft.kind = ga_fused_term::CONTR;
     ft.I = I;
     if (q10) {
@@ -9219,6 +9335,7 @@ namespace getfem {
     auto pgai = std::make_shared<ga_instruction_fused_matrix_assembly>
       (pasm, root->tensor(), alpha1, alpha2, coeff, nbpt, ipt, q10);
     std::set<const ga_tree_node *> removed(d.inner.begin(), d.inner.end());
+    std::set<const ga_tree_node *> inner; // removed if not copied elsewhere
     bool any_product = false;
     // the terms by tensor: an equivalent term only adds its scaling
     std::map<const base_tensor *, size_type> term_of;
@@ -9236,8 +9353,9 @@ namespace getfem {
       // A leaf copied from another node: its children not compiled
       if (!rmi.node_instructions.count(t.leaf)) return nullptr;
       ga_fused_term ft;
-      if (ga_fused_product(t.leaf, ft, q10)) {
+      if (ga_fused_product(t.leaf, ft, rmi, q10)) {
         removed.insert(t.leaf);
+        inner.insert(ft.inner.begin(), ft.inner.end());
         any_product = true;
       } else if (q10) // not representable by its scalar block
         return nullptr;
@@ -9258,6 +9376,13 @@ namespace getfem {
     for (const ga_tree_node *pnode : all)
       if (!removed.count(pnode) && pnode->nb_test_functions() == 2
           && !rmi.node_instructions.count(pnode)) return nullptr;
+    std::set<const base_tensor *> copied;
+    for (const ga_tree_node *pnode : all)
+      if (!removed.count(pnode) && !inner.count(pnode)
+          && !rmi.node_instructions.count(pnode))
+        copied.insert(&(pnode->tensor()));
+    for (const ga_tree_node *pnode : inner)
+      if (!copied.count(&(pnode->tensor()))) removed.insert(pnode);
 
     std::vector<bool> drop(rmi.instructions.size(), false);
     for (const ga_tree_node *pnode : removed) {
