@@ -12,19 +12,19 @@ Build a mesh
 As a preliminary, you may want to read this short introduction to the |gf|
 `glossary`_.
 
-|gf| has its own structure to store meshes defined in the files
+|gf| has its own structure to store meshes, defined in the files
 :file:`getfem/bgeot_mesh_structure.h` and :file:`getfem/getfem_mesh.h`. The main
 structure is defined in :file:`getfem/getfem_mesh.h` by the object |gf_m|.
 
-This object is able to store any element in any dimension even if you mix
-elements with different dimensions.
+This object can store any element in any dimension, even if you mix
+elements of different dimensions.
 
-There is only a (very) experimental meshing procedure in |gf| to mesh complex geometries. But you can easily load a mesh from any format (some
-procedures are in :file:`getfem/getfem_import.h` to load meshes from some public
+There is only a (very) experimental mesher in |gf| for complex geometries. But you can easily load a mesh from many formats (some
+procedures in :file:`getfem/getfem_import.h` load meshes from some public
 domain mesh generators).
 
-The structure |gf_m| may also contain a description about a region of the mesh,
-such as a boundary or a set of elements. This is handled via a container of
+The structure |gf_m| may also contain the description of regions of the mesh,
+such as a boundary or a set of elements. This is handled with a container of
 convexes and convex faces, |gf_mr|. We refer to [remacle2003]_ for a discussion on mesh representation.
 
 
@@ -35,27 +35,27 @@ Suppose the variable ``mymesh`` has been declared by::
 
   getfem::mesh mymesh;
 
-then you have two ways to insert a new element to this mesh: from a list of
-points or from a list of indexes of already existing points.
+then you have two ways to insert a new element in this mesh: from a list of
+points or from a list of indices of already existing points.
 
-To enter a new point on a mesh use the method::
+To add a new point to a mesh, use the method::
 
   i = mymesh.add_point(pt);
 
-where ``pt`` is of type |bg_bn|. The index ``i`` is the index of this point on
+where ``pt`` is of type |bg_bn|. The index ``i`` is the index of this point in
 the mesh. If the point already exists in the mesh, a new point is not inserted
 and the index of the already existing point is returned. A mesh has a principal
 dimension, which is the dimension of its points. It is not possible to have
-points of different dimensions in a same mesh.
+points of different dimensions in the same mesh.
 
 The most basic function to add a new element to a mesh is::
 
   j = mymesh.add_convex(pgt, it);
 
 This is a template function, with ``pgt`` of type |bg_pgt| (basically a pointer
-to an instance of type |bg_gt|) and ``it`` is an iterator on a list of indexes of
-already existing points. For instance, if one needs to add a new triangle in a 3D
-mesh, one needs to define first an array with the indexes of the three points::
+to an instance of type |bg_gt|) and ``it`` is an iterator on a list of indices of
+already existing points. For instance, to add a new triangle to a 3D
+mesh, one first needs to define an array with the indices of the three points::
 
   std::vector<bgeot::size_type> ind(3);
   ind[0] = mymesh.add_point(bgeot::base_node(0.0, 0.0, 0.0));
@@ -73,7 +73,7 @@ For simplices, a more specialized function exists, which is::
 
   mymesh.add_simplex(2, ind.begin());
 
-It is also possible to give directly the list of points with the function::
+It is also possible to give the list of points directly with the function::
 
   mymesh.add_convex_by_points(pgt, itp);
 
@@ -85,7 +85,7 @@ where now ``itp`` is an iterator on an array of points. For example::
   pts[2] = bgeot::base_node(0.0, 0.0, 1.0);
   mymesh.add_convex_by_points(bgeot::simplex_geotrans(2,1), pts.begin());
 
-It is possible to use also::
+It is also possible to use::
 
   mymesh.add_simplex_by_points(2, pts.begin());
 
@@ -98,10 +98,10 @@ geometric transformation.
   ``N=3``, ...)
 
 * ``bgeot::prism_geotrans(N, 1)`` describes the usual transformation for prisms of
-  dimension ``N`` (usual prism is for ``N=3``. A generalized prism is the product
+  dimension ``N`` (the usual prism is for ``N=3``; a generalized prism is the product
   of a simplex of dimension ``N-1`` with a segment)
 
-Specialized functions exist also::
+Specialized functions also exist::
 
   mymesh.add_parallelepiped(N, it);
   mymesh.add_parallelepiped_by_points(N, itp);
@@ -118,7 +118,7 @@ The order of the points in the array of points is not important for simplices
 
    Vertex numeration for usual first order elements
 
-Note that a general rule, including for higher order transformations, is that the vertex numeration follows the one of the corresponding Lagrange finite element method (see  :ref:`ud-appendixa`).
+Note that a general rule, including for higher order transformations, is that the vertex numbering follows the one of the corresponding Lagrange finite element method (see :ref:`ud-appendixa`).
 
 
 Remove an element from a mesh
@@ -135,7 +135,7 @@ Simple structured meshes
 ------------------------
 
 For parallelepiped domains, it is possible to obtain structured meshes with
-simplices, parallelepipeds or prisms elements from three functions defined in
+simplices, parallelepipeds or prisms with three functions defined in
 :file:`getfem/getfem_regular_meshes.h`.
 
 The simplest function to use is::
@@ -161,13 +161,13 @@ More specialized regular mesh functions are also available::
 
 where ``mymesh`` is a mesh variable in which the structured mesh will be built,
 ``N`` is the dimension (limited to 4 for simplices, 5 for prisms, unlimited for
-parallelepipeds, while pyramid meshes are always three-dimensional),``org`` is
+parallelepipeds, while pyramid meshes are always three-dimensional), ``org`` is
 of type ``bgeot::base_node`` and represents the origin of the mesh, ``ivect``
 is an iterator on an array of ``N`` vectors to build the parallelepiped domain,
 ``iref`` is an iterator on an array of ``N`` integers representing the number
-of division on each direction.
+of divisions in each direction.
 
-For instance, to build a mesh with tetrahedrons for a unit cube with
+For instance, to build a mesh of tetrahedra of a unit cube with
 :math:`10\times~10\times~10` cells one can write::
 
   getfem::mesh mymesh;
@@ -217,7 +217,7 @@ The list is not exhaustive.
 
 .. cpp:function:: getfem::mesh::points_index()
 
-   gives a ``dal::bit_vector`` object which represents all the indexes
+   gives a ``dal::bit_vector`` object which represents all the indices
    of valid points of a mesh (see below).
 
 .. cpp:function:: getfem::mesh::points()
@@ -226,13 +226,13 @@ The list is not exhaustive.
 
 .. cpp:function:: getfem::mesh::convex_index()
 
-   gives a ``dal::bit_vector`` object which represents all the indexes
+   gives a ``dal::bit_vector`` object which represents all the indices
    of valid elements of a mesh (see below).
 
 .. cpp:function:: bgeot::mesh_structure::structure_of_convex(i)
 
-   gives the description of the structure of element of index ``i``. The function
-   return a |bg_pcs|.
+   gives the description of the structure of the element of index ``i``. The function
+   returns a |bg_pcs|.
 
 .. cpp:function:: bgeot::convex_structure::nb_faces()
 
@@ -253,7 +253,7 @@ The list is not exhaustive.
 
 .. cpp:function:: bgeot::convex_structure::ind_points_of_face(f)
 
-   return a container with the local indexes of all vertices of the
+   returns a container with the local indices of all vertices of the
    face of local index ``f`` of |bg_pcs|. For instance
    ``mesh.structure_of_convex(i)->ind_points_of_face(f)[0]`` is the
    local index of the first vertex.
@@ -265,7 +265,7 @@ The list is not exhaustive.
 
 .. cpp:function:: getfem::mesh::ind_points_of_convex(i)
 
-   gives a container with the global indexes of vertices of |bg_pcs|.
+   gives a container with the global indices of the vertices of |bg_pcs|.
 
 .. cpp:function:: getfem::mesh::points_of_convex(i)
 
@@ -274,24 +274,24 @@ The list is not exhaustive.
 
 .. cpp:function:: getfem::mesh::convex_to_point(ipt)
 
-   gives a container with the indexes of all elements attached to the
+   gives a container with the indices of all elements attached to the
    point of global index ``ipt``.
 
 .. cpp:function:: getfem::mesh::neighbors_of_convex(ic, f)
 
-   gives a container with the indexes of all elements in ``mesh`` having
-   the common face of local index ``f`` of element ``ic`` except element
+   gives a container with the indices of all elements in ``mesh`` sharing
+   the face of local index ``f`` of element ``ic``, except element
    ``ic``.
 
 .. cpp:function:: getfem::mesh::neighbor_of_convex(ic, f)
 
-   gives the index of the first elements in ``mesh`` having the common
-   face of local index ``f`` of element ``ic`` except element ``ic``.
-   return size_type(-1) if none is found.
+   gives the index of the first element in ``mesh`` sharing the
+   face of local index ``f`` of element ``ic``, except element ``ic``.
+   Returns size_type(-1) if none is found.
 
 .. cpp:function:: getfem::mesh::is_convex_having_neighbor(ic, f)
 
-   return whether or not the element ``ic`` has a neighbor with respect
+   returns whether or not the element ``ic`` has a neighbor with respect
    to its face of local index ``f``.
 
 .. cpp:function:: getfem::mesh::clear()
@@ -306,7 +306,7 @@ The list is not exhaustive.
 
 .. cpp:function:: getfem::mesh::trans_of_convex(i)
 
-   return the geometric transformation of the element of index ``i`` (in
+   returns the geometric transformation of the element of index ``i`` (in
    a |bg_pgt|). See :ref:`dp` for more details about geometric transformations.
 
 .. cpp:function:: getfem::mesh::normal_of_face_of_convex(ic, f, pt)
@@ -315,7 +315,7 @@ The list is not exhaustive.
    to the element at the face of local index ``f`` at the point of local
    coordinates (coordinates in the element of reference) ``pt``. The
    point ``pt`` has no influence if the geometric transformation is
-   linear. This is not a unit normal, the norm of the resulting vector
+   linear. This is not a unit normal: the norm of the resulting vector
    is the ratio between the surface of the face of the reference
    element and the surface of the face of the real element.
 
@@ -333,8 +333,8 @@ The list is not exhaustive.
 
 .. cpp:function:: getfem::mesh::region(irg)
 
-   return a |gf_mr|. The region is stored in the mesh, and can
-   contain a set of convex numbers and or convex faces.
+   returns a |gf_mr|. The region is stored in the mesh, and can
+   contain a set of convex numbers and/or convex faces.
 
 .. cpp:function:: getfem::mesh::has_region(irg)
 
@@ -358,19 +358,19 @@ The methods of the convexes/convex faces container ``getfem::mesh_region`` are:
 .. cpp:function:: getfem::mesh_region::is_in(ic)
                   getfem::mesh_region::is_in(ic,f)
 
-   return true if the convex (or convex face) is in the region.
+   returns true if the convex (or convex face) is in the region.
 
 .. cpp:function:: getfem::mesh_region::is_only_faces()
 
-   return true if the region does not contain any convex.
+   returns true if the region does not contain any convex.
 
 .. cpp:function:: getfem::mesh_region::is_only_convexes()
 
-   return true if the region does not contain any convex face.
+   returns true if the region does not contain any convex face.
 
 .. cpp:function:: getfem::mesh_region::index()
 
-   return a ``dal::bit_vector`` containing the list of convexes
+   returns a ``dal::bit_vector`` containing the list of convexes
    which are stored (or whose faces are stored) in the region.
 
 Iteration over a |gf_mr| should be done with |gf_mrv|::
@@ -386,25 +386,25 @@ Using |dal_bv|
 
 The object |dal_bv| (declared in :file:`getfem/dal_bit_vector.h`) is a structure
 heavily used in |gf|. It is very close to ``std::bitset`` and
-``std::vector<bool>`` but with additional functionalities to represent a set of
-non negative integers and iterate over them.
+``std::vector<bool>``, with additional features to represent a set of
+nonnegative integers and to iterate over them.
 
 If ``nn`` is declared to be a |dal_bv|, the two
-instructions ``nn.add(6)`` or ``nn[6] = true`` are equivalent and
-means that integer 6 is added to the set.
+instructions ``nn.add(6)`` and ``nn[6] = true`` are equivalent and
+mean that the integer 6 is added to the set.
 
-In a same way ``nn.sup(6)`` or ``nn[6] = false`` remove the integer 6
+In the same way, ``nn.sup(6)`` or ``nn[6] = false`` remove the integer 6
 from the set. The instruction ``nn.add(6, 4)`` adds 6,7,8,9 to the
 set.
 
 To iterate on a |dal_bv|, it is possible to use iterators
-as usual, but, most of the time, as this object represents a set of
-integers, one just wants to iterate on the integers included into the
+as usual, but most of the time, as this object represents a set of
+integers, one just wants to iterate on the integers of the
 set. The simplest way to do that is to use the pseudo-iterator
 |dal_bv_v|.
 
-For instance, here is the code to iterate on the points of a mesh and
-print it to the standard output::
+For instance, here is the code which iterates on the points of a mesh and
+prints them to the standard output::
 
   for (dal::bv_visitor i(mymesh.points_index()); !i.finished(); ++i)
     cout << "Point of index " << i << " of the mesh: " << mymesh.points()[i] << endl;
@@ -412,7 +412,7 @@ print it to the standard output::
 Face numbering
 --------------
 
-The numeration of faces on usual elements is given in figure :ref:`ud-fig-elemf`.
+The numbering of the faces of usual elements is given in figure :ref:`ud-fig-elemf`.
 
 .. _ud-fig-elemf:
 .. figure:: images/getfemuserelemf.png
@@ -423,7 +423,7 @@ The numeration of faces on usual elements is given in figure :ref:`ud-fig-elemf`
 
 Note that, while the convexes and the points are globally numbered in a |gf_m|
 object, there is no global numbering of the faces, so the only way to refer to
-a given face, is to give the convex number, and the local face number in the
+a given face is to give the convex number and the local face number in the
 convex.
 
 ..  _ud-load_save_mesh:
@@ -434,8 +434,8 @@ Save and load meshes
 From |gf| file format
 ^^^^^^^^^^^^^^^^^^^^^
 
-In :file:`getfem/getfem_mesh.h`, two methods are defined to load meshes from file
-and write meshes to a file.
+In :file:`getfem/getfem_mesh.h`, two methods are defined to load meshes from a file
+and to write meshes to a file.
 
 .. cpp:function:: getfem::mesh::write_to_file(const std::string &name)
 
@@ -445,7 +445,7 @@ and write meshes to a file.
 
    load the mesh from a file.
 
-The following is an example of how to load a mesh and extract information on it::
+Here is an example of how to load a mesh and extract information from it::
 
   #include <getfem/getfem_mesh.h>
 
@@ -487,13 +487,13 @@ The file :file:`getfem/getfem_import.h` provides the function::
 Here the string ``fmtfilename`` must contain a descriptor of the
 file format ("gid", "gmsh", "cdb", "noboite", "am_fmt", "emc2_mesh",
 or "structured"), followed by a colon and the file name (if there is
-not format descriptor, it is assumed that the file is a native getfem
+no format descriptor, the file is assumed to be a native |gf|
 mesh and the ``mesh::read_from_file()`` method is used). Example::
 
    getfem::mesh m;
    getfem::import_mesh("gid:../tests/meshes/tripod.GiD.msh",m);
 
-Alternatively the function::
+Alternatively, the function::
 
   void import_mesh(const std::string& filename, const std::string& fmt,
                    mesh& m);
@@ -506,14 +506,14 @@ is for meshes generated by the open-source mesh generator `Gmsh`_.
 The "cdb" format specifier is for reading meshes from `ANSYS <http://www.ansys.com>`_ models
 exported in blocked format with the CDWRITE command. Currently the
 `ANSYS`_ element types 42,45,73,82,87,89,90,92,95,162,182,183,185,186,187
-and 191 can be imported, this however does not include any finite element
-technology linked to these elements but only their geometry.
+and 191 can be imported; this however does not include any finite element
+technology linked to these elements, only their geometry.
 The "noboite" format is for TetMesh-GHS3D, and the
 "am_fmt" and "emc2_mesh" are for files built with `EMC2`_ (but 2D only).
 
 The "structured" format is just a short specification for regular meshes:
-the rest of ``fmtfilename`` in that case is not a filename, but a string
-whose format is following::
+the rest of ``fmtfilename`` in that case is not a file name, but a string
+with the following format::
 
   getfem::import_mesh("structured:GT='GT_PK(2,1)';"
                       "NSUBDIV=[5,5];"
@@ -524,7 +524,7 @@ whose format is following::
 where ``GT`` is the name of the geometric transformation, ``NSUBDIV`` a
 vector of the number of subdivisions in each coordinate (default value 2),
 ``ORG`` is the origin of the mesh (default value ``[0,0,...]``), ``SIZES``
-is a vector of the sizes in each direction (default value ``[1, 1, ...]``
+is a vector of the sizes in each direction (default value ``[1, 1, ...]``),
 and if ``NOISED=1`` the nodes of the interior of the mesh are randomly
 "shaken" (default value ``NOISED=0``). In that string, all the parameters
 are optional except ``GT``.

@@ -9,9 +9,9 @@
 Catch errors
 ============
 
-Errors used in |gf| are defined in the file :file:`gmm/gmm_except.h`. In order to
-make easier the error catching all errors derive from the type
-``std::logic_error`` defined in the file ``stdexcept`` of the S.T.L.
+The errors used in |gf| are defined in the file :file:`gmm/gmm_except.h`. To
+make error catching easier, all errors derive from the type
+``std::logic_error`` defined in the file ``stdexcept`` of the STL.
 
 A standard procedure, ``GMM_STANDARD_CATCH_ERROR``, is defined in
 :file:`gmm/gmm_except.h`. This procedure catches all errors and prints the error

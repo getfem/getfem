@@ -9,19 +9,19 @@
 Selecting integration methods
 =============================
 
-The description of an integration method on a whole mesh is done thanks to the
+The description of an integration method on a whole mesh is done with the
 structure |gf_mim|, defined in the file :file:`getfem/getfem_mesh_im.h`.
 Basically, this structure describes the integration method on each element of the
 mesh. One can instantiate a |gf_mim| object as follows::
 
   getfem::mesh_im mim(mymesh);
 
-where ``mymesh`` is an already existing mesh. The structure will be linked to this
-mesh and will react when modifications will be done on it (for example when the
-mesh is refined, the integration method will be also refined).
+where ``mymesh`` is an already existing mesh. The structure is linked to this
+mesh and reacts to its modifications (for example, when the
+mesh is refined, the integration method is also refined).
 
-It is possible to specify element by element the integration method, so that
-element of mixed types can be treated, even if the dimensions are different.
+The integration method can be specified element by element, so that
+elements of mixed types can be treated, even if their dimensions are different.
 
 To select a particular integration method on a given element, one can use::
 
@@ -34,44 +34,44 @@ integration method. Alternative forms of this member function are::
                                         getfem::pintegration_method ppi);
   void mesh_im::set_integration_method(getfem::pintegration_method ppi);
 
-which set the integration method for either the convexes listed in the |bv| cvs,
+which set the integration method either for the convexes listed in the |bv| cvs,
 or all the convexes of the mesh.
 
-The list of all available descriptors of integration methods is in the file
-:file:`getfem/getfem_integration.h`. Descriptors for integration methods are
-available thanks to the following function::
+The list of all the available descriptors of integration methods is in the file
+:file:`getfem/getfem_integration.h`. The descriptors of integration methods are
+obtained with the following function::
 
   getfem::pintegration_method ppi = getfem::int_method_descriptor("name of method");
 
-where ``"name of method"`` is to be chosen among the existing methods. A name of a
+where ``"name of method"`` is to be chosen among the existing methods. The name of a
 method can be retrieved with::
 
   std::string im_name = getfem::name_of_int_method(ppi);
 
-A non exhaustive list (see :ref:`ud-appendixb` or
+A non-exhaustive list (see :ref:`ud-appendixb` or
 :file:`getfem/getfem_integration.h` for exhaustive lists) of integration methods
 is given below.
 
 * ``"IM_NONE()"``:
-  Dummy integration method (new in getfem++-1.7).
+  Dummy integration method.
 
 * ``"IM_PRODUCT(a, b)"``:
   Description of the integration on the convex which is the direct product
-  of the convex in ``a`` and in ``b``.
+  of the convexes of ``a`` and ``b``.
 
-Examples of approximated integration methods:
+Examples of approximate integration methods:
 
 * ``"IM_GAUSS1D(k)"``:
   Description of the Gauss integration on a segment of order ``k``. Available for
   all odd values of ``k <= 99``.
 
 * ``"IM_NC(n,k)"``:
-  Description of the integration on a simplex of reference of dimension ``n`` for
-  polynomials of degree ``k`` with the Newton Cotes method (based on Lagrange
+  Description of the integration on the reference simplex of dimension ``n`` for
+  polynomials of degree ``k`` with the Newton-Cotes method (based on Lagrange
   interpolation).
 
 * ``"IM_PRODUCT(a,b)"``:
-  Build a method doing the direct product of methods ``a`` and ``b``.
+  Builds the direct product of the methods ``a`` and ``b``.
 
 * ``"IM_TRIANGLE(2)"``:
   Integration on a triangle of order 2 with 3 points.
@@ -94,13 +94,13 @@ Examples of approximated integration methods:
 
 .. note::
 
-    Note that ``"IM_QUAD(3)"`` is not able to integrate exactly the base functions
-    of the ``"FEM_QK(2,3)"`` finite element! Since its base function are tensorial
-    product of 1D polynomials of degree 3, one would need to use ``"IM_QUAD(7)"``
+    Note that ``"IM_QUAD(3)"`` cannot integrate exactly the basis functions
+    of the ``"FEM_QK(2,3)"`` finite element! Since its basis functions are tensor
+    products of 1D polynomials of degree 3, one would need to use ``"IM_QUAD(7)"``
     (6 is not available). Hence ``"IM_GAUSS_PARALLELEPIPED(2,k)"`` should always
-    be preferred over ``"IM_QUAD(2*k)"`` since it has less integration points.
+    be preferred to ``"IM_QUAD(2*k)"``, since it has fewer integration points.
 
-An alternative way to obtain integration methods::
+An alternative way to obtain integration methods is::
 
   getfem::pintegration_method ppi =
     getfem::classical_exact_im(bgeot::pgeometric_trans pgt);
@@ -109,8 +109,8 @@ An alternative way to obtain integration methods::
     getfem::classical_approx_im(bgeot::pgeometric_trans pgt, dim_type d);
 
 These functions return an exact (i.e. analytical) integration method, or select an
-approximate integration method which is able to integrate exactly polynomials of
-degree <= ``d`` (at least) for convexes defined with the specified geometric
+approximate integration method which integrates exactly the polynomials of
+degree <= ``d`` (at least) on convexes defined with the specified geometric
 transformation.
 
 
@@ -122,7 +122,7 @@ information on it with the following methods (the list is not exhaustive).
 
 .. function:: mim.convex_index()
 
-   Set of indexes (a |dal_bv|) on which an integration method is defined.
+   Set of the indices (a |dal_bv|) of the elements on which an integration method is defined.
 
 .. function:: mim.linked_mesh()
 
@@ -130,9 +130,9 @@ information on it with the following methods (the list is not exhaustive).
 
 .. function:: mim.int_method_of_element(i)
 
-   Gives a descriptor on the integration method defined on element of index ``i``.
+   Gives the descriptor of the integration method defined on the element of index ``i``.
 
 .. function:: mim.clear()
 
-   Clear the structure. There are no further integration method defined on the
-   mesh.
+   Clears the structure. No integration method is defined on the
+   mesh any more.

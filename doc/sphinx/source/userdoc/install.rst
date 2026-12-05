@@ -10,4 +10,4 @@ How to install
 ==============
 
 Since we use standard |gnu| tools, the installation of the |gf| library is
-somewhat standard. See the `download and install <../download.html>`_ page for more details for the installations on the different plateforms.
+fairly standard. See the `download and install <../download.html>`_ page for more details on the installation on the different platforms.
