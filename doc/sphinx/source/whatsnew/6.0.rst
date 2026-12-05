@@ -217,3 +217,7 @@ The main changes are:
      sums mixing products assembled by their scalar block with full ones
      (for instance mass, stiffness and Div_Test_u*Div_Test2_u terms, 30 to
      40 % faster).
+
+   * Sym(A):Sym(B) and Skew(A):Skew(B) simplified into Sym(A):B and
+     Skew(A):B in the semantic analysis (linearized elasticity written with
+     Sym about 30 % faster).

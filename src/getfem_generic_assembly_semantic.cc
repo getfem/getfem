@@ -41,6 +41,22 @@ namespace getfem {
                            const mesh &m, pga_tree_node pnode);
   static bool ga_node_mark_tree_for_grad(pga_tree_node pnode,
                                          const ga_workspace &workspace);
+  // The node of operation op in pnode, up to scalar factors, or nullptr
+  static pga_tree_node ga_scaled_op(pga_tree_node pnode, GA_TOKEN_TYPE op) {
+    while (pnode->node_type == GA_NODE_OP) {
+      if (pnode->op_type == op) return pnode;
+      const auto &c = pnode->children;
+      if (pnode->op_type == GA_UNARY_MINUS) pnode = c[0];
+      else if (pnode->op_type == GA_MULT && c[0]->tensor_proper_size() == 1)
+        pnode = c[1];
+      else if (pnode->op_type == GA_MULT && c[1]->tensor_proper_size() == 1)
+        pnode = c[0];
+      else if (pnode->op_type == GA_DIV) pnode = c[0];
+      else break;
+    }
+    return nullptr;
+  }
+
   static void ga_node_analysis(ga_tree &tree,
                                const ga_workspace &workspace,
                                pga_tree_node pnode, const mesh &me,
@@ -1327,6 +1343,17 @@ namespace getfem {
             }
             GMM_ASSERT1(k == child1->tensor().size(), "Internal error");
             tree.clear_children(pnode);
+          } else if (dim0 == 2 && dim1 == 2) {
+            // Sym(A):Sym(B) = Sym(A):B, Skew(A):Skew(B) = Skew(A):B (B not
+            // made dense when it carries a vectorized test function)
+            for (GA_TOKEN_TYPE op : {GA_SYM, GA_SKEW}) {
+              pga_tree_node s1 = ga_scaled_op(child1, op);
+              if (s1 && ga_scaled_op(child0, op)) {
+                tree.replace_node_by_child(s1, 0);
+                child1 = pnode->children[1];
+                break;
+              }
+            }
           }
         }
         break;
