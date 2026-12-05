@@ -6,20 +6,20 @@
 
 .. _ud-install-mac:
 
-How to install from sources on MacOS X
+How to install from sources on macOS
 ======================================
 
-See `download and install <../download.html>`_ page for general requirements and the download of the last stable version of |gf|.
+See the `download and install <../download.html>`_ page for the general requirements and the download of the last stable version of |gf|.
 
-First, verify that you have installed the following components on your system:
+First, check that the following components are installed on your system:
 
   - Xcode
   - Xquartz
   - Homebrew
 
-(Xquartz is not strictly necessary but more comfortable).
+(XQuartz is not strictly necessary, but more comfortable).
 
-Then, if you download the current git version
+Then, if you download the current git version:
 
    $ brew install m4
 
@@ -27,19 +27,19 @@ Then, if you download the current git version
 
    $ brew install libtool
 
-For the sequential mumps,
+For the sequential MUMPS:
 
    $ brew tap brewsci/num
 
    $ brew install brewsci-mumps --without-mpi
 
-For the parallel one, just forget --without-mpi and install also mpi and metis.
+For the parallel one, just omit --without-mpi and also install MPI and METIS.
 
-For Qhull
+For Qhull:
 
    $ brew install qhull
 
-For Python
+For Python:
 
    $ pip install numpy
 
@@ -51,10 +51,10 @@ For Python
 Download sources
 ----------------
 
-There are two ways to get |gf|, either as a compressed package for the stable
-release (file getfem-|version|.tar.gz downloadable on the page `download and install <../download.html>`_)  or via anonymous git access (current unstable version under development).
+There are two ways to get |gf|: either as a compressed package for the stable
+release (file getfem-|version|.tar.gz, available on the `download and install <../download.html>`_ page), or with an anonymous git access (current unstable version under development).
 
-You can get the last stable version directly with
+You can get the last stable version directly with:
 
  * download package:
 
@@ -68,9 +68,9 @@ You can get the last stable version directly with
 
      $ cd getfem-|version|/
 
-The current git version is:
+For the current git version:
 
-* checkout over GIT protocol::
+* clone the git repository::
 
     $ git clone https://git.savannah.nongnu.org/git/getfem.git
 
@@ -78,7 +78,7 @@ The current git version is:
 
     $ cd getfem
 
-* and run ``autogen.sh`` script (you need m4, automake and libtool) ::
+* and run the ``autogen.sh`` script (you need m4, automake and libtool)::
 
      $ bash autogen.sh
 
@@ -98,7 +98,7 @@ and finally install with::
 
   $ make install
 
-Configure Options
+Configure options
 ^^^^^^^^^^^^^^^^^
 
 * If you want to use a different compiler than the one chosen
@@ -132,35 +132,35 @@ Configure Options
 
     $ ./configure --prefix=my_dest_dir
 
-Note that there are other options to the configure script. A
-``./configure --help`` will list them.
+Note that the configure script has other options;
+``./configure --help`` lists them.
 
 Octave interface
 ^^^^^^^^^^^^^^^^
 
 The compilation of the Octave interface is performed with the ``--enable-octave`` option of the ``configure`` script.
 
-First, you need ``octave`` and ``mkoctfile`` commands accessible from your shell prompt (for instance invoking ``brew install octave``).
+First, the ``octave`` and ``mkoctfile`` commands have to be accessible from your shell prompt (for instance after ``brew install octave``).
 
 
-The last step is to add the path to the toolbox in the octave path:
+The last step is to add the path of the toolbox to the Octave path:
 
-* you can put ``addpath('toolbox_dir', '-begin')`` to your ``$HOME/.octaverc`` file
-* you can simply use the ``addpath`` command in the octave command line. 
+* you can put ``addpath('toolbox_dir', '-begin')`` in your ``$HOME/.octaverc`` file,
+* or you can simply use the ``addpath`` command in the Octave command line.
 
 
 Matlab interface
 ^^^^^^^^^^^^^^^^
 
-The compilation of the Matlab interface (with the ``--enable-matlab`` option of the ``configure`` script) may fail due to a bad configuration of the Matlab compiler `mex`.
+The compilation of the Matlab interface (with the ``--enable-matlab`` option of the ``configure`` script) may fail because of a bad configuration of the Matlab compiler `mex`.
 
-First, you need ``matlab`` and ``mex`` commands accessible from your shell prompt. If not, add ``Applications/MATLAB_RXXXX.app/bin`` on your path (for instance with ``export PATH=$PATH:Applications/MATLAB_RXXXX.app/bin`` if your shell is ``bash`` and for ``XXXX`` your Matlab installed version. Alternatively, you can make symbolic links to ``matlab`` and ``mex`` executable in ``/usr/local/bin`` thanks to the command ``sudo ln -s Applications/MATLAB_RXXXX.app/bin/matlab matlab`` and ``sudo ln -s Applications/MATLAB_RXXXX.app/bin/mex mex``.
+First, the ``matlab`` and ``mex`` commands have to be accessible from your shell prompt. If they are not, add ``Applications/MATLAB_RXXXX.app/bin`` on your path (for instance with ``export PATH=$PATH:Applications/MATLAB_RXXXX.app/bin`` if your shell is ``bash`` and for ``XXXX`` your Matlab installed version. Alternatively, you can make symbolic links to ``matlab`` and ``mex`` executable in ``/usr/local/bin`` thanks to the command ``sudo ln -s Applications/MATLAB_RXXXX.app/bin/matlab matlab`` and ``sudo ln -s Applications/MATLAB_RXXXX.app/bin/mex mex``.
 
-Then, you will probably have to run
+Then, you will probably have to run:
 
     $ mex -setup
 
-To produce the correct ``mexopts.sh`` file in the ``.matlab/`` directory of your home directory. If it still does not work, then you can try to modify the ``.matlab/mexopts.sh`` or replace it. Some ``mexopts.sh`` specially adapted to macOS X/Xcode are available on the internet (See for instance here for `MATLAB_R2015 <https://gist.github.com/varunagrawal/811e05ee4ca0f6a9952d>`_).
+to produce the correct ``mexopts.sh`` file in the ``.matlab/`` directory of your home directory. If it still does not work, then you can try to modify the ``.matlab/mexopts.sh`` or replace it. Some ``mexopts.sh`` files specially adapted to macOS/Xcode are available on the internet (see for instance here for `MATLAB_R2015 <https://gist.github.com/varunagrawal/811e05ee4ca0f6a9952d>`_).
 
 
 
@@ -175,14 +175,14 @@ To produce the correct ``mexopts.sh`` file in the ``.matlab/`` directory of your
 You may also use ``--with-matlab-toolbox-dir=toolbox_dir`` to change the default toolbox installation directory (``gfdest_dir/getfem_toolbox``). Use ``./configure --help`` for more options.
 
 
-With this, since the Matlab interface is contained into the |gf| sources (in the directory interface/src) you can compile both the |gf| library and the Matlab interface by ::
+Since the Matlab interface is contained in the |gf| sources (in the directory interface/src), you can then compile both the |gf| library and the Matlab interface with::
 
   make
 
-An optional step is ``make check`` in order to check the matlab interface (this
-sets some environment variables and runs the ``check_all.m`` script which is the ``tests/matlab`` directory of the distribution) and install it (the libraries
-will be copied in ``gfdest_dir/lib``, while the MEX-File and M-Files will be
-copied in ``toolbox_dir``)::
+An optional step is ``make check``, to check the Matlab interface (it
+sets some environment variables and runs the ``check_all.m`` script of the ``tests/matlab`` directory of the distribution), and then install it (the libraries
+are copied to ``gfdest_dir/lib``, and the MEX and M-files are
+copied to ``toolbox_dir``)::
 
   make install
 
@@ -194,13 +194,13 @@ environment variable to the directory containing the ``libgetfem.so`` and
 
   export LD_LIBRARY_PATH=gfdest_dir/lib # if you use bash
 
-The last step is to add the path to the toolbox in the matlab path:
+The last step is to add the path of the toolbox to the Matlab path:
 
 * you can set the environment variable ``MATLABPATH`` to ``toolbox_dir``
   (``export MATLABPATH=toolbox_dir`` for example).
-* you can put ``addpath('toolbox_dir')`` to your ``$HOME/matlab/startup.m``
+* or you can put ``addpath('toolbox_dir')`` in your ``$HOME/matlab/startup.m``
 
-You can then try to execute one of the demo program in ``getfem_root_directory/interface/tests/matlab``.
+You can then try to run one of the demo programs in ``getfem_root_directory/interface/tests/matlab``.
 
 
 A few precompiled versions of the Matlab interface are available on the `download and install <../download.html>`_ page of |gf|.
@@ -216,7 +216,7 @@ A few precompiled versions of the Matlab interface are available on the `downloa
 Scilab interface
 ^^^^^^^^^^^^^^^^
 
-The installation of the |sci| |gf| toolbox can be somewhat tricky, since it combines a C++ compiler, libraries and |sci| interaction. In case of troubles with a
+The installation of the |sci| |gf| toolbox can be somewhat tricky, since it combines a C++ compiler, libraries and the interaction with |sci|. In case of trouble with a
 non-GNU compiler, gcc/g++ (>= 4.8) should be a safe solution.
 
 
@@ -232,18 +232,18 @@ non-GNU compiler, gcc/g++ (>= 4.8) should be a safe solution.
 You may also use ``--with-scilab-toolbox-dir=toolbox_dir`` to change the default toolbox installation directory (``gfdest_dir/getfem_toolbox``). Use ``./configure --help`` for more options.
 
 
-With this, since the Scilab interface is contained into the |gf| sources (in the directory interface/src) you can compile both the |gf| library and the Scilab interface by ::
+Since the Scilab interface is contained in the |gf| sources (in the directory interface/src), you can then compile both the |gf| library and the Scilab interface with::
 
   make
 
-Optionally, you can install it with ::
+Optionally, you can install it with::
 
   make install
 
 If you want to use a different compiler than the one chosen automatically by the ``./configure`` script, just specify its name on the command line: ``./configure CXX=mycompiler``.
 
 
-Once getfem is compiled:
+Once |gf| is compiled:
 
   - Go to the Scilab GetFEM interface install directory (interface/src/scilab if the installation is not done)
 
