@@ -343,6 +343,7 @@ namespace bgeot {
     GMM_ASSERT1(have_G() && have_pgt(), "Unable to compute J\n");
     size_type P = pgt_->structure()->dim();
     const base_matrix &KK = K();
+    if (have_J_) return; // affine element, computed with K
     if (P != N()) {
       B_factors.base_resize(P, P);
       gmm::mult(gmm::transposed(KK), KK, B_factors);
@@ -375,12 +376,45 @@ namespace bgeot {
     have_J_ = true;
   }
 
+  // K, J and B of an affine transformation in dimension 2 or 3 (P = N)
+  template <int NN>
+  static void affine_KJB(const scalar_type *G, const scalar_type *pc,
+                         size_type nbp, scalar_type *K, scalar_type *B,
+                         scalar_type &J) {
+    small_K_matrix<NN, NN>(G, pc, K, nbp);
+    if (NN == 2) {
+      J = K[0]*K[3] - K[1]*K[2];
+      B[0] = K[3]/J; B[1] = -K[2]/J; B[2] = -K[1]/J; B[3] = K[0]/J;
+    } else {
+      scalar_type a0 = K[4]*K[8] - K[5]*K[7], a1 = K[5]*K[6] - K[3]*K[8];
+      scalar_type a2 = K[3]*K[7] - K[4]*K[6];
+      J = K[0]*a0 + K[1]*a1 + K[2]*a2;
+      B[0] = a0/J; B[1] = a1/J; B[2] = a2/J;
+      B[3] = (K[2]*K[7] - K[1]*K[8])/J; B[4] = (K[0]*K[8] - K[2]*K[6])/J;
+      B[5] = (K[1]*K[6] - K[0]*K[7])/J; B[6] = (K[1]*K[5] - K[2]*K[4])/J;
+      B[7] = (K[2]*K[3] - K[0]*K[5])/J; B[8] = (K[0]*K[4] - K[1]*K[3])/J;
+    }
+  }
+
   const base_matrix& geotrans_interpolation_context::K() const {
     if (!have_K()) {
       GMM_ASSERT1(have_G() && have_pgt(), "Unable to compute K\n");
-      size_type P = pgt_->structure()->dim();
-      K_.base_resize(N(), P);
-      if (have_pgp()) {
+      size_type P = pgt_->structure()->dim(), N_ = G_->nrows();
+      if (K_.nrows() != N_ || K_.ncols() != P) K_.base_resize(N_, P);
+      if (have_pgp() && P == N_ && (P == 2 || P == 3) && pgt_->is_linear()) {
+        // affine element: K, J and B at once
+        if (B_.nrows() != P || B_.ncols() != P) B_.base_resize(P, P);
+        const base_matrix &pc = pgp_->grad(ii_);
+        if (P == 2) affine_KJB<2>(&(*(G_->begin())), &(*(pc.begin())),
+                                  pc.nrows(), &(*(K_.begin())),
+                                  &(*(B_.begin())), J__);
+        else affine_KJB<3>(&(*(G_->begin())), &(*(pc.begin())),
+                           pc.nrows(), &(*(K_.begin())),
+                           &(*(B_.begin())), J__);
+        GMM_ASSERT1(J__ != scalar_type(0), "Non invertible matrix");
+        J_ = gmm::abs(J__);
+        have_J_ = have_B_ = true;
+      } else if (have_pgp()) {
         pgt_->compute_K_matrix(*G_, pgp_->grad(ii_), K_);
       } else {
         PC.base_resize(pgt_->nb_points(), P);
@@ -395,6 +429,7 @@ namespace bgeot {
   const base_matrix& geotrans_interpolation_context::B() const {
     if (!have_B()) {
       const base_matrix &KK = K();
+      if (have_B_) return B_; // affine element, computed with K
       size_type P = pgt_->structure()->dim(), N_ = gmm::mat_nrows(KK);
       B_.base_resize(N_, P);
       if (!have_J_) compute_J();
