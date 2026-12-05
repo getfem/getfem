@@ -211,3 +211,9 @@ The main changes are:
      (for instance F*Grad_Test_u), in one pass on the result (assembly of
      linearized elasticity in 3D and of tangent matrices of hyperelastic
      laws 5 to 10 % faster).
+
+   * Fused matrix assembly of sums with several times the same product of
+     test functions (with different scalar factors, computed once) and of
+     sums mixing products assembled by their scalar block with full ones
+     (for instance mass, stiffness and Div_Test_u*Div_Test2_u terms, 30 to
+     40 % faster).

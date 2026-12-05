@@ -6260,16 +6260,24 @@ namespace getfem {
     // ga_instruction_contraction). OPT20 (resp. OPT02): a (resp. b) is a
     // vectorized gradient. OPT11 (resp. OPT22): a and b are vectorized
     // values (resp. gradients), only the scalar block of the product is
-    // computed (matrix assembly of format 10). DENSE: the term is a.
+    // computed (matrix assembly of format 10, or accumulated in blk and
+    // added to the diagonal blocks of the element matrix if block).
+    // DENSE: the term is a.
     const base_tensor *a, *b;
     size_type I, n, q; // contraction size, derivatives and components
-    std::vector<const base_tensor *> mul, div; // scalar factors
-    bool neg;
-    bool gemm;
+    // Scalar coefficient: sum of products of scalar factors (several when
+    // the same product appears in several terms of the sum)
+    struct scaling {
+      std::vector<const base_tensor *> mul, div;
+      bool neg = false;
+    };
+    std::vector<scaling> sc;
+    bool gemm, block;
     base_vector sa, sb; // operands stored for the gemm
+    base_vector blk;
 
     ga_fused_term() : kind(DENSE), a(0), b(0), I(1), n(1), q(1),
-                      neg(false), gemm(false) {}
+                      gemm(false), block(false) {}
   };
 
   // el(m + M n) += s sum_k a(n + N k) b(m + M k)
@@ -6510,6 +6518,9 @@ namespace getfem {
         for (ga_fused_term &ft : terms) {
           ft.gemm = gemm_size(ft, nbpt) >= gemm_min;
           any_gemm = any_gemm || ft.gemm;
+          if (ft.block)
+            ft.blk.assign(ft.a->size()*ft.b->size()
+                          / (ft.n*ft.n*ft.q*ft.q*ft.q*ft.q), scalar_type(0));
         }
       }
       size_type start = 0, np = 0;
@@ -6519,16 +6530,33 @@ namespace getfem {
       }
       scalar_type c = coeff*alpha1*alpha2;
       for (ga_fused_term &ft : terms) {
-        scalar_type s = ft.neg ? -c : c;
-        for (const base_tensor *pt : ft.mul) s *= (*pt)[0];
-        for (const base_tensor *pt : ft.div) s /= (*pt)[0];
+        scalar_type s(0);
+        for (const ga_fused_term::scaling &sc : ft.sc) {
+          scalar_type r = sc.neg ? -c : c;
+          for (const base_tensor *pt : sc.mul) r *= (*pt)[0];
+          for (const base_tensor *pt : sc.div) r /= (*pt)[0];
+          s += r;
+        }
         if (ft.gemm) stash(ft, ipt - start, np, s);
-        else accumulate(ft, s, &elem[0]);
+        else accumulate(ft, s, ft.block ? &ft.blk[0] : &elem[0]);
       }
       if (any_gemm && ipt + 1 == start + np)
         for (ga_fused_term &ft : terms)
-          if (ft.gemm) product(ft, np, &elem[0]);
-      if (ipt + 1 == nbpt) pasm->finalize();
+          if (ft.gemm) product(ft, np, ft.block ? &ft.blk[0] : &elem[0]);
+      if (ipt + 1 == nbpt) {
+        for (ga_fused_term &ft : terms)
+          if (ft.block) { // el(i q + l + M (j q + l)) += blk(i + nb j)
+            size_type q = ft.q, nb = ft.b->size() / (ft.n*q*q);
+            size_type na = ft.blk.size() / nb, M = nb*q;
+            for (size_type j = 0; j < na; ++j)
+              for (size_type l = 0; l < q; ++l) {
+                scalar_type *el = &elem[l + M*(j*q + l)];
+                const scalar_type *bk = &ft.blk[nb*j];
+                for (size_type i = 0; i < nb; ++i) el[i*q] += bk[i];
+              }
+          }
+        pasm->finalize();
+      }
       return 0;
     }
 
@@ -9137,21 +9165,28 @@ namespace getfem {
         ft.q = q10; ft.n = I / q10;
       } else return false;
     } else if (I > 1) {
-      // Kept as they are: the products with a sparse result. The masked
-      // ones are fused as dense products (faster, except for very small
-      // elements).
-      if ((tc1.sparsity() == 1 && tc2.sparsity() == 1 && tc1.qdim() == I
-           && tc2.qdim() == I) || ga_contraction_is_opt2_2(tc1, tc2, I)
-          || tc2.sparsity() == 1) return false;
-      const bgeot::multi_index &sz1 = tc1.sizes(), &sz2 = tc2.sizes();
-      if (tc2.sparsity() == 2 && sz2.size() > 1
-          && sz2[1] * (sz2.size() > 2 ? sz2[2] : 1) == I) {
-        ft.kind = ga_fused_term::OPT02;
-        ft.q = sz2[1]; ft.n = I / ft.q;
-      } else if (tc1.sparsity() == 2 && sz1.size() > 1
-                 && sz1[1] * (sz1.size() > 2 ? sz1[2] : 1) == I) {
-        ft.kind = ga_fused_term::OPT20;
-        ft.q = sz1[1]; ft.n = I / ft.q;
+      // The products with a sparse result on the diagonal blocks of the
+      // element matrix. The masked ones are fused as dense products (faster,
+      // except for very small elements).
+      if (tc1.sparsity() == 1 && tc2.sparsity() == 1 && tc1.qdim() == I
+          && tc2.qdim() == I) {
+        ft.kind = ga_fused_term::OPT11;
+        ft.q = I; ft.n = 1; ft.block = true;
+      } else if (ga_contraction_is_opt2_2(tc1, tc2, I)) {
+        ft.kind = ga_fused_term::OPT22;
+        ft.q = tc1.qdim(); ft.n = I / ft.q; ft.block = true;
+      } else if (tc2.sparsity() == 1) return false;
+      else {
+        const bgeot::multi_index &sz1 = tc1.sizes(), &sz2 = tc2.sizes();
+        if (tc2.sparsity() == 2 && sz2.size() > 1
+            && sz2[1] * (sz2.size() > 2 ? sz2[2] : 1) == I) {
+          ft.kind = ga_fused_term::OPT02;
+          ft.q = sz2[1]; ft.n = I / ft.q;
+        } else if (tc1.sparsity() == 2 && sz1.size() > 1
+                   && sz1[1] * (sz1.size() > 2 ? sz1[2] : 1) == I) {
+          ft.kind = ga_fused_term::OPT20;
+          ft.q = sz1[1]; ft.n = I / ft.q;
+        }
       }
     }
     ft.a = &(tc1.tensor());
@@ -9185,8 +9220,20 @@ namespace getfem {
       (pasm, root->tensor(), alpha1, alpha2, coeff, nbpt, ipt, q10);
     std::set<const ga_tree_node *> removed(d.inner.begin(), d.inner.end());
     bool any_product = false;
+    // the terms by tensor: an equivalent term only adds its scaling
+    std::map<const base_tensor *, size_type> term_of;
     for (const ga_fused_decomposition::term &t : d.terms) {
-      // A leaf copied from an equivalent node: its children not compiled
+      ga_fused_term::scaling sc;
+      for (const pga_tree_node &f : t.mul) sc.mul.push_back(&(f->tensor()));
+      for (const pga_tree_node &f : t.div) sc.div.push_back(&(f->tensor()));
+      sc.neg = t.neg;
+      auto itt = term_of.find(&(t.leaf->tensor()));
+      if (itt != term_of.end()) {
+        pgai->terms[itt->second].sc.push_back(std::move(sc));
+        removed.insert(t.leaf);
+        continue;
+      }
+      // A leaf copied from another node: its children not compiled
       if (!rmi.node_instructions.count(t.leaf)) return nullptr;
       ga_fused_term ft;
       if (ga_fused_product(t.leaf, ft, q10)) {
@@ -9198,9 +9245,8 @@ namespace getfem {
         ft = ga_fused_term();
         ft.a = &(t.leaf->tensor());
       }
-      for (const pga_tree_node &f : t.mul) ft.mul.push_back(&(f->tensor()));
-      for (const pga_tree_node &f : t.div) ft.div.push_back(&(f->tensor()));
-      ft.neg = t.neg;
+      ft.sc.push_back(std::move(sc));
+      term_of[&(t.leaf->tensor())] = pgai->terms.size();
       pgai->terms.push_back(std::move(ft));
     }
     if (!any_product) return nullptr;
@@ -9287,7 +9333,7 @@ namespace getfem {
         test = first ? c0 : c1;
         const pga_tree_node data = first ? c1 : c0;
         if (data->test_function_type != 0) return nullptr;
-        size_type I = data->tensor_proper_size();
+        size_type nI = data->tensor_proper_size();
         switch (pnode->op_type) {
         case GA_DOT:
           if (c0->tensor_order() > 1 || c1->tensor_order() > 1)
@@ -9298,12 +9344,12 @@ namespace getfem {
             return nullptr;
           break;
         case GA_MULT:
-          if (I != 1) return nullptr;
+          if (nI != 1) return nullptr;
           break;
         default: return nullptr;
         }
         if (!rmi.node_instructions.count(pnode)
-            || !ga_fused_vtest(test, rmi, &mf, I, ft)) return nullptr;
+            || !ga_fused_vtest(test, rmi, &mf, nI, ft)) return nullptr;
         ft.f = &(data->tensor());
         removed.insert(pnode);
       }
