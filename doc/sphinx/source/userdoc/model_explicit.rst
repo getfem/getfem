@@ -13,7 +13,7 @@
 Other "explicit" bricks
 -----------------------
 
-Two (very simple) bricks allow to add some explicit terms to the tangent system.
+Two (very simple) bricks add explicit terms to the tangent system.
 
 The function::
 
@@ -21,11 +21,11 @@ The function::
                                          issymmetric = false,
                                          iscoercive = false);
 
-adds a brick which just adds the matrix ``B`` to the tangent system relatively to
+adds a brick which just adds the matrix ``B`` to the tangent system with respect to
 the variables ``varname1`` and ``varname2``. The given matrix should have as many
 rows as the dimension of ``varname1`` and as many columns as the dimension of
 ``varname2``. If the two variables are different and if ``issymmetric`` is set to
-true then the transpose of the matrix is also added to the tangent system (default
+true, then the transpose of the matrix is also added to the tangent system (default
 is false). Set ``iscoercive`` to true if the term does not affect the coercivity
 of the tangent system (default is false). The matrix can be changed by the
 command::
@@ -36,9 +36,9 @@ The function::
 
   getfem::add_explicit_rhs(md, varname, L);
 
-adds a brick which just add the vector ``L`` to the right hand side of the tangent
-system relatively to the variable ``varname``. The given vector should have the
-same size as the variable ``varname``. The value of the vector can by changed by
+adds a brick which just adds the vector ``L`` to the right hand side of the tangent
+system for the variable ``varname``. The given vector should have the
+same size as the variable ``varname``. The value of the vector can be changed by
 the command::
 
   getfem::set_private_data_rhs(md, indbrick, L);

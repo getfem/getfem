@@ -197,13 +197,13 @@ Here are the additional steps to build the Matlab interface. Of course, a (recen
   - Once the interface is properly compiled, you can launch Matlab, add the
     path of the compiled interface (on the matlab command line) with::
 
-      add_path('c:\msys\home\login\getfem-5.?\interface/tests/matlab')
+      add_path('c:\msys\home\login\getfem-5.?\interface/tests/matlab-octave')
 
     and try the demo matlab programs of the interface in
     ``interface\tests\matlab``. In order not to have to call the ``addpath``
     command each time you open Matlab, you can add a Windows system variable
     ``MATLABPATH`` set to
-    ``c:\msys\home\login\getfem-5.?\interface/tests/matlab``.
+    ``c:\msys\home\login\getfem-5.?\interface/tests/matlab-octave``.
     You can also move the ``interface\tests\matlab`` directory into your
     Matlab installation directory.
 

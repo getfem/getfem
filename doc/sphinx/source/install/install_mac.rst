@@ -180,7 +180,7 @@ Since the Matlab interface is contained in the |gf| sources (in the directory in
   make
 
 An optional step is ``make check``, to check the Matlab interface (it
-sets some environment variables and runs the ``check_all.m`` script of the ``tests/matlab`` directory of the distribution), and then install it (the libraries
+sets some environment variables and runs the ``check_all.m`` script of the ``tests/matlab-octave`` directory of the distribution), and then install it (the libraries
 are copied to ``gfdest_dir/lib``, and the MEX and M-files are
 copied to ``toolbox_dir``)::
 
@@ -200,7 +200,7 @@ The last step is to add the path of the toolbox to the Matlab path:
   (``export MATLABPATH=toolbox_dir`` for example).
 * or you can put ``addpath('toolbox_dir')`` in your ``$HOME/matlab/startup.m``
 
-You can then try to run one of the demo programs in ``getfem_root_directory/interface/tests/matlab``.
+You can then try to run one of the demo programs in ``getfem_root_directory/interface/tests/matlab-octave``.
 
 
 A few precompiled versions of the Matlab interface are available on the `download and install <../download.html>`_ page of |gf|.

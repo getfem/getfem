@@ -18,7 +18,7 @@ This brick represents the complex or real Helmholtz problem:
 
    \Delta u + k^2 u = \ldots
 
-where :math:`k` the wave number is a real or complex value. For a complex
+where the wave number :math:`k` is a real or complex value. For a complex
 version, a complex model has to be used (see :file:`tests/helmholtz.cc`).
 
 The function adding a Helmholtz brick to a model is::

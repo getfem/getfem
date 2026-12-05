@@ -11,12 +11,12 @@
 Finite strain Elasticity bricks
 -------------------------------
 
-This brick implements some classical hyperelastic constitutive law for large deformation elasticity.
+This brick implements some classical hyperelastic constitutive laws for large deformation elasticity.
 
-Some recalls on finite strain elasticity
-++++++++++++++++++++++++++++++++++++++++
+Some reminders on finite strain elasticity
+++++++++++++++++++++++++++++++++++++++++++
 
-Let :math:`\Omega` be the reference configuration and :math:`\Omega_t` the deformed configuration of an elastic media. Then for :math:`X \in \Omega` we will denote by :math:`\Phi(x) = u(X) + X` the deformation. the vector field :math:`u` is the displacement with respect to the initial position.
+Let :math:`\Omega` be the reference configuration and :math:`\Omega_t` the deformed configuration of an elastic medium. Then for :math:`X \in \Omega` we denote by :math:`\Phi(X) = u(X) + X` the deformation. The vector field :math:`u` is the displacement with respect to the initial position.
 
 The Cauchy-Green tensor is defined by
 
@@ -63,7 +63,7 @@ The derivatives of the invariants with respect to the tensor :math:`E` in the di
   &\frac{\partial i_2}{\partial E}(E;H) = (i_1( E)I -  E^T):H = (\mbox{tr }  E)(\mbox{tr } H) -  E^T:H\\
   &\frac{\partial i_3}{\partial E}(E;H) = i_3( E)(E^{-T}):H  = (i_2( E)I - i_1( E) E +  E^2):H \mbox{ in 3D}.
 
-We will write
+We write
 
 .. math::
 
@@ -109,7 +109,7 @@ This property enables us to write the constitutive laws as a function of the Cau
 Potential elastic energy and its derivative
 ###########################################
 
-The stress in the reference configuration can be describe by the second Piola-Kirchhoff stress tensor :math:`{\hat{\hat{\sigma}}} = \nabla\Phi^{-1}\sigma\nabla\Phi^{-t}~\det \nabla\Phi` where :math:`\sigma` is the Cauchy stress tensor in the deformed configuration :math:`\Omega_t`. An hyper-elastic constitutive law is given by
+The stress in the reference configuration can be described by the second Piola-Kirchhoff stress tensor :math:`{\hat{\hat{\sigma}}} = \nabla\Phi^{-1}\sigma\nabla\Phi^{-t}~\det \nabla\Phi` where :math:`\sigma` is the Cauchy stress tensor in the deformed configuration :math:`\Omega_t`. A hyperelastic constitutive law is given by
 
 .. math::
 
@@ -134,7 +134,7 @@ because in particular
   D E(u;v) &= \frac{1}{2}({\nabla u^T}{\nabla v} + {\nabla v^T}{\nabla u} + {\nabla v^T} + {\nabla v})\\
   &= \frac{1}{2}({\nabla v^T}(I+{\nabla u}) + (I+{\nabla u^T}){\nabla v})
 
-and :math:`A:B = A:(B+B^T)/2` when A is symmetric which is the case for :math:`{\hat{\hat{\sigma}}}`.
+and :math:`A:B = A:(B+B^T)/2` when A is symmetric, which is the case for :math:`{\hat{\hat{\sigma}}}`.
 
 Another way is to consider the static equilibrium which can be written as follows in the reference configuration:
 
@@ -279,19 +279,19 @@ Since :math:`\frac{\partial}{\partial C} {W}(C) = \displaystyle\sum_{j}\frac{\pa
 ``Plane strain hyper-elasticity``
 <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
-All previous models are valid in volumic domains. Corresponding plane strain 2D models can be obtained by restricting the stress tensor and the fourth order tensor :math:`\mathcal{A}` to their plane components.
+All previous models are valid in volume domains. Corresponding plane strain 2D models can be obtained by restricting the stress tensor and the fourth order tensor :math:`\mathcal{A}` to their plane components.
 
 
 
-Add an nonlinear elasticity brick to a model
+Add a nonlinear elasticity brick to a model
 ++++++++++++++++++++++++++++++++++++++++++++
 
-This brick represents a large strain elasticity problem. It is defined in the files :file:`getfem/getfem_nonlinear_elasticity.h` and :file:`getfem/getfem_nonlinear_elasticity.cc`. The function adding this brick to a model is ::
+This brick represents a large strain elasticity problem. It is defined in the files :file:`src/getfem/getfem_nonlinear_elasticity.h` and :file:`src/getfem_nonlinear_elasticity.cc`. The function adding this brick to a model is ::
 
   ind = getfem::add_nonlinear_elasticity_brick
     (md, mim, varname, AHL, dataname, region = -1);
 
-where ``AHL`` is an object of type ``getfem::abstract_hyperelastic_law`` which represents the considered hyperelastic law. It has to be chosen between: ::
+where ``AHL`` is an object of type ``getfem::abstract_hyperelastic_law`` which represents the considered hyperelastic law. It has to be chosen among: ::
 
   getfem::SaintVenant_Kirchhoff_hyperelastic_law AHL;
   getfem::Ciarlet_Geymonat_hyperelastic_law AHL;
@@ -299,19 +299,19 @@ where ``AHL`` is an object of type ``getfem::abstract_hyperelastic_law`` which r
   getfem::plane_strain_hyperelastic_law AHL(pAHL);
   getfem::generalized_Blatz_Ko_hyperelastic_law AHL;
 
-The Saint-Venant Kirchhoff law is a linearized law defined with the two Lame coefficients, Ciarlet Geymonat law is defined with the two Lame coefficients and an additional coefficient (:math:`\lambda, \mu, a`).
+The Saint-Venant Kirchhoff law is a linearized law defined with the two Lame coefficients; the Ciarlet-Geymonat law is defined with the two Lame coefficients and an additional coefficient (:math:`\lambda, \mu, a`).
 
-The Mooney-Rivlin law accepts two optional flags, the first one determines if the material will be compressible (:math:`d_1 \neq 0`) and the second one determines if the material is neo Hookean (:math:`c_2 = 0`). Depending on these flags one to three coefficients may be necessary. By default it is defined as incompressible and non neo Hookean, thus it needs two material coefficients (:math:`c_1`, :math:`c_2`). In this case, it is to be used with the large strain incompressibility condition.
+The Mooney-Rivlin law accepts two optional flags, the first one determines whether the material is compressible (:math:`d_1 \neq 0`) and the second one whether it is neo-Hookean (:math:`c_2 = 0`). Depending on these flags, one to three coefficients may be necessary. By default, it is defined as incompressible and non neo-Hookean, thus it needs two material coefficients (:math:`c_1`, :math:`c_2`). In this case, it is to be used with the large strain incompressibility condition.
 
-The plane strain hyperelastic law takes a pointer on a hyperelastic law as a parameter and performs a 2D plane strain approximation.
+The plane strain hyperelastic law takes a pointer to a hyperelastic law as a parameter and performs a 2D plane strain approximation.
 
-``md`` is the model variable, ``mim`` the integration method, ``varname`` the string being the name of the variable on which the term is added, ``dataname`` the string being the name of the data in the model representing the coefficients of the law (can be constant or describe on a finite element method) and ``region`` is the region on which the term is considered (by default, all the mesh).
-
-
-The program :file:`nonlinear_elastostatic.cc` in :file:`tests` directory and :file:`demo_nonlinear_elasticity.m` in :file:`interface/tests/matlab` directory are some examples of use of this brick with or without an incompressibility condition.
+``md`` is the model variable, ``mim`` the integration method, ``varname`` the string being the name of the variable on which the term is added, ``dataname`` the string being the name of the data in the model representing the coefficients of the law (can be constant or described on a finite element method) and ``region`` is the region on which the term is considered (by default, all the mesh).
 
 
-Note that the addition of a new hyperelastic constitutive law consists in furnishing the expression of the strain energy, the stress tensor and the derivative of the stress tensor. See the file  :file:`getfem/getfem_nonlinear_elasticity.cc` for more details. In particular, expression of the invariants and their derivatives are available.
+The program :file:`tests/nonlinear_elastostatic.cc` and the script :file:`interface/tests/matlab-octave/demo_nonlinear_elasticity.m` are examples of use of this brick with or without an incompressibility condition.
+
+
+Note that the addition of a new hyperelastic constitutive law consists in providing the expression of the strain energy, the stress tensor and the derivative of the stress tensor. See the file :file:`src/getfem_nonlinear_elasticity.cc` for more details. In particular, expressions of the invariants and their derivatives are available.
 
 
 A function which computes the Von Mises or Tresca stresses is also available: ::
@@ -319,7 +319,7 @@ A function which computes the Von Mises or Tresca stresses is also available: ::
   VM = compute_Von_Mises_or_Tresca
     (md, varname, AHL, dataname, mf_vm, VM, tresca)
 
-It returns a vector of the degrees of freedom of the Von Mises or Tresca stress on the finite element method mf_vm. ``tresca`` is a boolean whose value should be ``true`` for Tresca stress and ``false`` for Von Mises stress.
+It returns the vector of the degrees of freedom of the Von Mises or Tresca stress on the finite element method mf_vm. ``tresca`` is a boolean whose value should be ``true`` for Tresca stress and ``false`` for Von Mises stress.
 
 
 
@@ -339,13 +339,13 @@ A Lagrange multiplier representing the pressure is introduced in a mixed formula
     (md, mim, varname, multname, region = -1)
 
 
-where ``md`` is the model, ``mim`` the integration method, ``varname`` the variable of the model on which the incompressibility condition is added, ``multanme`` the multiplier variable corresponding to the pressure (be aware that at least a linear Ladyzhenskaja-Babuska-Brezzi inf-sup condition is satisfied between the f.e.m. of the variable and the one of the multiplier). ``region`` is an optional parameter corresponding to the mesh region on which the term is considered (by default, all the mesh).
+where ``md`` is the model, ``mim`` the integration method, ``varname`` the variable of the model on which the incompressibility condition is added, ``multname`` the multiplier variable corresponding to the pressure (be aware that a linearized Ladyzhenskaja-Babuska-Brezzi inf-sup condition has to be satisfied between the FEM of the variable and the one of the multiplier). ``region`` is an optional parameter corresponding to the mesh region on which the term is considered (by default, all the mesh).
 
 
 High-level generic assembly versions
 ++++++++++++++++++++++++++++++++++++
 
-The generic weak form language (GWFL) gives access to the hyperelastic potential and constitutive laws implemented in |gf|. This allows to directly use them in the language, for instance using a generic assembly brick in a model or for interpolation of certain quantities (the stress for instance).
+The generic weak form language (GWFL) gives access to the hyperelastic potential and constitutive laws implemented in |gf|. They can thus be used directly in the language, for instance using a generic assembly brick in a model or for interpolation of certain quantities (the stress for instance).
 
 Here is the list of nonlinear operators in the language which can be useful for nonlinear elasticity::
 
@@ -403,9 +403,9 @@ The second Piola-Kirchhoff stress tensors::
   Plane_Strain_Compressible_Neo_Hookean_Ciarlet_PK2(Grad_u, [lambda;mu])
 
 
-Note that the derivatives with respect to the material parameters have not been implemented apart for the Saint Venant Kirchhoff hyperelastic law. Therefore, it is not possible to make the parameter depend on other variables of a model (derivatives are not necessary complicated to implement but for the moment, only a wrapper with old implementations has been written).
+Note that the derivatives with respect to the material parameters have not been implemented, except for the Saint Venant Kirchhoff hyperelastic law. Therefore, it is not possible to make the parameters depend on other variables of a model (derivatives are not necessarily complicated to implement but for the moment, only a wrapper with old implementations has been written).
 
-Note that the coupling of models is to be done at the weak formulation level. In a general way, it is recommended not to use the potential to define a problem. Main couplings cannot be obtained at the potential level. Thus the use of potential should be restricted to the actual computation of the potential.
+Note that the coupling of models has to be done at the weak formulation level. In general, it is recommended not to use the potential to define a problem. Most couplings cannot be obtained at the potential level. Thus the use of the potential should be restricted to the actual computation of the potential.
 
 An example of use to add a Saint Venant-Kirchhoff hyperelastic term to a variable ``u`` in a model or a ga_workspace is given by the addition of the following assembly string::
 
@@ -413,22 +413,22 @@ An example of use to add a Saint Venant-Kirchhoff hyperelastic term to a variabl
 
 Note that in that case, ``lambda`` and ``mu`` have to be declared data of the model/ga_workspace. It is of course possible to replace them by explicit constants or expressions depending on several data.
 
-Concerning the incompressible Mooney-Rivlin law, it has to be completed by an incompressibility term. For instance by adding the following incompressibility brick::
+The incompressible Mooney-Rivlin law has to be completed by an incompressibility term, for instance by adding the following incompressibility brick::
 
  ind = add_finite_strain_incompressibility_brick(md, mim, varname, multname, region = -1);
 
 This brick just adds the term ``p*(1-Det(Id(meshdim)+Grad_u))`` if ``p`` is the multiplier and ``u`` the variable which represents the displacement.
 
-The addition of an hyperelastic term to a model can also be done thanks to the following function::
+A hyperelastic term can also be added to a model with the following function::
 
   ind = add_finite_strain_elasticity_brick(md, mim, lawname, varname, params,
                                            region = size_type(-1));
 
-where ``md`` is the model, ``mim`` the integration method, ``varname`` the variable of the model representing the large strain displacement, ``lawname`` is the constitutive law name which could be ``Saint_Venant_Kirchhoff``, ``Generalized_Blatz_Ko``, ``Ciarlet_Geymonat``, ``Incompressible_Mooney_Rivlin``, ``Compressible_Mooney_Rivlin``, ``Incompressible_Neo_Hookean``, ``Compressible_Neo_Hookean``, ``Compressible_Neo_Hookean_Bonet`` or ``Compressible_Neo_Hookean_Ciarlet``. ``params`` is a string representing the parameters of the law defined as a small vector or a vector field.
+where ``md`` is the model, ``mim`` the integration method, ``varname`` the variable of the model representing the large strain displacement, ``lawname`` is the constitutive law name, which can be ``Saint_Venant_Kirchhoff``, ``Generalized_Blatz_Ko``, ``Ciarlet_Geymonat``, ``Incompressible_Mooney_Rivlin``, ``Compressible_Mooney_Rivlin``, ``Incompressible_Neo_Hookean``, ``Compressible_Neo_Hookean``, ``Compressible_Neo_Hookean_Bonet`` or ``Compressible_Neo_Hookean_Ciarlet``. ``params`` is a string representing the parameters of the law defined as a small vector or a vector field.
 
 The Von Mises stress can be interpolated with the following function::
 
   void compute_finite_strain_elasticity_Von_Mises(md, varname, lawname, params, mf_vm, VM,
                                                   rg=mesh_region::all_convexes());
 
-where ``md`` is the model, ``varname`` the variable of the model representing the large strain displacement, ``lawname`` is the constitutive law name (see previous brick), ``params`` is a string representing the parameters of the law, ``mf_vm`` a (preferably discontinuous) Lagrange  finite element method on which the interpolation will be done and ``VM`` a vector of type ``model_real_plain_vector`` in which the interpolation will be stored.
+where ``md`` is the model, ``varname`` the variable of the model representing the large strain displacement, ``lawname`` is the constitutive law name (see previous brick), ``params`` is a string representing the parameters of the law, ``mf_vm`` a (preferably discontinuous) Lagrange finite element method on which the interpolation is done and ``VM`` a vector of type ``model_real_plain_vector`` in which the interpolation is stored.

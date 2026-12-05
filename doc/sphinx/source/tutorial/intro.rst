@@ -56,5 +56,5 @@ Many demonstration programs can be found
 
 * and for the Matlab interface in the directory::
 
-        interface/tests/matlab
+        interface/tests/matlab-octave
 

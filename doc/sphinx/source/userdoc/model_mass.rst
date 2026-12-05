@@ -20,7 +20,7 @@ This brick represents a weak term of the form
 
 It mainly represents a mass term for transient problems but can also be used for
 other applications (it can be used on a boundary). Basically, this brick adds a
-mass matrix on the tangent linear system with respect to a certain variable.
+mass matrix to the tangent linear system with respect to a given variable.
 
 The function which adds this brick to a model is::
 

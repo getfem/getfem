@@ -13,7 +13,7 @@
 Small strain plasticity
 -----------------------
 
-A framework for the approximation of plasticity models in |gf|. See in :file:`src/getfem_plasticity.cc` and :file:`interface/src/gf_model_set.cc` for the brick implementation and to extend the implementation to new plasticity models.
+This section describes a framework for the approximation of plasticity models in |gf|. See :file:`src/getfem_plasticity.cc` and :file:`interface/src/gf_model_set.cc` for the brick implementation and to extend it to new plasticity models.
 
 
 Theoretical background
@@ -39,12 +39,12 @@ We consider
 .. math::
    \alpha : \Omega \rightarrow \rm I\hspace{-0.15em}R^{d_{\alpha}},
 
-a vector field of :math:`d_{\alpha}` strain type internal variables (:math:`d_{\alpha} = 0` if no internal variables are considered). We consider also a free energy potential
+a vector field of :math:`d_{\alpha}` strain type internal variables (:math:`d_{\alpha} = 0` if no internal variables are considered). We also consider a free energy potential
 
 .. math::
    \psi(\varepsilon^e, \alpha),
 
-such that corresponding stress type variables are determined by
+such that the corresponding stress type variables are determined by
 
 .. math::
    \sigma = \dfrac{\partial \psi}{\partial \varepsilon^e}(\varepsilon^e, \alpha), ~~~~ A =  \dfrac{\partial \psi}{\partial \alpha}(\varepsilon^e, \alpha),
@@ -66,13 +66,13 @@ In the case of linearized elasticity, one has :math:`\psi^e(\varepsilon^e) = \fr
 Plastic potential, yield function and plastic flow rule
 =======================================================
 
-Plastic yielding is supposed to occur when the stress attains a critical value. This limit is determined by a yield function :math:`f(\sigma, A)` and the condition
+Plastic yielding is assumed to occur when the stress reaches a critical value. This limit is determined by a yield function :math:`f(\sigma, A)` and the condition
 
 .. math:: f(\sigma, A) \le 0.
 
 The surface :math:`f(\sigma, A) = 0` is the yield surface where the plastic deformation may occur.
 
-Let us also consider the plastic potential :math:`\Psi(\sigma, A)`, (convex with respect to its both variables) which determines the plastic flow direction in the sense that the flow rule is defined as
+Let us also consider the plastic potential :math:`\Psi(\sigma, A)`, (convex with respect to both its variables) which determines the plastic flow direction in the sense that the flow rule is defined as
 
 .. math:: \dot{\varepsilon}^p = \gamma \dfrac{\partial \Psi}{\partial \sigma}(\sigma, A), ~~~~~~ \dot{\alpha} = -\gamma \dfrac{\partial \Psi}{\partial A}(\sigma, A),
 
@@ -95,20 +95,20 @@ The weak formulation of a dynamic elastoplastic problem can be written, for an a
    \varepsilon^p(0,x) = \varepsilon^p_0, ~~~ \alpha(0,x) = \alpha_0,
    \end{array} \right.
 
-for :math:`u_0, \mathrm{v}_0, \varepsilon^p_0, \alpha_0` being initial values and :math:`f` and :math:`g` being prescribed forces in the interior of domain :math:`\Omega` and on the part of the boundary :math:`\Gamma_N`.
+for :math:`u_0, \mathrm{v}_0, \varepsilon^p_0, \alpha_0` being initial values and :math:`f` and :math:`g` being prescribed forces in the interior of the domain :math:`\Omega` and on the part of the boundary :math:`\Gamma_N`.
 
-Note that plasticity models are often applied on quasi-static problems which correspond to the term :math:`\rho \ddot{u}` being neglected.
+Note that plasticity models are often applied to quasi-static problems, which corresponds to the term :math:`\rho \ddot{u}` being neglected.
 
-Given a time step :math:`\Delta t = t_{n+1} -t_n`, from time :math:`t_n` to :math:`t_{n+1}`, we will denote in the sequel :math:`u_n, \varepsilon^p_n  \mbox{ and } \alpha_n` the approximations at time :math:`t_n` of :math:`u(t_n), \varepsilon^p_n(t_n) \mbox{ and } \alpha(t_n)` respectively. These approximations correspond to the chosen time integration scheme (for instance one of the proposed schemes in :ref:`ud-model-time-integration`) which can be different than the time integration scheme used for the integration of the flow rule (see below).
+Given a time step :math:`\Delta t = t_{n+1} -t_n`, from time :math:`t_n` to :math:`t_{n+1}`, we denote in the sequel :math:`u_n, \varepsilon^p_n \mbox{ and } \alpha_n` the approximations at time :math:`t_n` of :math:`u(t_n), \varepsilon^p_n(t_n) \mbox{ and } \alpha(t_n)` respectively. These approximations correspond to the chosen time integration scheme (for instance one of the proposed schemes in :ref:`ud-model-time-integration`) which can be different from the time integration scheme used for the integration of the flow rule (see below).
 
 
 Flow rule integration
 +++++++++++++++++++++
 
-The plastic flow rule has to be integrated with its own time integration scheme. Among standards schemes, the backward Euler scheme, the :math:`\theta`-scheme (or generalized trapezoidal rule) and the generalized mid-point scheme are the most commonly used in that context. We make here the choice of the :math:`\theta`-scheme (:math:`\theta = 1` corresponds to the backward Euler scheme as a special case).
+The plastic flow rule has to be integrated with its own time integration scheme. Among standard schemes, the backward Euler scheme, the :math:`\theta`-scheme (or generalized trapezoidal rule) and the generalized mid-point scheme are the most commonly used in that context. We make here the choice of the :math:`\theta`-scheme (:math:`\theta = 1` corresponds to the backward Euler scheme as a special case).
 
 
-Let :math:`u_{n+1}` be the displacement at the considered time step and  :math:`u_{n}` at the previous one.
+Let :math:`u_{n+1}` be the displacement at the considered time step and :math:`u_{n}` at the previous one.
 
 The :math:`\theta`-scheme for the integration of the plastic flow rules reads as
 
@@ -118,13 +118,13 @@ The :math:`\theta`-scheme for the integration of the plastic flow rules reads as
 .. math:: \alpha_{n+1} - \alpha_n = -(1-\theta)\Delta t \gamma_n \dfrac{\partial \Psi}{\partial A}(\sigma_{n}, A_{n}) - \theta\Delta t \gamma_{n+1} \dfrac{\partial \Psi}{\partial A}(\sigma_{n+1}, A_{n+1}),
   :label: thetascheme2
 
-with the complementary condition
+with the complementarity condition
 
 .. math:: f(\sigma_{n+1}, A_{n+1}) \le 0, ~~~ \gamma_{n+1} \ge 0, ~~~ f(\sigma_{n+1}, A_{n+1}) \gamma_{n+1} = 0.
 
-where :math:`0 < \theta \le 1` is the parameter of the :math:`\theta`-scheme. We exclude :math:`\theta = 0` because we will not consider explicit integration of plasticity. Let us recall that :math:`\theta = 1` corresponds to the backward Euler scheme and :math:`\theta = 1/2` to the Crank-Nicolson scheme (or trapezoidal rule) which is a second order consistent scheme. Note that the complementarity condition for the quantities at time step :math:`n` is prescribed at the previous time step (:math:`\sigma_{n}, \alpha_n, \mbox{and } \gamma_n` are supposed to be already determined).
+where :math:`0 < \theta \le 1` is the parameter of the :math:`\theta`-scheme. We exclude :math:`\theta = 0` because we do not consider explicit integration of plasticity. Let us recall that :math:`\theta = 1` corresponds to the backward Euler scheme and :math:`\theta = 1/2` to the Crank-Nicolson scheme (or trapezoidal rule) which is a second order consistent scheme. Note that the complementarity condition for the quantities at time step :math:`n` is prescribed at the previous time step (:math:`\sigma_{n}, \alpha_n, \mbox{and } \gamma_n` are supposed to be already determined).
 
-A solution would be to solve the whole problem with all the unknowns, that is :math:`u_{n+1},  \gamma_{n+1}, \varepsilon^p_{n+1} \mbox{ and } A_{n+1}`. This is of course possible but would be a rather expensive strategy because of the resulting high number of degrees of freedom. A classical strategy (the return mapping one for instance, see [SO-PE-OW2008]_ or the closest point projection one) consists in integrating locally the plastic flow on each Gauss point of the considered integration method separately, or more precisely to consider on each Gauss point the maps
+A solution would be to solve the whole problem with all the unknowns, that is :math:`u_{n+1}, \gamma_{n+1}, \varepsilon^p_{n+1} \mbox{ and } A_{n+1}`. This is of course possible but would be a rather expensive strategy because of the resulting high number of degrees of freedom. A classical strategy (the return mapping one for instance, see [SO-PE-OW2008]_ or the closest point projection one) consists in integrating the plastic flow locally on each Gauss point of the considered integration method separately, or more precisely in considering on each Gauss point the maps
 
 .. math::
    {\mathscr E}^p : (u_{n+1}, \zeta_n, \eta_n) \mapsto \varepsilon^p_{n+1}
@@ -140,9 +140,9 @@ with :math:`\eta_n, \zeta_{n}` the right hand side of equations :eq:`thetascheme
 
    \eta_n = \alpha_n - (1-\theta)\Delta t \gamma_n \dfrac{\partial \Psi}{\partial A}(\sigma_{n}, A_{n})
 
-This means in particular that :math:`(\varepsilon^p_{n+1}, \alpha_{n+1}) = ({\mathscr E}^p(u_{n+1},  \zeta_n, \eta_n), {\mathscr A}(u_{n+1}, \zeta_{n}, \eta_n))` is the solution to equations :eq:`thetascheme1` and :eq:`thetascheme2`. Both these maps and their tangent moduli (usually called consistent tangent moduli) are then used in the global solve of the problem with a Newton method and for :math:`u_{n+1}` the unique remaining variable. The advantage of the return mapping strategy is that the unique variable of the global solve is the displacement :math:`u_{n+1}`. A nonlinear solve on each Gauss point is often necessary which is usually performed with a local Newton method.
+This means in particular that :math:`(\varepsilon^p_{n+1}, \alpha_{n+1}) = ({\mathscr E}^p(u_{n+1},  \zeta_n, \eta_n), {\mathscr A}(u_{n+1}, \zeta_{n}, \eta_n))` is the solution to equations :eq:`thetascheme1` and :eq:`thetascheme2`. Both these maps and their tangent moduli (usually called consistent tangent moduli) are then used in the global solve of the problem with a Newton method and for :math:`u_{n+1}` the unique remaining variable. The advantage of the return mapping strategy is that the unique variable of the global solve is the displacement :math:`u_{n+1}`. A nonlinear solve on each Gauss point is often necessary; it is usually performed with a local Newton method.
 
-In |gf| we propose both the return mapping strategy and also an alternative strategy developed below which is mainly inspired from  [PO-NI2016]_,  [SE-PO-WO2015]_ and [HA-WO2009]_ and allow more simple tangent moduli. It consists in keeping (a multiple of) :math:`\gamma_{n+1}` as an additional unknown with respect to :math:`u_{n+1}`. As we will see, this will allow a more generic treatment of the yield functions, the price for the simplicity being this additional unknown scalar field.
+In |gf| we propose both the return mapping strategy and also an alternative strategy developed below which is mainly inspired by [PO-NI2016]_, [SE-PO-WO2015]_ and [HA-WO2009]_ and leads to simpler tangent moduli. It consists in keeping (a multiple of) :math:`\gamma_{n+1}` as an additional unknown with respect to :math:`u_{n+1}`. As we will see, this allows a more generic treatment of the yield functions, the price for the simplicity being this additional unknown scalar field.
 
 First, we consider an additional (and optional) given function :math:`\alpha(\sigma_{n+1}, A_{n+1}) > 0` whose interest will appear later on (it will allow simple local inverses) and the new unknown scalar field
 
@@ -160,7 +160,7 @@ so that our two main unknowns are now :math:`u_{n+1} \mbox{ and } \xi_{n+1}`. Th
   :label: flowrule3
 
 
-For :math:`u_{n+1} \mbox{ and } \xi_{n+1}` be given, we define the two maps
+For given :math:`u_{n+1} \mbox{ and } \xi_{n+1}`, we define the two maps
 
 .. math::
    \tilde{\mathscr E}^p : (u_{n+1}, \theta \Delta t \xi_{n+1}, \zeta_{n}, \eta_n) \mapsto \varepsilon^p_{n+1}
@@ -168,9 +168,9 @@ For :math:`u_{n+1} \mbox{ and } \xi_{n+1}` be given, we define the two maps
    \tilde{\mathscr A} : (u_{n+1}, \theta \Delta t \xi_{n+1}, \zeta_{n}, \eta_n) \mapsto \alpha_{n+1}
 
 
-where the pair :math:`(\varepsilon^p_{n+1}, \alpha_{n+1}) = (\tilde{\mathscr E}^p(u_{n+1}, \theta \xi_{n+1}, \zeta_{n}, \eta_n), \tilde{\mathscr A}(u_{n+1}, \theta \xi_{n+1}, \zeta_{n}, \eta_n))` is the solution to equations :eq:`flowrule1`, :eq:`flowrule2` (without the consideration of  :eq:`flowrule3`). We will see later, that, at least for simple isotropic plastic flow rules, these maps have a simple expression, even sometimes a linear one with respect to :math:`u_{n+1}`.
+where the pair :math:`(\varepsilon^p_{n+1}, \alpha_{n+1}) = (\tilde{\mathscr E}^p(u_{n+1}, \theta \xi_{n+1}, \zeta_{n}, \eta_n), \tilde{\mathscr A}(u_{n+1}, \theta \xi_{n+1}, \zeta_{n}, \eta_n))` is the solution to equations :eq:`flowrule1`, :eq:`flowrule2` (without considering :eq:`flowrule3`). We will see later that, at least for simple isotropic plastic flow rules, these maps have a simple expression, even sometimes a linear one with respect to :math:`u_{n+1}`.
 
-Still :math:`u_{n+1} \mbox{ and } \xi_{n+1}` be given the stress :math:`\sigma_{n+1}` reads
+For the same given :math:`u_{n+1} \mbox{ and } \xi_{n+1}`, the stress :math:`\sigma_{n+1}` reads
 
 .. math:: \sigma_{n+1} = \dfrac{\partial \psi^e}{\partial \varepsilon^e}(\varepsilon(u_{n+1}) -\varepsilon^p_{n+1}).
 
@@ -184,13 +184,13 @@ or
 
 .. math::  \int_{\Omega} (f(\sigma_{n+1} + (-f(\sigma_{n+1}, A_{n+1}) - \xi_{n+1}/r)_+ , A_{n+1}) ) \lambda dx = 0,   \forall \lambda
 
-NOTE : The notation :math:`\Delta \xi_{n+1} = \Delta t \xi_{n+1}` is often used in the literature. The choice here is to preserve the distinction between the two quantities, mainly because of the possible use of adaptative time step : when the time step is changing, the value :math:`\xi_n` has to be multiplied by the new time step, so that it is preferable to store :math:`\xi_n` instead of :math:`\Delta \xi_{n}` when using the :math:`\theta`-scheme.
+NOTE: The notation :math:`\Delta \xi_{n+1} = \Delta t \xi_{n+1}` is often used in the literature. The choice here is to preserve the distinction between the two quantities, mainly because of the possible use of an adaptive time step: when the time step changes, the value :math:`\xi_n` has to be multiplied by the new time step, so that it is preferable to store :math:`\xi_n` instead of :math:`\Delta \xi_{n}` when using the :math:`\theta`-scheme.
 
 
 Plane strain approximation
 ==========================
 
-A plane strain approximation is a 2D problem which corresponds to the deformation of a long cylindrical object where the strain in the length direction (assumed to be along the :math:`z` axis) is considered small compared to the ones in the other directions and is neglected. It result in a plane strain tensor of the form
+A plane strain approximation is a 2D problem which corresponds to the deformation of a long cylindrical object where the strain in the length direction (assumed to be along the :math:`z` axis) is considered small compared to the ones in the other directions and is neglected. It results in a plane strain tensor of the form
 
 .. math:: \varepsilon(u) = \left(\hspace{-0.5em}\begin{array}{ccc} \varepsilon_{1,1} & \varepsilon_{1,2} & 0 \\ \varepsilon_{1,2} & \varepsilon_{2,2} & 0 \\ 0 & 0 & 0 \end{array}\hspace{-0.5em}\right).
 
@@ -198,8 +198,8 @@ We denote
 
 .. math:: \bar{\varepsilon}(u) =  \left(\hspace{-0.5em}\begin{array}{cc} \varepsilon_{1,1} & \varepsilon_{1,2} \\ \varepsilon_{1,2} & \varepsilon_{2,2} \end{array}\hspace{-0.5em}\right)
 
-the non neglected components of the strain tensor.
-In the decomposition of plastic and elastic part of the strain tensor, we assume
+the non-neglected components of the strain tensor.
+In the decomposition of the strain tensor into plastic and elastic parts, we assume
 
 .. math:: \varepsilon^p_{1,3} = \varepsilon^p_{2,3} = \varepsilon^e_{1,3} = \varepsilon^e_{2,3} = 0
 
@@ -207,7 +207,7 @@ and
 
 .. math:: \varepsilon^e_{3,3} + \varepsilon^p_{3,3} = \varepsilon_{3,3} = 0.
 
-The adaptation to the plane strain approximation to plastic model is most of the time an  easy task. An isotropic linearized elastic response reads
+The adaptation of a plastic model to the plane strain approximation is most of the time an easy task. An isotropic linearized elastic response reads
 
 .. math:: \sigma = \lambda \mbox{tr}(\varepsilon(u)) I + 2\mu(\varepsilon(u) - \varepsilon^p),
 
@@ -228,7 +228,7 @@ Note that in the common case where isochoric plastic strain is assumed, one has
 Plane stress approximation
 ==========================
 
-The plane stress approximation describe generally the 2D membrane deformation of a thin plate. It consist in prescribing the stress tensor to have only in-plane nonzero components, i.e.
+The plane stress approximation generally describes the 2D membrane deformation of a thin plate. It consists in prescribing the stress tensor to have only in-plane nonzero components, i.e.
 
 .. math:: \sigma = \left(\hspace{-0.5em}\begin{array}{ccc} \sigma_{1,1} & \sigma_{1,2} & 0 \\ \sigma_{1,2} & \sigma_{2,2} & 0 \\ 0 & 0 & 0 \end{array}\hspace{-0.5em}\right).
 
@@ -236,7 +236,7 @@ We will still denote
 
 .. math:: \bar{\sigma} =  \left(\hspace{-0.5em}\begin{array}{cc} \sigma_{1,1} & \sigma_{1,2} \\ \sigma_{1,2} & \sigma_{2,2} \end{array}\hspace{-0.5em}\right)
 
-the in-plane components of the stress tensor. For elastoplasticity, it consists generally to apply the 2D plastic flow rule, prescribing the out-plane components of the stress tensor to be zero with the additional variables :math:`\varepsilon^e_{1,3}`, :math:`\varepsilon^e_{2,3}`, :math:`\varepsilon^e_{3,3}` being unknown (see for instance [SO-PE-OW2008]_).
+the in-plane components of the stress tensor. For elastoplasticity, it generally consists in applying the 2D plastic flow rule, prescribing the out-of-plane components of the stress tensor to be zero with the additional variables :math:`\varepsilon^e_{1,3}`, :math:`\varepsilon^e_{2,3}`, :math:`\varepsilon^e_{3,3}` being unknown (see for instance [SO-PE-OW2008]_).
 
 For an isotropic linearized elastic response, one has :math:`\sigma = \lambda \mbox{tr}(\varepsilon^e) + 2\mu\varepsilon^e` such that
 
@@ -265,16 +265,16 @@ Some classical laws
 +++++++++++++++++++
 
 
-Tresca : :math:`\rho(\sigma) \le \sigma_y` where :math:`\rho(\sigma)` spectral radius of the Cauchy stress tensor and :math:`\sigma_y` the uniaxial yield stress (which may depend on some hardening internal variables).
+Tresca: :math:`\rho(\sigma) \le \sigma_y` where :math:`\rho(\sigma)` is the spectral radius of the Cauchy stress tensor and :math:`\sigma_y` the uniaxial yield stress (which may depend on some hardening internal variables).
 
-Von Mises :  :math:`\|\mbox{Dev}(\sigma)\| \le \sqrt{\frac{2}{3}}\sigma_y` where
-:math:`\mbox{Dev}(\sigma) = \sigma - \frac{1}{3}\mbox{tr}(\sigma)I` the deviatoric part of :math:`\sigma` and :math:`\|\sigma\| = \sqrt{\sigma:\sigma}`.
+Von Mises: :math:`\|\mbox{Dev}(\sigma)\| \le \sqrt{\frac{2}{3}}\sigma_y` where
+:math:`\mbox{Dev}(\sigma) = \sigma - \frac{1}{3}\mbox{tr}(\sigma)I` is the deviatoric part of :math:`\sigma` and :math:`\|\sigma\| = \sqrt{\sigma:\sigma}`.
 
 
 Perfect isotropic associated elastoplasticity with Von-Mises criterion (Prandtl-Reuss model)
 ============================================================================================
 
-There is no internal variables and we consider an isotropic elastic response. The flow rule reads
+There are no internal variables and we consider an isotropic elastic response. The flow rule reads
 
 .. math:: \dot{\varepsilon}^p = \gamma \dfrac{\mbox{Dev}(\sigma)}{\|\mbox{Dev}(\sigma)\|}
 
@@ -309,7 +309,7 @@ Thus, denoting :math:`B = \mbox{Dev}(\varepsilon(u_{n+1})) - \zeta_n`, either
 
 .. math:: 2\mu\|B\| \le \sqrt{\frac{2}{3}}\sigma_y,
 
-and :math:`\xi_{n+1} = 0`, i.e. we are in the elastic case, or  :math:`\|\mbox{Dev}(\sigma_{n+1})\| =  \sqrt{\frac{2}{3}}` and one obtains
+and :math:`\xi_{n+1} = 0`, i.e. we are in the elastic case, or :math:`\|\mbox{Dev}(\sigma_{n+1})\| = \sqrt{\frac{2}{3}}\sigma_y` and one obtains
 
 .. math:: 1+2\mu\theta\Delta t \xi_{n+1} = \dfrac{2\mu\|B\|}{\sqrt{\frac{2}{3}}\sigma_y},
 
@@ -328,7 +328,7 @@ The multiplier :math:`\xi_{n+1}` (needed for the :math:`\theta`-scheme for :math
 
 **Plane strain approximation**
 
-The plane strain approximation has the same expression replacing the 3D strain tensors by the in-plane ones :math:`\bar{\varepsilon}^p` and  :math:`\bar{\varepsilon}(u_{n+1})`.
+The plane strain approximation has the same expression replacing the 3D strain tensors by the in-plane ones :math:`\bar{\varepsilon}^p` and :math:`\bar{\varepsilon}(u_{n+1})`.
 
 .. math:: \bar{\tilde{\mathscr E}}^p(u_{n+1}, \theta \Delta t \xi_{n+1}, \bar{\zeta}_{n}) = \bar{\zeta}_n + \left(1-\dfrac{1}{1+2\mu\theta\Delta t\xi_{n+1}}\right)(\overline{\mbox{Dev}}(\bar{\varepsilon}(u_{n+1})) - \bar{\zeta}_n),
 
@@ -389,7 +389,7 @@ where :math:`\zeta_n` and :math:`\eta_n` are defined by
 
 .. math:: \eta_n  = \alpha_n+(1-\theta)\sqrt{\dfrac{2}{3}}\Delta t \xi_n \|\mbox{Dev}(\sigma_n)-\frac{2}{3}H_k\varepsilon^n_p\| =  \alpha_n+(1-\theta)\sqrt{\dfrac{2}{3}}\Delta t \xi_n \|2\mu\mbox{Dev}(\varepsilon(u_{n}))-2(\mu+H_k/3)\varepsilon^n_p\|.
 
-Note that the isotropic hardening modulus do not intervene in :math:`\tilde{\mathscr E}^p(u_{n+1}, \theta \Delta \xi, \varepsilon^p_{n})` but only in :math:`f(\sigma, A)`.
+Note that the isotropic hardening modulus does not appear in :math:`\tilde{\mathscr E}^p(u_{n+1}, \theta \Delta \xi, \varepsilon^p_{n})` but only in :math:`f(\sigma, A)`.
 
 **Elimination of the multiplier (for the return mapping approach)**
 
@@ -418,14 +418,14 @@ The two cases can be summarized by
 
 .. math:: \beta = \dfrac{1}{\|B\|(2\mu+\frac{2}{3}(H_k+H_i))}\left(\|B\|-\sqrt{\dfrac{2}{3}}(\sigma_{y0}+H_i \eta_n) \right)_+
 
-which directly gives :math:`{\mathscr E}^p(u_{n+1}, \zeta_n, \eta_n)` and :math:`{\mathscr A}(u_{n+1}, \zeta_n, \eta_n)` thanks to :eq:`hardeningepsalp`. The multiplier :math:`\xi_{n+1}` being given by
+which directly gives :math:`{\mathscr E}^p(u_{n+1}, \zeta_n, \eta_n)` and :math:`{\mathscr A}(u_{n+1}, \zeta_n, \eta_n)` thanks to :eq:`hardeningepsalp`. The multiplier :math:`\xi_{n+1}` is given by
 
 .. math:: \xi_{n+1} = \dfrac{1}{(2(\mu+H_k/3))\theta\Delta t}(\dfrac{1}{\delta}-1) = \dfrac{1}{\theta\Delta t}~\dfrac{\beta}{1-2(\mu+H_k/3)\beta}.
 
 
 **Plane strain approximation**
 
-Still denoting  :math:`\delta = \dfrac{1}{1+2(\mu+H_k/3)\theta\Delta t\xi_{n+1}}`, :math:`\beta = \dfrac{1-\delta}{2(\mu+H_k/3)}`, :math:`B = 2\mu\mbox{Dev}(\varepsilon(u_{n+1}))-2(\mu+H_k/3)\zeta_n` and :math:`\overline{B} = 2\mu\overline{Dev}(\bar{\varepsilon}(u_{n+1}))-2(\mu+H_k/3)\bar{\zeta}_n` its in-plane part, one has
+Still denoting :math:`\delta = \dfrac{1}{1+2(\mu+H_k/3)\theta\Delta t\xi_{n+1}}`, :math:`\beta = \dfrac{1-\delta}{2(\mu+H_k/3)}`, :math:`B = 2\mu\mbox{Dev}(\varepsilon(u_{n+1}))-2(\mu+H_k/3)\zeta_n` and :math:`\overline{B} = 2\mu\overline{Dev}(\bar{\varepsilon}(u_{n+1}))-2(\mu+H_k/3)\bar{\zeta}_n` its in-plane part, one has
 
 .. math:: \bar{\tilde{\mathscr E}}^p(u_{n+1}, \theta\Delta t \xi_{n+1}, \bar{\zeta}_n) = \bar{\zeta}_n + \beta \overline{B},
 
@@ -440,7 +440,7 @@ The yield condition still reads
 
 .. math:: \delta \|B\| \le \sqrt{\dfrac{2}{3}}(\sigma_{y0}+H_i \alpha_{n+1}).
 
-and for the elimination of the multiplier, :math:`\beta` has the same expression as in the previous section adapting the value of :math:`\|B\|`. The expressions of :math:`\bar{\zeta}_n` and :math:`\eta_n` have to be adapted accordingly.
+and for the elimination of the multiplier, :math:`\beta` has the same expression as in the previous section with the adapted value of :math:`\|B\|`. The expressions of :math:`\bar{\zeta}_n` and :math:`\eta_n` have to be adapted accordingly.
 
 
 
@@ -458,7 +458,7 @@ with the complementarity condition
 .. math::
    \delta \ge 0, \|\varepsilon^p\| \le c_3,  \delta (\|\varepsilon^p\|-c_3) = 0,
 
-where :math:`c_1, c_2 \mbox{ and } c_3` are some physical parameters. Note that :math:`\dfrac{\varepsilon^p}{\|\varepsilon^p\|}` has to be understood to be the whole unit ball for :math:`\varepsilon^p = 0`.
+where :math:`c_1, c_2 \mbox{ and } c_3` are some physical parameters. Note that :math:`\dfrac{\varepsilon^p}{\|\varepsilon^p\|}` has to be understood as the whole unit ball for :math:`\varepsilon^p = 0`.
 
 
 to be done ...
@@ -471,16 +471,16 @@ to be done ...
 Elasto-plasticity bricks
 +++++++++++++++++++++++++
 
-See the test programs :file:`tests/plasticity.cc`, :file:`interface/tests/matlab-octave/demo_plasticity.m`, :file:`interface/tests/python/demo_plasticity.py` and in :file:`contrib/test_plasticity`.
+See the test programs :file:`tests/plasticity.cc`, :file:`interface/tests/matlab-octave/demo_plasticity.m`, :file:`interface/tests/python/demo_plasticity.py` and those in :file:`contrib/test_plasticity`.
 
 Generic brick
 =============
 
-There are two versions of the generic brick. A first one when the plastic multiplier is kept as a variable of the problem where the added term is of the form:
+There are two versions of the generic brick. In the first one, the plastic multiplier is kept as a variable of the problem and the added term is of the form:
 
 .. math:: \int_{\Omega} \sigma_{n+1} : \nabla \delta u dx +   \int_{\Omega} (\xi_{n+1} - (\xi_{n+1} + r f(\sigma_{n+1}, A_{n+1}))_+) \delta\xi dx = 0,
 
-with :math:`r > 0` having a specific value chosen by the brick (in terms of the elasticity coefficients), and when the return mapping strategy is selected (plastic multiplier is just a data), just the added term:
+with :math:`r > 0` having a specific value chosen by the brick (in terms of the elasticity coefficients), In the second one, the return mapping strategy is selected (the plastic multiplier is just a data) and the added term is just:
 
 .. math:: \int_{\Omega} \sigma_{n+1} : \nabla v dx.
 
@@ -494,20 +494,20 @@ The function which adds the brick to a model `md` is ::
 
 where `lawname` is the name of an implemented plastic law, `unknowns_type`
 indicates the choice between a discretization where the plastic multiplier
-is an unknown of the problem or (return mapping approach) just a data of
-the model stored for the next iteration. Remember that in both cases, a
+is an unknown of the problem and one where it is just a data of
+the model (return mapping approach) stored for the next iteration. Remember that in both cases, a
 multiplier is stored anyway. `varnames` is a set of variable and data
-names with length which may depend on the plastic law (at least the
+names whose length may depend on the plastic law (at least the
 displacement, the plastic multiplier and the plastic strain).
 `params` is a list of expressions for the parameters (at least elastic
 coefficients and the yield stress). These expressions can be some data
 names (or even variable names) of the model but can also be any scalar
 valid expression of GWFL, the generic weak form language (such as "1/2",
-"2+sin(X[0])", "1+Norm(v)" ...). The last two parameters optionally
+"2+sin(X(1))", "1+Norm(v)" ...). The last two parameters optionally
 provided in `params` are the `theta` parameter of the `theta`-scheme
 (generalized trapezoidal rule) used for the plastic strain integration
-and the time-step`dt`. The default value for `theta` if omitted is 1,
-which corresponds to the classical Backward Euler scheme which is first
+and the time step `dt`. The default value for `theta` is 1,
+which corresponds to the classical backward Euler scheme which is first
 order consistent. `theta=1/2` corresponds to the Crank-Nicolson scheme
 (trapezoidal rule) which is second order consistent. Any value
 between 1/2 and 1 should be a valid value. The default value of `dt` is
@@ -528,12 +528,12 @@ The available plasticity laws are:
   and "Previous_xi") the first one being defined as data if
   `unknowns_type = DISPLACEMENT_ONLY` or as a variable if
   `unknowns_type = DISPLACEMENT_AND_PLASTIC_MULTIPLIER`.
-  The plastic strain should represent a n x n data tensor field stored
-  on mesh_fem or (preferably) on an im_data (corresponding to `mim`).
+  The plastic strain should represent an n x n data tensor field stored
+  on a mesh_fem or (preferably) on an im_data (corresponding to `mim`).
   The data are the first Lame coefficient, the second one (shear modulus)
   and the uniaxial yield stress. IMPORTANT: Note that this law implements
   the 3D expressions. If it is used in 2D, the expressions are just
-  transposed to the 2D. For the plane strain approximation, see below.
+  transposed to 2D. For the plane strain approximation, see below.
 - "plane strain Prandtl Reuss"
   (or "plane strain isotropic perfect plasticity")
   The same law as the previous one but adapted to the plane strain
@@ -552,12 +552,12 @@ The available plasticity laws are:
   The same law as the previous one but adapted to the plane strain
   approximation. Can only be used in 2D.
 
-IMPORTANT : remember that `small_strain_elastoplasticity_next_iter` has
+IMPORTANT: remember that `small_strain_elastoplasticity_next_iter` has
 to be called at the end of each time step, before the next one
-(and before any post-treatment : this sets the value of the plastic
+(and before any post-processing: this sets the value of the plastic
 strain and plastic multiplier).
 
-Additionally, the following function allow to pass from a time step to another for the small strain plastic brick: ::
+Additionally, the following function moves from one time step to the next for the small strain plastic brick: ::
 
    getfem::small_strain_elastoplasticity_next_iter
      (md, mim, lawname, unknowns_type,
@@ -565,9 +565,9 @@ Additionally, the following function allow to pass from a time step to another f
       const std::vector<std::string> &params, region = size_type(-1));
 
 The parameters have to be exactly the same as the ones of the
-`add_small_strain_elastoplasticity_brick`,  so see the documentation of
+`add_small_strain_elastoplasticity_brick`, so see the documentation of
 this function for any explanations.
-Basically, this brick computes the plastic strain and the plastic
+Basically, this function computes the plastic strain and the plastic
 multiplier and stores them for the next step. Additionally, it copies
 the computed displacement to the data that stores the displacement
 of the previous time step (typically "u" to "Previous\_u").
@@ -585,7 +585,7 @@ The function ::
 
 computes the Von Mises stress field with respect to
 a small strain elastoplasticity term, approximated on `mf_vm`,
-and stores the result into `VM`.  All other parameters have to be
+and stores the result into `VM`. All other parameters have to be
 exactly the same as for `add_small_strain_elastoplasticity_brick`.
 Remember that `small_strain_elastoplasticity_next_iter` has to be called
 before any call of this function.

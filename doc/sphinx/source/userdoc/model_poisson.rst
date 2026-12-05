@@ -14,14 +14,14 @@ Example of a complete Poisson problem
 -------------------------------------
 
 The following example is a part of the test program
-:file:`tests/laplacian_with_bricks.cc`. Construction of the mesh and finite
-element methods are omitted. It is assumed that a mesh is build and two finite
+:file:`tests/laplacian_with_bricks.cc`. The construction of the mesh and of the finite
+element methods is omitted. It is assumed that a mesh is built and that two finite
 element methods ``mf_u`` and ``mf_rhs`` are built on this mesh. It is also
 assumed that ``NEUMANN_BOUNDARY_NUM`` and ``DIRICHLET_BOUNDARY_NUM`` are two
-valid boundary indices on that mesh. The code begins by the definition of three
-functions which are interpolated on ``mf_rhs`` in order to build the data for the
-source term, the Neumann condition and the Dirichlet condition. Follows the
-declaration of the model object, the addition of the bricks and the solving of
+valid boundary indices on this mesh. The code begins with the definition of three
+functions which are interpolated on ``mf_rhs`` to build the data of the
+source term, the Neumann condition and the Dirichlet condition. Then follow the
+declaration of the model object, the addition of the bricks and the solution of
 the problem::
 
   using bgeot::base_small_vector;
@@ -82,5 +82,5 @@ the problem::
     return 0;
   }
 
-Note that the brick can be added in an arbitrary order.
+Note that the bricks can be added in an arbitrary order.
 

@@ -26,8 +26,8 @@ Appendix A. Finite element method list
             :align: center
             :scale: 50
      * - Value of the function at the node.
-       - Value of the gradient along of the first coordinate.
-       - Value of the gradient along of the second coordinate.
+       - Value of the derivative with respect to the first coordinate.
+       - Value of the derivative with respect to the second coordinate.
      * - .. image:: images/getfemlistsymbols03.png
             :align: center
             :scale: 50
@@ -37,7 +37,7 @@ Appendix A. Finite element method list
        - .. image:: images/getfemlistsymbols05.png
             :align: center
             :scale: 50
-     * - Value of the gradient along of the third coordinate for 3D elements.
+     * - Value of the derivative with respect to the third coordinate for 3D elements.
        - Value of the whole gradient at the node.
        - Value of the normal derivative to a face.
      * - .. image:: images/getfemlistsymbols06.png
@@ -62,10 +62,10 @@ Appendix A. Finite element method list
        - .. image:: images/getfemlistsymbols11.png
             :align: center
             :scale: 50
-     * - Value of the whole second derivative (hessian) at the node.
-       - Scalar product with a certain vector (for instance an edge) for a
+     * - Value of the whole second derivative (Hessian) at the node.
+       - Scalar product with a certain vector (for instance an edge) for
          vector elements.
-       - Scalar product with the normal to a face for a vector elements.
+       - Scalar product with the normal to a face for vector elements.
      * - .. image:: images/getfemlistsymbols12.png
             :align: center
             :scale: 50
@@ -78,8 +78,8 @@ Appendix A. Finite element method list
        -
 
 Let us recall that all finite element methods defined in |gf| are declared in the
-file ``getfem_fem.h`` and that a descriptor on a finite element method is obtained
-thanks to the function::
+file ``getfem_fem.h`` and that a descriptor of a finite element method is obtained
+with the function::
 
   getfem::pfem pf = getfem::fem_descriptor("name of method");
 
@@ -99,7 +99,7 @@ Classical :math:`P_K` Lagrange elements on simplices
 It is possible to define a classical :math:`P_K` Lagrange element of arbitrary
 dimension and arbitrary degree. Each degree of freedom of such an element
 corresponds to the value of the function on a corresponding node. The grid of
-node is the so-called Lagrange grid. Figures :ref:`ud-fig-segmentpk`.
+nodes is the so-called Lagrange grid (see figure :ref:`ud-fig-segmentpk`).
 
   .. _ud-fig-trianglepk:
   .. list-table:: Examples of classical :math:`P_K` Lagrange elements on a triangle.
@@ -151,9 +151,9 @@ instance, in dimension 2 :math:`(P = 2)`, this value is :math:`\dfrac{(K+1)
      * - :math:`P_4` element, 35 d.o.f., :math:`C^0`
        -
 
-The particular way used in |gf| to numerate the nodes are also shown in figures
+The particular way used in |gf| to number the nodes is also shown in figures
 :ref:`segment<ud-fig-segmentpk>`, :ref:`triangle<ud-fig-trianglepk>` and
-:ref:`tetrahedron<ud-fig-tetrahedronpk>`. Using another numeration, let
+:ref:`tetrahedron<ud-fig-tetrahedronpk>`. Using another numbering, let
 
 .. math::
 
@@ -165,7 +165,7 @@ be some indices such that
 
   0 \leq i_0, i_1, ... i_P \leq K, \ \mbox{ and } \ \sum_{n = 0}^{P} i_n = K.
 
-Then, the coordinate of a node can be computed as
+Then, the coordinates of a node can be computed as
 
 .. math::
 
@@ -173,7 +173,7 @@ Then, the coordinate of a node can be computed as
 
 where :math:`S_0, S_1, ... S_N` are the vertices of the simplex (for :math:`K = 0`
 the particular choice :math:`a_{0, 0, ... 0} =  \sum_{n = 0}^{P}
-\dfrac{1}{P+1}S_n` has been chosen). Then each base function, corresponding of each
+\dfrac{1}{P+1}S_n` has been made). Then the base function corresponding to each
 node :math:`a_{i_0, i_1, ... i_P}` is defined by
 
 .. math::
@@ -193,11 +193,11 @@ degree 1 whose value is :math:`1` on the vertex :math:`S_n` and whose value is
 
   \lambda_P = 1 - x_0 - x_1 - ... - x_{P-1}.
 
-When between two elements of the same degrees (even with different dimensions),
+When, between two elements of the same degree (even with different dimensions),
 the d.o.f. of a common face are linked, the element is of class :math:`C^0`. This
 means that the global polynomial is continuous. If you try to link elements of
 different degrees, you will get some trouble with the unlinked d.o.f. This is not
-automatically supported by |gf|, so you will have to support it (add constraints
+automatically supported by |gf|, so you will have to handle it (add constraints
 on these d.o.f.).
 
 For some applications (computation of a gradient for instance) one may not want
@@ -270,17 +270,17 @@ the classical :math:`P_K` Lagrange element.
 
 Even though Lagrange elements are defined for arbitrary degrees, choosing a
 high degree can be problematic for a large number of applications due to
-the "noisy" characteristic of the lagrange basis. These elements are
-recommended for the basic interpolation but for p.d.e. applications elements
-with hierarchical basis are preferable (see the corresponding section).
+the "noisy" behavior of the Lagrange basis. These elements are
+recommended for basic interpolation, but for PDE applications, elements
+with a hierarchical basis are preferable (see the corresponding section).
 
 Classical Lagrange elements on other geometries
 -----------------------------------------------
 
 Classical Lagrange elements on parallelepipeds or prisms are obtained as tensor
-product of Lagrange elements on simplices. When two elements are defined, one on a
+products of Lagrange elements on simplices. When two elements are defined, one in
 dimension :math:`P^1` and the other in dimension :math:`P^2`, one obtains the base
-functions of the tensorial product (on the reference element) as
+functions of the tensor product (on the reference element) as
 
 .. math::
 
@@ -305,17 +305,17 @@ of the first and second element.
        - :math:`Q_3` element, 16 d.o.f., :math:`C^0`
 
 The :math:`Q_K` element on a parallelepiped of dimension :math:`P` is obtained as
-the tensorial product of :math:`P` classical :math:`P_K` elements on the segment.
+the tensor product of :math:`P` classical :math:`P_K` elements on the segment.
 Examples in dimension 2 are shown in figure :ref:`dimension 2<ud-fig-prodpkdeux>`
 and in dimension 3 in figure :ref:`dimension 3<ud-fig-prodpktrois>`.
 
 A prism in dimension :math:`P > 1` is the direct product of a simplex of dimension
 :math:`P-1` with a segment. The :math:`P_K \otimes P_K` element on this prism is
-the tensorial product of the classical :math:`P_K` element on a simplex of
+the tensor product of the classical :math:`P_K` element on a simplex of
 dimension :math:`P-1` with the classical :math:`P_K` element on a segment. For
-:math:`P=2` this coincide with a parallelepiped. Examples in dimension :math:`3`
-are shown in figure :ref:`dimension 3<ud-fig-prodpktrois>`. This is also possible
-not to have the same degree on each dimension. An example is shown on figure
+:math:`P=2` this coincides with a parallelepiped. Examples in dimension :math:`3`
+are shown in figure :ref:`dimension 3<ud-fig-prodpktrois>`. It is also possible
+to have different degrees in each dimension. An example is shown in figure
 :ref:`dimension 3, prism<ud-fig-prism_P2_p1>`.
 
   .. _ud-fig-prodpktrois:
@@ -450,15 +450,15 @@ not to have the same degree on each dimension. An example is shown on figure
 Elements with hierarchical basis
 --------------------------------
 
-The idea behind hierarchical basis is the description of the solution at different
-level: a rough level, a more refined level ... In the same discretization some
-degrees of freedom represent the rough description, some other the more refined
-and so on. This corresponds to imbricated spaces of discretization. The
+The idea behind hierarchical bases is the description of the solution at different
+levels: a rough level, a more refined level ... In the same discretization, some
+degrees of freedom represent the rough description, others the more refined one,
+and so on. This corresponds to nested discretization spaces. The
 hierarchical basis contains a basis of each of these spaces (this is not the case
 in classical Lagrange elements when the mesh is refined).
 
-Among the advantages, the condition number of rigidity matrices can be greatly
-improved, it allows local refinement and a resolution with a multigrid approach.
+Among the advantages, the condition number of stiffness matrices can be greatly
+improved, and local refinement and multigrid solvers are possible.
 
 Hierarchical elements with respect to the degree
 +++++++++++++++++++++++++++++++++++++++++++++++++
@@ -536,19 +536,19 @@ Hierarchical elements with respect to the degree
        - Yes :math:`(M = Id)`
        - Yes
 
-some particular choices: :math:`P_4` will be built with the basis of the
-:math:`P_1`, the additional basis of the :math:`P_2` then the additional basis of the :math:`P_4`.
+The hierarchical bases are built with some particular choices: :math:`P_4` is built with the basis of
+:math:`P_1`, the additional basis of :math:`P_2` and then the additional basis of :math:`P_4`.
 
-:math:`P_6` will be built with the basis of the :math:`P_1`, the additional basis
-:of the :math:`P_2` then the additional basis of the :math:`P_6` (not with the
-:basis of the :math:`P_1`, the additional basis of the :math:`P_3` then the
-:additional basis of the :math:`P_6`, it is possible to build the latter with
-:``"FEM_GEN_HIERARCHICAL(a,b)"``)
+:math:`P_6` is built with the basis of :math:`P_1`, the additional basis
+of :math:`P_3` and then the additional basis of :math:`P_6` (not with the
+basis of :math:`P_1`, the additional basis of :math:`P_2` and then the
+additional basis of :math:`P_6`; the latter can be built with
+``"FEM_GEN_HIERARCHICAL(a,b)"``).
 
 Composite elements
 ++++++++++++++++++
 
-The principal interest of the composite elements is to build hierarchical
+The main interest of composite elements is to build hierarchical
 elements. But this tool can also be used to build piecewise polynomial elements.
 
 .. _ud-fig-triangle_comp:
@@ -637,7 +637,7 @@ Hierarchical composite elements
        - Yes :math:`(M = Id)`
        - piecewise
 
-Other constructions are possible thanks to ``"FEM_GEN_HIERARCHICAL(FEM1, FEM2)"``
+Other constructions are possible with ``"FEM_GEN_HIERARCHICAL(FEM1, FEM2)"``
 and ``"FEM_STRUCTURED_COMPOSITE(FEM1, S)"``.
 
 It is important to use a corresponding composite integration method.
@@ -654,13 +654,13 @@ Raviart-Thomas elements
    :align: center
    :scale: 60
 
-   Example of RT0 elements in dimension two and three. The RTk element on a simplex of dimension :math:`P` and degree :math:`K` has :math:`\dfrac{(K+P-1)!}{K!(P-1)!}` normal component degrees of freedom on each face and :math:`\dfrac{K(K+P-1)!}{K!(P-1)!}` internal Lagrange degrees of freedom. For the quadrilateral, only the lowest degree element is implemented yet.
+   Example of RT0 elements in dimension two and three. The RTk element on a simplex of dimension :math:`P` and degree :math:`K` has :math:`\dfrac{(K+P-1)!}{K!(P-1)!}` normal component degrees of freedom on each face and :math:`\dfrac{K(K+P-1)!}{K!(P-1)!}` internal Lagrange degrees of freedom. For quadrilaterals, only the lowest degree element is implemented so far.
            
    
 
 :math:`.\\`
 
-  .. list-table:: Raviart-Thomas element on simplices on dimension :math:`P \ge 1` and degree :math:`K \ge 0`: ``"FEM_RTK(P,K)"``
+  .. list-table:: Raviart-Thomas element on simplices of dimension :math:`P \ge 1` and degree :math:`K \ge 0`: ``"FEM_RTK(P,K)"``
      :widths: 10 10 10 10 10 10 10
      :header-rows: 1
 
@@ -682,7 +682,7 @@ Raviart-Thomas elements
 
 :math:`.\\`
 
-  .. list-table:: Raviart-Thomas of lowest order element on parallelepipeds (quadrilaterals, hexahedrals) ``"FEM_RT0Q(P)"``
+  .. list-table:: Raviart-Thomas of lowest order element on parallelepipeds (quadrilaterals, hexahedra) ``"FEM_RT0Q(P)"``
      :widths: 10 10 10 10 10 10 10
      :header-rows: 1
 
@@ -705,11 +705,11 @@ Raviart-Thomas elements
 Brezzi-Douglas-Marini element on simplices
 ++++++++++++++++++++++++++++++++++++++++++
 
-BDM elements on simplices of dimension :math:`P \ge 1` and degree :math:`K \ge 1` has :math:`\dfrac{(K+P-1)!}{K!(P-1)!}` normal component degrees of freedom on each face and :math:`\dfrac{(K-1)(K+P-1)!}{K!(P-1)!}` internal degrees of freedom. Only implemented for :math:`P = 2`, not yet for quadrilateral.
+BDM elements on simplices of dimension :math:`P \ge 1` and degree :math:`K \ge 1` have :math:`\dfrac{(K+P-1)!}{K!(P-1)!}` normal component degrees of freedom on each face and :math:`\dfrac{(K-1)(K+P-1)!}{K!(P-1)!}` internal degrees of freedom. Only implemented for :math:`P = 2`, not yet for quadrilaterals.
 
 :math:`.\\`
 
-  .. list-table:: Brezzi-Douglas-Marini element on simplices on dimension :math:`P` and degree :math:`K`: ``"FEM_BDMK(P,K)"``
+  .. list-table:: Brezzi-Douglas-Marini element on simplices of dimension :math:`P` and degree :math:`K`: ``"FEM_BDMK(P,K)"``
      :widths: 10 10 10 10 10 10 10
      :header-rows: 1
 
@@ -742,7 +742,7 @@ Nedelec (or Whitney) edge elements
 
 :math:`.\\`
 
-  .. list-table:: Nedelec (or Whitney) edge element `"FEM_NEDELEC(P)"``
+  .. list-table:: Nedelec (or Whitney) edge element ``"FEM_NEDELEC(P)"``
      :widths: 10 10 10 10 10 10 10
      :header-rows: 1
 
@@ -770,13 +770,13 @@ Specific elements in dimension 1
 GaussLobatto element
 ++++++++++++++++++++
 
-The 1D GaussLobatto :math:`P_K` element is similar to the classical :math:`P_K`
+The 1D Gauss-Lobatto :math:`P_K` element is similar to the classical :math:`P_K`
 fem on the segment, but the nodes are given by the Gauss-Lobatto-Legendre
 quadrature rule of order :math:`2K-1`. This FEM is known to lead to better
 conditioned linear systems, and can be used with the corresponding quadrature to
 perform mass-lumping (on segments or parallelepipeds).
 
-The polynomials coefficients have been pre-computed with Maple (they require the
+The polynomial coefficients have been precomputed with Maple (they require the
 inversion of an ill-conditioned system), hence they are only available for the
 following values of :math:`K`: :math:`1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
 14, 16, 24, 32`. Note that for :math:`K=1` and :math:`K=2`, this is the classical
@@ -822,7 +822,7 @@ Base functions on the reference element
     \widehat{\varphi}_2 = x^2(3-2x),& \ \ \ \widehat{\varphi}_3 = x^2(x - 1).
   \end{array}
 
-This element is close to be :math:`\tau`-equivalent but it is not. On the real
+This element is close to being :math:`\tau`-equivalent, but it is not. On the real
 element the value of the gradient on vertices will be multiplied by the gradient
 of the geometric transformation. The matrix :math:`M` is not equal to identity but
 is still diagonal.
@@ -1079,10 +1079,10 @@ Base functions on the reference element:
   \widehat{\varphi}_9 = 27xy(1-x-y), & (\widehat{\varphi}_9(1/3,1/3) = 1), \\
   \end{array}
 
-This element is not :math:`\tau`-equivalent (The matrix :math:`M` is not equal to
+This element is not :math:`\tau`-equivalent (the matrix :math:`M` is not equal to
 identity). On the real element linear combinations of :math:`\widehat{\varphi}_4` and
 :math:`\widehat{\varphi}_7` are used to match the gradient on the corresponding vertex.
-Idem for the two couples :math:`(\widehat{\varphi}_5`, :math:`\widehat{\varphi}_8)` and
+The same holds for the two pairs :math:`(\widehat{\varphi}_5`, :math:`\widehat{\varphi}_8)` and
 :math:`(\widehat{\varphi}_6`, :math:`\widehat{\varphi}_9)` for the two other vertices.
 
   .. list-table:: Hermite element on a triangle ``"FEM_HERMITE(2)"``
@@ -1117,7 +1117,7 @@ Morley element
    triangle Morley element, :math:`P_2`, 6 d.o.f., discontinuous
 
 
-This element is not :math:`\tau`-equivalent (The matrix :math:`M` is not equal to
+This element is not :math:`\tau`-equivalent (the matrix :math:`M` is not equal to
 identity). In particular, it can be used for non-conforming discretization of
 fourth order problems, despite the fact that it is not :math:`{\cal C}^1`.
 
@@ -1180,11 +1180,11 @@ The base functions on the reference element are:
   \widehat{\varphi}_{20}(x,y) = -16x^2y + 32x^3y + 32x^2y^2 - 16x^4y - 32x^3y^2 - 16x^2y^3, & (-\partial_{y}\widehat{\varphi}_{20}(0.5,0) = 1),\\
   \end{array}
 
-This element is not :math:`\tau`-equivalent (The matrix :math:`M` is not equal to
+This element is not :math:`\tau`-equivalent (the matrix :math:`M` is not equal to
 identity). On the real element linear combinations of the transformed base
 functions :math:`\widehat{\varphi}_i` are used to match the gradient, the second
 derivatives and the normal derivatives on the faces. Note that the use of the
-matrix :math:`M` allows to define Argyris element even with nonlinear geometric
+matrix :math:`M` makes it possible to define the Argyris element even with nonlinear geometric
 transformations (for instance to treat curved boundaries).
 
   .. list-table:: Argyris element on a triangle ``"FEM_ARGYRIS"``
@@ -1219,13 +1219,13 @@ Hsieh-Clough-Tocher element
    Hsieh-Clough-Tocher (HCT) element, :math:`P_3`, 12 d.o.f., :math:`C^1`
 
 
-This element is not :math:`\tau`-equivalent. This is a composite element.
-Polynomial of degree 3 on each of the three sub-triangles (see figure
-:ref:`ud-fig-HCT_tr` and [ciarlet1978]_). It is strongly advised to use a
-``"IM_HCT_COMPOSITE"`` integration method with this finite element. The numeration
-of the dof is the following: 0, 3 and 6 for the lagrange dof on the first second
-and third vertex respectively; 1, 4, 7 for the derivative with respects to the
-first variable; 2, 5, 8 for the derivative with respects to the second variable
+This element is not :math:`\tau`-equivalent. This is a composite element,
+polynomial of degree 3 on each of the three sub-triangles (see figure
+:ref:`ud-fig-HCT_tr` and [ciarlet1978]_). It is strongly advised to use an
+``"IM_HCT_COMPOSITE"`` integration method with this finite element. The numbering
+of the dofs is the following: 0, 3 and 6 for the Lagrange dofs on the first, second
+and third vertex respectively; 1, 4, 7 for the derivative with respect to the
+first variable; 2, 5, 8 for the derivative with respect to the second variable
 and 9, 10, 11 for the normal derivatives on face 0, 1, 2 respectively.
 
   .. list-table:: HCT element on a triangle ``"FEM_HCT_TRIANGLE"``
@@ -1257,8 +1257,8 @@ and 9, 10, 11 for the normal derivatives on face 0, 1, 2 respectively.
 
    Reduced Hsieh-Clough-Tocher (reduced HCT) element, :math:`P_3`, 9 d.o.f., :math:`C^1`
 
-This element exists also in its reduced form, where the normal derivatives are
-assumed to be polynomial of degree one on each edge (see figure
+This element also exists in a reduced form, where the normal derivatives are
+assumed to be polynomials of degree one on each edge (see figure
 :ref:`ud-fig-reduced_HCT_tr`)
 
   .. list-table:: Reduced HCT element on a triangle ``"FEM_REDUCED_HCT_TRIANGLE"``
@@ -1293,11 +1293,11 @@ A composite :math:`C^1` element on quadrilaterals
    Composite element on quadrilaterals, piecewise :math:`P_3`, 16 d.o.f., :math:`C^1`
 
 
-This element is not :math:`\tau`-equivalent. This is a composite element.
-Polynomial of degree 3 on each of the four sub-triangles (see figure
+This element is not :math:`\tau`-equivalent. This is a composite element,
+polynomial of degree 3 on each of the four sub-triangles (see figure
 :ref:`ud-fig-QC1_tr`). At least on the reference element it corresponds to the
-Fraeijs de Veubeke-Sander element (see  [ciarlet1978]_). It is strongly advised
-to use a ``"IM_QUADC1_COMPOSITE"`` integration method with this finite element.
+Fraeijs de Veubeke-Sander element (see [ciarlet1978]_). It is strongly advised
+to use an ``"IM_QUADC1_COMPOSITE"`` integration method with this finite element.
 
   .. list-table:: . :math:`C^1` composite element on a quadrilateral (FVS) ``"FEM_QUADC1_COMPOSITE"``
      :widths: 10 10 10 10 10 10 10
@@ -1329,8 +1329,8 @@ to use a ``"IM_QUADC1_COMPOSITE"`` integration method with this finite element.
    Reduced composite element on quadrilaterals, piecewise :math:`P_3`, 12 d.o.f., :math:`C^1`
 
 
-This element exists also in its reduced form, where the normal derivatives are
-assumed to be polynomial of degree one on each edge (see figure
+This element also exists in a reduced form, where the normal derivatives are
+assumed to be polynomials of degree one on each edge (see figure
 :ref:`ud-fig-reduced_QC1_tr`)
 
   .. list-table:: Reduced :math:`C^1` composite element on a quadrilateral (reduced FVS) ``"FEM_REDUCED_QUADC1_COMPOSITE"``
@@ -1360,7 +1360,7 @@ Specific elements in dimension 3
 Lagrange elements on 3D pyramid
 +++++++++++++++++++++++++++++++
 
-|gf| proposes some Lagrange pyramidal elements of degree 0, 1 and two based on [GR-GH1999]_ and [BE-CO-DU2010]_. See these references for more details. The proposed element can be raccorded to standard :math:`P_1` or :math:`P_2` Lagrange fem on the triangular faces and to a standard :math:`Q_1` or :math:`Q_2` Lagrange fem on the quadrilateral face.
+|gf| proposes some Lagrange pyramidal elements of degree 0, 1 and 2 based on [GR-GH1999]_ and [BE-CO-DU2010]_. See these references for more details. The proposed elements can be connected to standard :math:`P_1` or :math:`P_2` Lagrange fem on the triangular faces and to a standard :math:`Q_1` or :math:`Q_2` Lagrange fem on the quadrilateral face.
 
 .. _ud-fig-pyramid-lagrange:
 .. list-table:: Lagrange element on a pyramidal element of order 0, 1 and 2
@@ -1383,8 +1383,9 @@ Lagrange elements on 3D pyramid
      - Degree 2 pyramidal element with 14 dof
 
 
-The associated geometric transformations are ``"GT_PYRAMID(K)"`` for K = 1 or 2. The associated integration methods ``"IM_PYRAMID(im)"`` where ``im`` is an integration method on a hexahedron (or alternatively ``"IM_PYRAMID_COMPOSITE(im)"`` where ``im`` is an integration method on a tetrahedron, but it is theoretically less accurate)
-The shape functions are not polynomial ones but rational fractions. For the first degree the shape functions read:
+The associated geometric transformations are ``"GT_PYRAMID(K)"`` for K = 1 or 2. The associated integration methods are ``"IM_PYRAMID(im)"``, where ``im`` is an integration method on a hexahedron (or alternatively ``"IM_PYRAMID_COMPOSITE(im)"`` where ``im`` is an integration method on a tetrahedron, but it is theoretically less accurate).
+
+The shape functions are not polynomials but rational fractions. For the first degree the shape functions read:
 
 .. math::
 
@@ -1614,10 +1615,10 @@ Base functions on the reference element:
   \widehat{\varphi}_{19}(x,y) = 27xy - 27x^2y - 27xy^2 - 27xyz, & (\widehat{\varphi}_{19}(1/3,1/3,0) = 1),\\
   \end{array}
 
-This element is not :math:`\tau`-equivalent (The matrix :math:`M` is not equal to
+This element is not :math:`\tau`-equivalent (the matrix :math:`M` is not equal to
 identity). On the real element linear combinations of :math:`\widehat{\varphi}_8`,
 :math:`\widehat{\varphi}_{12}` and :math:`\widehat{\varphi}_{16}` are used to match the gradient on
-the corresponding vertex. Idem on the other vertices.
+the corresponding vertex. The same holds for the other vertices.
 
   .. list-table:: Hermite element on a tetrahedron ``"FEM_HERMITE(3)"``
      :widths: 10 10 10 10 10 10 10
@@ -1651,9 +1652,9 @@ Morley element
    Tetrahedron Morley element, :math:`P_2`, 10 d.o.f., discontinuous
 
 
-This element is not :math:`\tau`-equivalent (The matrix :math:`M` is not equal to
+This element is not :math:`\tau`-equivalent (the matrix :math:`M` is not equal to
 identity). It has one Lagrange degree of freedom per edge and one normal derivative degree of freedom per face. In particular, it can be used for non-conforming discretization of
-fourth order problems, despite the fact that it is not :math:`{\cal C}^1` neither :math:`{\cal C}^0`.
+fourth order problems, despite the fact that it is neither :math:`{\cal C}^1` nor :math:`{\cal C}^0`.
 
   .. list-table:: Morley element on a tetrahedron ``"FEM_MORLEY(3)"``
      :widths: 10 10 10 10 10 10 10

@@ -211,7 +211,7 @@ Since the Matlab interface is contained in the |gf| sources (in the directory in
   make
 
 An optional step is ``make check``, to check the Matlab interface (it
-sets some environment variables and runs the ``check_all.m`` script of the ``tests/matlab`` directory of the distribution), and then install it (the libraries
+sets some environment variables and runs the ``check_all.m`` script of the ``tests/matlab-octave`` directory of the distribution), and then install it (the libraries
 are copied to ``gfdest_dir/lib``, and the MEX and M-files are
 copied to ``toolbox_dir``)::
 

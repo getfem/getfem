@@ -17,21 +17,21 @@ The following function ::
   ind = add_bilaplacian_brick(md, mim, varname, dataname,
 	                      region = size_type(-1));
 
-adds a bilaplacian brick on the variable `varname` and on the mesh region `region`. This represent a term :math:`\Delta(D \Delta u)`. where :math:`D(x)` is a coefficient determined by `dataname` which could be constant or described on a f.e.m. The corresponding weak form is :math:`\int D(x)\Delta u(x) \Delta v(x) dx`.
+adds a bilaplacian brick on the variable `varname` and on the mesh region `region`. This represents a term :math:`\Delta(D \Delta u)`, where :math:`D(x)` is a coefficient determined by `dataname` which can be constant or described on a FEM. The corresponding weak form is :math:`\int D(x)\Delta u(x) \Delta v(x) dx`.
 
 
-For the Kirchhoff-Love plate model, the weak form is a bit different (and more stable than the previous one). the function to add that term is ::
+For the Kirchhoff-Love plate model, the weak form is a bit different (and more stable than the previous one). The function to add that term is ::
 
   ind = add_bilaplacian_brick_KL(md, mim, varname, dataname1, dataname2,
                                  region = size_type(-1));
 
-It adds a bilaplacian brick on the variable `varname` and on the mesh region `region`. This represent a term :math:`\Delta(D \Delta u)` where :math:`D(x)`
-is a the flexion modulus determined by `dataname1`. The term is
-integrated by part following a Kirchhoff-Love plate model
-with `dataname2` the poisson ratio.
+It adds a bilaplacian brick on the variable `varname` and on the mesh region `region`. This represents a term :math:`\Delta(D \Delta u)` where :math:`D(x)`
+is the flexion modulus determined by `dataname1`. The term is
+integrated by parts following a Kirchhoff-Love plate model,
+with `dataname2` the Poisson ratio.
 
 
-There is specific bricks to add appropriate boundary conditions for fourth order partial differential equations. The first one is ::
+There are specific bricks to add appropriate boundary conditions for fourth order partial differential equations. The first one is ::
 
   ind =  add_normal_derivative_source_term_brick(md, mim, varname,
                                                  dataname, region);
@@ -42,17 +42,17 @@ mesh region `region`. It updates the right hand side of the linear
 system. `dataname` represents `b` and `varname` represents `v`.
 
 
-A Neumann term can be added thanks to the following bricks ::
+A Neumann term can be added with the following brick ::
 
   ind = add_Kirchhoff_Love_Neumann_term_brick(md, mim, varname,
    dataname1, dataname2, region);
 
 which adds a Neumann term brick for Kirchhoff-Love model
 on the variable `varname` and the mesh region `region`.
-`dataname1` represents the bending moment tensor and  `dataname2`
+`dataname1` represents the bending moment tensor and `dataname2`
 its divergence.
 
-And a Dirichlet condition on the normal derivative can be prescribed thanks to the following bricks ::
+And a Dirichlet condition on the normal derivative can be prescribed with the following bricks ::
 
   ind = add_normal_derivative_Dirichlet_condition_with_multipliers
 	(md, mim, varname, multname, region, dataname = std::string(),
@@ -74,11 +74,11 @@ homogeneous conditions) and :math:`v` is in a space of multipliers
 defined by the variable `multname` (first version) or defined on the finite element method `mf_mult` (second version) or simply on a Lagrange finite element method of degree `degree` (third version) on the part of boundary determined
 by `region`. `dataname` is an optional parameter which represents
 the right hand side of the Dirichlet condition.
-If `R_must_be_derivated` is set to `true` then the normal
+If `R_must_be_derivated` is set to `true`, then the normal
 derivative of `dataname` is considered.
 
 
-The test program :file:`bilaplacian.cc` is a good example of the use of the previous bricks.
+The test program :file:`tests/bilaplacian.cc` is a good example of the use of the previous bricks.
 
 
 

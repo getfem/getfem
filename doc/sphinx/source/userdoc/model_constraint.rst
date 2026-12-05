@@ -14,8 +14,8 @@
 Constraint brick
 ----------------
 
-The constraint brick allows to add an explicit constraint on a variable. Explicit
-means that no integration is done. if :math:`U` is a variable then a constraint of
+The constraint brick adds an explicit constraint on a variable. Explicit
+means that no integration is done. If :math:`U` is a variable, then a constraint of
 the type
 
 .. math::
@@ -32,13 +32,13 @@ can be added with the two following functions::
 In the second case, a (fixed size) variable which will serve as a multiplier
 should be first added to the model.
 
-For the penalized version ``B`` should not contain a plain row, otherwise the
-whole tangent matrix will be plain. The penalization parameter can be changed
-thanks to the function::
+For the penalized version, ``B`` should not contain a full row, otherwise the
+whole tangent matrix becomes full. The penalization parameter can be changed
+with the function::
 
   change_penalization_coeff(md, ind_brick, penalisation_coeff);
 
-It is possible to change the constraints at any time thanks to the two following
+The constraints can be changed at any time with the two following
 functions::
 
   getfem::set_private_data_matrix(md, indbrick, B)

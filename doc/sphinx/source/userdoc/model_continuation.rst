@@ -13,7 +13,7 @@
 Numerical continuation and bifurcation
 --------------------------------------
 
-Let an algebraic problem coming from discretisation of an FEM-model can be
+Let an algebraic problem coming from the discretisation of an FEM model be
 written in the form
 
 .. math::
@@ -169,7 +169,7 @@ piece.
 Having this approximation at our disposal, we restart the predictor-corrector
 with :math:`(Y_{j}, r \tilde{T})`.
 
-In |gf|, the continuation is implemented for two ways of parameterization of the
+In |gf|, the continuation is implemented for two ways of parametrising the
 model:
 
 1. The parameter :math:`\lambda` is directly a scalar datum, which the model
@@ -411,13 +411,13 @@ iterations allowed in the correction and ``thrit``, ``maxres``, ``maxdiff``,
 :math:`\varepsilon`, :math:`\varepsilon'`, :math:`c_{\mathrm{min}}`, and the
 target residual value for the linear systems to be solved, respectively. The
 non-negative integer ``noisy`` determines how detailed information has to be
-displayed in the course of the continuation process (the larger value the more
+displayed in the course of the continuation process (the larger the value, the more
 details), the integer ``singularities`` determines whether the tools for
 detection and treatment of singular points have to be used (0 for ignoring them
 completely, 1 for detecting limit points, and 2 for detecting and treating
 bifurcation points, as well), and the boolean value of ``non-smooth`` determines
-whether only tools for smooth continuation and bifurcation have to be used
-or even tools for non-smooth ones do. The real numbers ``delta_max``,
+whether only tools for smooth continuation and bifurcation have to be used,
+or tools for non-smooth ones as well. The real numbers ``delta_max``,
 ``delta_min`` and ``thrvar`` represent :math:`\delta_{\mathrm{max}}`,
 :math:`\delta_{\mathrm{min}}` and :math:`\tau_{\mathrm{fac}}`, and the integers
 ``ndir`` and ``nspan`` stand for :math:`n_{\mathrm{dir}}` and
@@ -463,5 +463,5 @@ Complete examples of use on a smooth problem are shown in the test programs
 ``tests/test_continuation.cc``, ``interface/tests/matlab-octave/demo_continuation.m``
 and ``interface/src/scilab/demos/demo_continuation.sce``, whereas
 ``interface/src/scilab/demos/demo_continuation_vee.sce`` and
-``interface/src/scilab/demos/demo_continuation_block.sce`` employ also
+``interface/src/scilab/demos/demo_continuation_block.sce`` also employ
 non-smooth tools.

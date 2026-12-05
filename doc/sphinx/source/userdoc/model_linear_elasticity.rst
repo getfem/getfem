@@ -32,7 +32,7 @@ the system of linearized isotropic elasticity. It can also be used with
 Stokes problem.
 
 
-Let us recall that the relation between the |Lame| coefficients an Young modulus :math:`E` and Poisson ratio :math:`\nu` is
+Let us recall that the relation between the |Lame| coefficients and Young's modulus :math:`E` and Poisson ratio :math:`\nu` is
 
 .. math::
 
@@ -45,7 +45,7 @@ except for the plane stress approximation (2D model) where
    \lambda^* = \dfrac{E\nu}{(1-\nu^2)}, ~~~ \mu = \dfrac{E}{2(1+\nu)},
 
 
-The function which adds this brick to a model and parametrized with the |Lame| coefficients is::
+The function which adds this brick to a model, parametrized with the |Lame| coefficients, is::
 
   ind_brick = getfem::add_isotropic_linearized_elasticity_brick
               (md, mim, varname, data_lambda, data_mu,
@@ -54,13 +54,13 @@ The function which adds this brick to a model and parametrized with the |Lame| c
 where ``dataname_lambda`` and ``dataname_mu`` are the data of the model
 representing the |Lame| coefficients.
 
-The function which adds this brick to a model and parametrized with Young modulus and Poisson ratio is::
+The function which adds this brick to a model, parametrized with Young's modulus and Poisson's ratio, is::
 
   ind_brick = getfem::add_isotropic_linearized_elasticity_pstrain_brick
               (md, mim, varname, data_E, data_nu, region);
 
 
-This brick represent a plane strain approximation when it is applied to a 2D mesh (and a standard model on a 3D mesh). In order to obtain a plane stress approximation for 2D meshes, one can use::
+This brick represents a plane strain approximation when it is applied to a 2D mesh (and a standard model on a 3D mesh). In order to obtain a plane stress approximation for 2D meshes, one can use::
 
   ind_brick = getfem::add_isotropic_linearized_elasticity_pstress_brick
               (md, mim, varname, data_E, data_nu, region);
@@ -73,9 +73,9 @@ The function::
   getfem::compute_isotropic_linearized_Von_Mises_or_Tresca
     (md, varname, dataname_lambda, dataname_mu, mf_vm, VM, tresca_flag);
 
-compute the Von Mises criterion (or Tresca if ``tresca_flag`` is set to true) on
+computes the Von Mises criterion (or Tresca if ``tresca_flag`` is set to true) on
 the displacement field stored in ``varname``. The stress is evaluated on the |mf|
-``mf_vm`` and stored in the vector ``VM``. It is not valid for 2D plane stress approximation and is parametrized with |Lame| coefficients. The functions::
+``mf_vm`` and stored in the vector ``VM``. It is not valid for the 2D plane stress approximation and is parametrized with the |Lame| coefficients. The functions::
 
   getfem::compute_isotropic_linearized_Von_Mises_pstrain
     (md, varname, data_E, data_nu, mf_vm, VM);
@@ -83,15 +83,15 @@ the displacement field stored in ``varname``. The stress is evaluated on the |mf
   getfem::compute_isotropic_linearized_Von_Mises_pstress
     (md, varname, data_E, data_nu, mf_vm, VM);
 
-compute the Von Mises stress, parametrized with Young modulus and Poisson ratio, the second one being valid for 2D plane stress approximation when it is applied on a 2D mesh (the two functions give the same result for 3D problems).
+compute the Von Mises stress, parametrized with Young's modulus and Poisson's ratio, the second one being valid for the 2D plane stress approximation when it is applied on a 2D mesh (the two functions give the same result for 3D problems).
 
 
 
 
-The program :file:`tests/elastostatic.cc` can be taken as a model of use of a linearized isotropic elasticity brick.
+The program :file:`tests/elastostatic.cc` is a good example of the use of the linearized isotropic elasticity brick.
 
 
-Linear incompressibility (or nearly incompressibility) brick
+Linear incompressibility (or near incompressibility) brick
 ------------------------------------------------------------
 
 This brick adds a linear incompressibility condition (or a nearly incompressible
@@ -117,11 +117,11 @@ is an optional penalization coefficient for the nearly incompressible condition.
 
 In nearly incompressible homogeneous linearized elasticity, one has
 :math:`\varepsilon = 1 / \lambda` where :math:`\lambda` is one of the Lamé
-coefficient and :math:`\varepsilon` the penalization coefficient.
+coefficients and :math:`\varepsilon` the penalization coefficient.
 
 For instance, the following program defines a Stokes problem with a source term
-and an homogeneous Dirichlet condition on boundary 0. ``mf_u``, ``mf_data`` and
-``mf_p`` have to be valid finite element description on the same mesh. ``mim``
+and a homogeneous Dirichlet condition on boundary 0. ``mf_u``, ``mf_data`` and
+``mf_p`` have to be valid finite element methods on the same mesh. ``mim``
 should be a valid integration method on the same mesh::
 
   typedef std::vector<getfem::scalar_type> plain_vector;
@@ -155,6 +155,6 @@ should be a valid integration method on the same mesh::
   plain_vector U(mf_u.nb_dof());
   gmm::copy(Stokes_model.real_variable("u"), U);
 
-An example for a nearly incompressibility condition can be found in the program
+An example of a nearly incompressible condition can be found in the program
 :file:`tests/elastostatic.cc`.
 
