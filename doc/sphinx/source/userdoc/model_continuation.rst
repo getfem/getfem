@@ -460,7 +460,7 @@ there, they can easily be recovered with member functions of ``S`` so that one
 can initialise the continuation to trace either of the curves next time.
 
 Complete examples of use on a smooth problem are shown in the test programs
-``tests/test_continuation.cc``, ``interface/tests/matlab/demo_continuation.m``
+``tests/test_continuation.cc``, ``interface/tests/matlab-octave/demo_continuation.m``
 and ``interface/src/scilab/demos/demo_continuation.sce``, whereas
 ``interface/src/scilab/demos/demo_continuation_vee.sce`` and
 ``interface/src/scilab/demos/demo_continuation_block.sce`` employ also

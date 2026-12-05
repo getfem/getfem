@@ -75,7 +75,7 @@ such that it is possible to differentiate the treatment of these three cases usi
   Interpolate_filter(transname, expr2, 1)
   Interpolate_filter(transname, expr3, 2)
 
-in GWFL, where ``expr1``, ``expr2`` and ``expr3`` correspond to the different terms to be computed. The matlab interface demo program :file:`/interface/tests/matlab/demo_large_sliding_contact.m` presents an example of use.
+in GWFL, where ``expr1``, ``expr2`` and ``expr3`` correspond to the different terms to be computed. The matlab interface demo program :file:`/interface/tests/matlab-octave/demo_large_sliding_contact.m` presents an example of use.
 
 Note that the transformation could also be directly used with a `ga_workspace` object if model object are not used. See :file:`getfem/getfem_contact_and_friction_common.h` for more details. Note also that in the framework of the model object, a interfaced use of this transformation is allowed by the model bricks described below.
 

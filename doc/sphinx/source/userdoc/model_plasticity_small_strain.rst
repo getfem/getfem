@@ -471,7 +471,7 @@ to be done ...
 Elasto-plasticity bricks
 +++++++++++++++++++++++++
 
-See the test programs :file:`tests/plasticity.cc`, :file:`interface/tests/matlab/demo_plasticity.m`, :file:`interface/tests/matlab/demo_plasticity.py` and in :file:`contrib/test_plasticity`.
+See the test programs :file:`tests/plasticity.cc`, :file:`interface/tests/matlab-octave/demo_plasticity.m`, :file:`interface/tests/python/demo_plasticity.py` and in :file:`contrib/test_plasticity`.
 
 Generic brick
 =============

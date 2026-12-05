@@ -6,21 +6,21 @@
 
 .. _ud-asm:
 
-Some Standard assembly procedures
+Some standard assembly procedures
 =================================
 
 Procedures defined in the file :file:`getfem/getfem_assembling.h` allow the
-assembly of stiffness matrices, mass matrices and boundary conditions for a few
-amount of classical partial differential equation problems. All the procedures
-have vectors and matrices template parameters in order to be used with any matrix library. They are implemented with the generic weak form language (GWFL, see :ref:`ud-gasm-high`) and are given for convenience: any of them can be replaced by a direct use of GWFL.
+assembly of stiffness matrices, mass matrices and boundary conditions for a small
+number of classical partial differential equation problems. All the procedures
+have vector and matrix template parameters, so that they can be used with any matrix library. They are implemented with the generic weak form language (GWFL, see :ref:`ud-gasm-high`) and are given for convenience: any of them can be replaced by a direct use of GWFL.
 
-CAUTION: The assembly procedures do not clean the matrix/vector at the beginning of the assembly in order to keep the possibility to perform several assembly operations on the same matrix/vector. Consequently, one has to clean the matrix/vector before the first assembly operation.
+CAUTION: The assembly procedures do not clear the matrix/vector at the beginning of the assembly, so that several assembly operations can be performed on the same matrix/vector. Consequently, one has to clear the matrix/vector before the first assembly operation.
 
 
 Laplacian (Poisson) problem
 ---------------------------
 
-An assembling procedure is defined to solve the problem:
+An assembly procedure is defined to solve the problem:
 
 .. math::
 
@@ -54,16 +54,16 @@ where
 * ``A`` is the (real or complex) vector of the values of this coefficient on each
   degree of freedom of ``mfd``.
 
-Both |mf| should use the same mesh (i.e. ``&mfu.linked_mesh() ==
+Both |mf| should be defined on the same mesh (i.e. ``&mfu.linked_mesh() ==
 &mfd.linked_mesh()``).
 
 It is important to pay attention to the fact that the integration methods stored
-in ``mim``, used to compute the elementary matrices, have to be chosen of
-sufficient order. The order has to be determined considering the polynomial
-degrees of element in ``mfu``, in ``mfd`` and the geometric transformations for
-non-linear cases. For example, with linear geometric transformations, if ``mfu``
-is a :math:`P_{K}` FEM, and ``mfd`` is a :math:`P_{L}` FEM, the integration will
-have to be chosen of order :math:`\geq 2(K-1) + L`, since the elementary integrals
+in ``mim``, used to compute the elementary matrices, have to be of
+sufficient order. The order has to be determined from the polynomial
+degrees of the elements of ``mfu`` and ``mfd``, and of the geometric transformations in
+nonlinear cases. For example, with linear geometric transformations, if ``mfu``
+is a :math:`P_{K}` FEM, and ``mfd`` is a :math:`P_{L}` FEM, the integration method
+has to be of order :math:`\geq 2(K-1) + L`, since the elementary integrals
 computed during the assembly of ``SM`` are
 :math:`\int\nabla\varphi_i\nabla\varphi_j\psi_k` (with :math:`\varphi_i` the basis
 functions for ``mfu`` and :math:`\psi_i` the basis functions for ``mfd``).
@@ -85,13 +85,13 @@ condition on :math:`\Gamma_{N}`, the same function::
 
   getfem::asm_source_term(B, mim, mfu, mfd, V, nbound);
 
-is used again, with ``nbound`` is the index of the boundary :math:`\Gamma_{N}` in
+is used again, where ``nbound`` is the index of the boundary :math:`\Gamma_{N}` in
 the linked mesh of ``mim``, ``mfu`` and ``mfd``.
 
-There is two manner (well not really, since it is also possible to use Lagrange
-multipliers, or to use penalization) to take into account the Dirichlet condition
-on :math:`\Gamma_{D}`, changing the linear system or explicitly reduce to the
-kernel of the Dirichlet condition. For the first manner, the following function is
+There are two ways (well, not really, since it is also possible to use Lagrange
+multipliers or penalization) to take into account the Dirichlet condition
+on :math:`\Gamma_{D}`: changing the linear system, or explicitly reducing it to the
+kernel of the Dirichlet condition. For the first way, the following function is
 defined::
 
   getfem::assembling_Dirichlet_condition(SM, B, mfu, nbound, R);
@@ -108,43 +108,43 @@ the end, one obtains the discrete system:
 
 where :math:`U` is the discrete unknown.
 
-For the second manner, one should use the more general::
+For the second way, one should use the more general::
 
   getfem::asm_dirichlet_constraints(H, R, mim, mf_u, mf_mult,
                                     mf_r, r, nbound).
 
-See the Dirichlet condition as a general linear constraint that must satisfy the
-solution :math:`u`. This function does the assembly of Dirichlet conditions of
+The Dirichlet condition is seen as a general linear constraint which has to be satisfied by the
+solution :math:`u`. This function assembles Dirichlet conditions of the
 type :math:`\int_{\Gamma} u(x)v(x) = \int_{\Gamma}r(x)v(x)` for all :math:`v` in
-the space of multiplier defined by ``mf_mult``. The fem ``mf_mult`` could be often
-chosen equal to ``mf_u`` except when ``mf_u`` is too "complex".
+the space of multipliers defined by ``mf_mult``. The fem ``mf_mult`` can often be
+chosen equal to ``mf_u``, except when ``mf_u`` is too "complex".
 
-This function just assemble these constraints into a new linear system :math:`H
-u=R`, doing some additional simplification in order to obtain a "simple"
-constraints matrix.
+This function just assembles these constraints into a new linear system :math:`H
+u=R`, with some additional simplifications to obtain a "simple"
+constraint matrix.
 
 Then, one should call::
 
   ncols = getfem::Dirichlet_nullspace(H, N, R, Ud);
 
-which will return a vector :math:`U_d` which satisfies the Dirichlet condition,
+which returns a vector :math:`U_d` which satisfies the Dirichlet condition,
 and an orthogonal basis :math:`N` of the kernel of :math:`H`. Hence, the discrete
-system that must be solved is:
+system to be solved is:
 
 .. math::
 
    (N'[SM]N) U_{int}=N'(B-[SM]U_d),
 
-and the solution is $U=N U_{int}+U_d$. The output matrix :math:`N` should be a
+and the solution is :math:`U=N U_{int}+U_d`. The output matrix :math:`N` should be a
 :math:`nbdof \times nbdof` (sparse) matrix but should be resized to ``ncols``
 columns. The output vector :math:`U_d` should be a :math:`nbdof` vector. A big
-advantage of this approach is to be generic, and do not prescribed for the finite
+advantage of this approach is that it is generic, and does not require the finite
 element method ``mf_u`` to be of Lagrange type. If ``mf_u`` and ``mf_d`` are
 different, there is implicitly a projection (with respect to the :math:`L^2` norm)
 of the data on the finite element ``mf_u``.
 
 If you want to treat the more general scalar elliptic equation
-:math:`\mbox{div}(A(x)\nabla u)`, where :math:`A(x)` is square matrix, you should
+:math:`\mbox{div}(A(x)\nabla u)`, where :math:`A(x)` is a square matrix, you should
 use::
 
   getfem::asm_stiffness_matrix_for_scalar_elliptic(M, mim, mfu,
@@ -169,17 +169,17 @@ where ``SM`` is a matrix of any type having the right dimension (i.e. here
 method used, ``mfu`` is a variable of type |gf_mf| and should define the finite
 element method for the solution, ``mfd`` is a variable of type |gf_mf| (possibly
 equal to ``mfu``) describing the finite element method on which the Lamé
-coefficient are defined, ``LAMBDA`` and ``MU`` are vectors of the values of Lamé
+coefficients are defined, and ``LAMBDA`` and ``MU`` are the vectors of the values of the Lamé
 coefficients on each degree of freedom of ``mfd``.
 
 .. caution::
 
-   Linear elasticity problem is a vectorial problem, so the target dimension of
+   The linear elasticity problem is a vector problem, so the target dimension of
    ``mfu`` (see ``mf.set_qdim(Q)``) should be the same as the dimension of the
    mesh.
 
-In order to assemble source term, Neumann and Dirichlet conditions, same functions
-as in previous section can be used.
+To assemble source terms, Neumann and Dirichlet conditions, the same functions
+as in the previous section can be used.
 
 
 Stokes Problem with mixed finite element method
@@ -194,11 +194,11 @@ The assembly of the mixed term :math:`B = - \int p\nabla.v` is done with::
 Assembling a mass matrix
 ------------------------
 
-Assembly of a mass matrix between two finite elements::
+Assembly of a mass matrix between two finite element methods::
 
   getfem::asm_mass_matrix(M, mim, mf1, mf2);
 
-It is also possible to obtain mass matrix on a boundary with the same function:
+It is also possible to obtain a mass matrix on a boundary with the same function::
 
   getfem::asm_mass_matrix(M, mim, mf1, mf2, nbound);
 

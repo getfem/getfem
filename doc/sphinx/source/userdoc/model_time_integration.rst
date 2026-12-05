@@ -320,7 +320,7 @@ Standard boundary conditions can of course be applied normally to the different 
 Small example: heat equation
 ****************************
 
-The complete compilable program corresponds to the test program :file:`tests/heat_equation.cc` of |gf| distribution. See also :file:`/interface/tests/matlab/demo_wave_equation.m` for an example of order two in time problem with the Matlab interface.
+The complete compilable program corresponds to the test program :file:`tests/heat_equation.cc` of |gf| distribution. See also :file:`/interface/tests/matlab-octave/demo_wave_equation.m` for an example of order two in time problem with the Matlab interface.
 
 Assuming that `mf_u` and `mim` are valid finite element and integration methods defined on a valid mesh, the following code will perform the approximation of the evolution of the temperature on the mesh assuming a unitary diffusion coefficient::
 

@@ -6,12 +6,12 @@
 
 .. _ud-iinteg:
 
-Incorporate new approximated integration methods in |gf|
+Incorporate new approximate integration methods in |gf|
 ========================================================
 
-A perl script automatically incorporates new cubature methods from a description
-file. You can see in the directory ``cubature`` such description files (with
-extension ``.IM``) . For instance for ``IM_TETRAHEDRON(5)`` the following file
+A Perl script automatically incorporates new cubature methods from a description
+file. Such description files (with
+extension ``.IM``) can be found in the directory ``cubature``. For instance, for ``IM_TETRAHEDRON(5)`` the following file
 describes the method::
 
   NAME = IM_TETRAHEDRON(5)
@@ -27,26 +27,26 @@ describes the method::
   IM_TRIANGLE(5)
   IM_TRIANGLE(5)
 
-where ``NAME`` is the name of the method in |gf| (constant integer parameter are
+where ``NAME`` is the name of the method in |gf| (constant integer parameters are
 allowed), ``N`` is the dimension, ``GEOTRANS`` describes a valid geometric
 transformation of |gf|. This geometric transformation just defines the reference
 element on which the integration method is described. ``NBPT`` is the number of
 integration node definitions. Integration node definitions include a symmetry
-definition such that the total number of integration nodes would be greater than
+definition, so that the total number of integration nodes may be greater than
 ``NBPT``.
 
 Composition of the integration node definition:
 
-* an integer: 0 = no symmetry, 1 = full symmetric (x6 for a triangle, x4 for a
-  quadrangle, x24 for a tetrahedron ...),
+* an integer: 0 = no symmetry, 1 = fully symmetric (x6 for a triangle, x4 for a
+  quadrangle, x24 for a tetrahedron, ...),
 
 * the ``N`` coordinates of the integration node,
 
-* the load.
+* the weight.
 
-``NBF`` is the number of faces of the reference element (should
+``NBF`` is the number of faces of the reference element (it should
 correspond to ``GEOTRANS``). Then follows an already existing
-integration method for each face (each on a line). This is necessary
-to make integrations on boundaries.
+integration method for each face (one per line). This is necessary
+for integrations on boundaries.
 
-The file format is inspired from [EncyclopCubature]_.
+The file format is inspired by [EncyclopCubature]_.

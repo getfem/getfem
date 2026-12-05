@@ -171,7 +171,7 @@ Shape and topological optimization
 ----------------------------------
 
 This images were obtained with the script
-`interface/tests/matlab/demo_structural_optimization.m` (Alassane SY and Yves Renard). It
+`interface/tests/matlab-octave/demo_structural_optimization.m` (Alassane SY and Yves Renard). It
 represents a shape optimization of a structure submitted to a vertical load at the right
 and clambed at the left. A (Xfem like) fictitious domain approach is used together with
 both a shape gradient and a topological gradient.
