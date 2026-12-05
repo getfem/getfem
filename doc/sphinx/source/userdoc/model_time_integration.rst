@@ -367,29 +367,3 @@ Assuming that `mf_u` and `mim` are valid finite element and integration methods 
     // and "Previous_Dot_u".
     model.shift_variables_for_time_integration();
   }
-
-
-
-Implicit/explicit some terms
-****************************
-
-...
-
-
-Explicit schemes
-****************
-
-...
-
-
-Time step adaptation
-********************
-
-...
-
-Quasi-static problems
-*********************
-
-...
-
-
