@@ -6269,6 +6269,7 @@ namespace getfem {
     // DENSE: the term is a.
     const base_tensor *a, *b, *ca = nullptr, *cb = nullptr;
     const base_tensor *da = nullptr, *db = nullptr;
+    bool diag10 = false; // COUPL without A, B, in a format 10 assembly
     std::vector<const ga_tree_node *> inner; // other nodes replaced
     size_type I, n, q; // contraction size, derivatives and components
     // Scalar coefficient: sum of products of scalar factors (several when
@@ -6518,7 +6519,8 @@ namespace getfem {
 
     // COUPL: S(i + nb j) = sum_kl b(i q + s2 q k) D(k,l) a(j q + s1 q l)
     // with D = RQ', then blk(. + nab (p + q r)) += s (B'A)_pr S
-    void accumulate_coupled(ga_fused_term &ft, scalar_type s) {
+    void accumulate_coupled(ga_fused_term &ft, scalar_type s,
+                            scalar_type *el) {
       size_type n = ft.n, q = ft.q, s1 = ft.a->size()/(n*q);
       size_type s2 = ft.b->size()/(n*q), na = s1/q, nb = s2/q, nab = na*nb;
       const scalar_type *a = ft.a->data(), *b = ft.b->data();
@@ -6543,6 +6545,7 @@ namespace getfem {
           const scalar_type x = a[j*q + s1*q*l], *bl = bD + nb*l;
           for (size_type i = 0; i < nb; ++i) S[i] += x * bl[i];
         }
+      if (ft.diag10) { ga_kernel_add_scaled_to(el, &tmp[0], s, nab); return; }
       for (size_type r = 0; r < q; ++r)
         for (size_type p = 0; p < q; ++p) {
           scalar_type c(0); // (B'A)_pr, A(i,r) = A[i + q r]
@@ -6566,7 +6569,7 @@ namespace getfem {
         for (ga_fused_term &ft : terms) {
           ft.gemm = gemm_size(ft, nbpt) >= gemm_min;
           any_gemm = any_gemm || ft.gemm;
-          if (ft.block || ft.kind == ga_fused_term::COUPL)
+          if (ft.block || (ft.kind == ga_fused_term::COUPL && !ft.diag10))
             ft.blk.assign(ft.a->size()*ft.b->size()
                           / (ft.n*ft.n*ft.q*ft.q*(ft.block ? ft.q*ft.q : 1)),
                           scalar_type(0));
@@ -6586,7 +6589,8 @@ namespace getfem {
           for (const base_tensor *pt : sc.div) r /= (*pt)[0];
           s += r;
         }
-        if (ft.kind == ga_fused_term::COUPL) accumulate_coupled(ft, s);
+        if (ft.kind == ga_fused_term::COUPL)
+          accumulate_coupled(ft, s, &elem[0]);
         else if (ft.gemm) stash(ft, ipt - start, np, s);
         else accumulate(ft, s, ft.block ? &ft.blk[0] : &elem[0]);
       }
@@ -6595,7 +6599,7 @@ namespace getfem {
           if (ft.gemm) product(ft, np, ft.block ? &ft.blk[0] : &elem[0]);
       if (ipt + 1 == nbpt) {
         for (ga_fused_term &ft : terms)
-          if (ft.kind == ga_fused_term::COUPL) {
+          if (ft.kind == ga_fused_term::COUPL && !ft.diag10) {
             // el(i q + p + M (j q + r)) += blk(i + nb j + nab (p + q r))
             size_type q = ft.q, nb = ft.b->size() / (ft.n*q*q);
             size_type nab = ft.blk.size() / (q*q), na = nab / nb, M = nb*q;
@@ -9220,7 +9224,8 @@ namespace getfem {
   // (B*Gb*R):(A*Ga*Q) with vectorized gradients, a matrix at least
   static bool ga_fused_coupled
   (const pga_tree_node pa, const pga_tree_node pb,
-   ga_instruction_set::region_mim_instructions &rmi, ga_fused_term &ft) {
+   ga_instruction_set::region_mim_instructions &rmi, ga_fused_term &ft,
+   size_type q10) {
     const ga_tree_node *ga, *gb, *la, *lb, *ra, *rb;
     if (!ga_fused_coupled_side(pb, rmi, gb, lb, rb)) return false;
     if (!ga_fused_coupled_side(pa, rmi, ga, la, ra)) {
@@ -9228,9 +9233,12 @@ namespace getfem {
       if (!(lb || rb) || &(pa->tensor()) != &(pb->tensor())) return false;
       ga = gb; la = lb; ra = rb;
     }
-    // in 2D, the full product (by a gemm) is not slower
+    // in 2D, the full product (by a gemm) is not slower. Format 10: only
+    // block diagonal terms.
     if (!(la || lb || ra || rb) || ga->t.qdim() != gb->t.qdim()
-        || ga->t.qdim() < 3) return false;
+        || (q10 ? (la || lb || ga->t.qdim() != q10) : ga->t.qdim() < 3))
+      return false;
+    ft.diag10 = (q10 > 0);
     ft.kind = ga_fused_term::COUPL;
     ft.q = ft.n = ga->t.qdim(); ft.I = ft.q*ft.q;
     ft.a = &(ga->tensor()); ft.b = &(gb->tensor());
@@ -9267,8 +9275,8 @@ namespace getfem {
     }
     const pga_tree_node ct1 = (tt0 == 1) ? c0 : c1, ct2 = (tt0 == 1) ? c1 : c0;
     const assembly_tensor &tc1 = ct2->t, &tc2 = ct1->t;
-    if (!q10 && pnode->op_type == GA_COLON
-        && ga_fused_coupled(ct2, ct1, rmi, ft)) return true;
+    if (pnode->op_type == GA_COLON && ga_fused_coupled(ct2, ct1, rmi, ft, q10))
+      return true;
     ft.kind = ga_fused_term::CONTR;
     ft.I = I;
     if (q10) {
@@ -9325,8 +9333,9 @@ namespace getfem {
    const scalar_type &alpha1, const scalar_type &alpha2,
    const scalar_type &coeff, const size_type &nbpt, const size_type &ipt,
    size_type q10 = 0) {
-    // A result of format 10 only with the corresponding assembly
-    if ((root->sparsity() == 10) != (q10 > 0)) return nullptr;
+    // A result of format 10 only with the corresponding assembly (which is
+    // also tried for the block diagonal fused terms of other results)
+    if (root->sparsity() == 10 && !q10) return nullptr;
 
     ga_fused_decomposition d;
     if (!ga_fused_decompose(root, ga_fused_decomposition::term(), d))
@@ -9816,12 +9825,34 @@ namespace getfem {
                       <ga_instruction_matrix_assembly_standard_scalar>
                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                  else if (root->sparsity() != 10)
+                  else if (root->sparsity() != 10) {
+                    // fused terms all block diagonal: format 10 assembly
+                    size_type q = mf1->get_qdim();
+                    if ((q == 2 || q == 3) && mf2->get_qdim() == q
+                        && mf1->is_uniformly_vectorized()
+                        && mf2->is_uniformly_vectorized()) {
+                      if (q == 2)
+                        pasm = std::make_shared
+                       <ga_instruction_matrix_assembly_standard_vector_opt10<2>>
+                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                      else
+                        pasm = std::make_shared
+                       <ga_instruction_matrix_assembly_standard_vector_opt10<3>>
+                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                      pasm->pcache = workspace.assembled_matrix_cache();
+                      pgai = ga_fused_matrix_assembly(root, rmi, pasm, alpha1,
+                                                      alpha2, gis.coeff,
+                                                      gis.nbpt, gis.ipt, q);
+                    }
                     pasm = std::make_shared
                       <ga_instruction_matrix_assembly_standard_vector>
                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
-                  if (pasm) {
+                  }
+                  if (pgai) ; // fused, format 10
+                  else if (pasm) {
                     pasm->pcache = workspace.assembled_matrix_cache();
                     pgai = ga_fused_matrix_assembly(root, rmi, pasm, alpha1,
                                                     alpha2, gis.coeff,

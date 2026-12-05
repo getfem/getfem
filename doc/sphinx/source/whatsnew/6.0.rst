@@ -226,3 +226,7 @@ The main changes are:
      functions multiplied by matrices, such as (F'*Grad_Test_u):(F'*Grad_Test2_u)
      or Grad_Test_u:(Grad_Test2_u*S) in 3D, computed on the scalar block and
      a coupling matrix (about 20 % faster for P2 elements).
+
+   * Matrix assembly by the scalar block (format 10) also used when all the
+     fused terms are block diagonal, as Grad_Test_u:(Grad_Test2_u*S)
+     (about 45 % faster in 3D).
