@@ -10,8 +10,10 @@ In the online version of these documents, you can submit comments and
 suggest changes directly on the documentation pages.
 
 Development of the documentation and its toolchain takes place on the
-getfem-users@nongnu.org mailing list (see `getfem mailing lists <https://savannah.nongnu.org/mail/?group=getfem>`_ .  We're always looking for volunteers
-wanting to help with the docs, so feel free to send a mail there!
+getfem-users@nongnu.org mailing list (see the `GetFEM mailing lists
+<https://savannah.nongnu.org/mail/?group=getfem>`_). We are always looking
+for volunteers who want to help with the documentation, so feel free to
+write there!
 
 Many thanks go to:
 
@@ -23,11 +25,11 @@ Many thanks go to:
   <http://effbot.org/zone/pyref.htm>`_ project from which Sphinx got many
   good ideas.
 
-See :ref:`reporting-bugs` for information how to report bugs in GetFEM
+See :ref:`reporting-bugs` for information on how to report bugs in GetFEM
 itself.
 
 .. including the ACKS file here so that it can be maintained separately
 .. include:: ACKS.txt
 
 It is only with the input and contributions of the GetFEM community
-that GetFEM has such wonderful documentation -- Thank You!
+that GetFEM has such a wonderful documentation -- thank you!

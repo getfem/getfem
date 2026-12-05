@@ -6,15 +6,15 @@
 <h1>Download {{ project }} {{ release }}</h1>
 
 {% if 'a' in release or 'b' in release or 'c' in release %}
-<p>{%trans%}We don't package the {{ project }} for development releases for download.
-  Downloads will be available for the final release or svn.{%endtrans%}</p>
+<p>{%trans%}We do not package {{ project }} development releases for download.
+  Downloads will be available for the final release or from git.{%endtrans%}</p>
 
 {% else %}
 {% if last_updated %}<p><b>{%trans%}Last updated on: {{ last_updated }}.{%endtrans%}</b></p>{% endif %}
 
 <p>{%trans%}{{ project }} is freely distributed under the terms of the
 <a href="http://www.gnu.org/copyleft/lgpl.html">GNU Lesser General
-Public License, either version 3 of the license or any later version along with the GCC Runtime Library Exception</a>.{%endtrans%}</p>
+Public License, either version 3 of the license or any later version, with the GCC Runtime Library Exception</a>.{%endtrans%}</p>
 
 <table class="docutils">
   <tr><th>{%trans%}Format{%endtrans%}</th><th>{%trans%}Packed as .tar.gz{%endtrans%}</th></tr>
@@ -30,7 +30,7 @@ Public License, either version 3 of the license or any later version along with 
 
 <p>{%trans%}For older releases, look <a href="http://download-mirror.savannah.gnu.org/releases/getfem/stable">here</a>.{%endtrans%}</p>
 
-<p>{%trans%}Building a portable C++ library is not an easy task. We try to build it with many combinations of OS and compilers. The last stable version has been tested on the following configurations:{%endtrans%}<p>
+<p>{%trans%}Building a portable C++ library is not an easy task. We try to build it with many combinations of operating systems and compilers. The last stable version has been tested on the following configurations:{%endtrans%}<p>
 
 <ul>
   <li>{%trans%}Linux with g++ (versions 7.1 to 9.4.0) {%endtrans%}</li>
@@ -40,52 +40,52 @@ Public License, either version 3 of the license or any later version along with 
   ({{ project }} only -- see specific notes for the Matlab interface){%endtrans%}</li>
 </ul>
 
-<h1>{%trans%}Install {{ project }} {{ release }} on different plateforms {%endtrans%}</h1>
+<h1>{%trans%}Install {{ project }} {{ release }} on different platforms {%endtrans%}</h1>
 
 <h2>{%trans%}Installation from sources{%endtrans%}</h2>
 
 {%trans%}
-Since standard GNU tools are used, the installation of the {{ project }} library is somewhat standard. From a general viewpoint, the installation from sources will require the following ingredients for any platform:
+Since standard GNU tools are used, the installation of the {{ project }} library is fairly standard. In general, the installation from sources requires the following ingredients on any platform:
 {%endtrans%}
 
 <ul>
-  <li>{%trans%} A decently recent C/C++ compiler accepting C++ 14 standard
+  <li>{%trans%} A reasonably recent C/C++ compiler supporting the C++14 standard
        (gcc/g++ >= 7.1 for instance).  {%endtrans%}</li>
-  <li>{%trans%} If you want to build binaries from git to get the latest changes,
-    improvements, bugfixes, new bugs, etc. It requires a git client,
-    automake, and libtool (otherwise, use the lastest stable package). {%endtrans%}</li>
-  <li>{%trans%} By default, the Python Getfem interface is built. It requires the python
-    development files (Python.h etc.) to be available (package
-    ``python-all-dev`` in debian distribution), and also the Numpy and Scipy
-    packages to be installed (package ``python-numpy`` and ``python-scipy``
-    in debian distribution). In case of troubles with a non-gnu compiler,
-    gcc/g++ (>= 7.1) should be a safe solution (package ``build-essential``
-    in debian distribution). If you do not want to build the python interface,
+  <li>{%trans%} If you want to build the binaries from git to get the latest changes,
+    improvements, bug fixes, new bugs, etc., you need a git client,
+    automake and libtool (otherwise, use the latest stable package). {%endtrans%}</li>
+  <li>{%trans%} By default, the Python interface of GetFEM is built. It requires the Python
+    development files (Python.h, etc.) (package
+    ``python3-dev`` on Debian), and the NumPy and SciPy
+    packages (packages ``python3-numpy`` and ``python3-scipy``
+    on Debian). In case of trouble with a non-GNU compiler,
+    gcc/g++ (>= 7.1) should be a safe choice (package ``build-essential``
+    on Debian). If you do not want to build the Python interface,
     use the configure option `./configure --disable-python` {%endtrans%}</li>
-  <li>{%trans%} If you want to build the Octave interface, it requires a recent Octave
-    version installed on your system and the associated mkoctfile command. {%endtrans%}</li>
-  <li>{%trans%} If you want to build the Matlab interface, it requires a recent Matlab
-    version installed on your system and the associated mex compiler
+  <li>{%trans%} The Octave interface requires a recent version of Octave
+    installed on your system, with the associated mkoctfile command. {%endtrans%}</li>
+  <li>{%trans%} The Matlab interface requires a recent version of Matlab
+    installed on your system, with the associated mex compiler
     correctly configured. {%endtrans%}</li>
-  <li>{%trans%} If you want to build the Scilab interface, it requires a recent Scilab
-    version installed on your system.  {%endtrans%}</li>
-  <li>{%trans%} If you want mesh generation and fictitious domain facilities
-    (such as Xfem),
-    it requires the package qhull installed on your system
-    (package ``libqhull-dev`` in debian distribution). {%endtrans%}</li>
-  <li>{%trans%} If you want to use MUMPS linear sparse solver instead of SUPERLU, you
-  need to  install the sequential version of MUMPS on your system
+  <li>{%trans%} The Scilab interface requires a recent version of Scilab
+    installed on your system.  {%endtrans%}</li>
+  <li>{%trans%} The mesh generation and fictitious domain features
+    (such as Xfem)
+    require the Qhull package
+    (package ``libqhull-dev`` on Debian). {%endtrans%}</li>
+  <li>{%trans%} To use the MUMPS sparse linear solver instead of SuperLU, you
+  need to install the sequential version of MUMPS on your system
   (or the parallel one if you intend to use the parallel version of {{ project }}).  {%endtrans%}</li>
 </ul>
 
-{%trans%}Depending on the plateform, find some specific help here for the installation on{%endtrans%} <a class="biglink" href="{{ pathto("install/install_linux") }}">Linux</a>, <a class="biglink" href="{{ pathto("install/install_mac") }}">MacOS X</a>, {%trans%}or{%endtrans%} <a class="biglink" href="{{ pathto("install/install_windows") }}">Windows</a>{%trans%}.{%endtrans%}
+{%trans%}Specific help for the installation can be found here for{%endtrans%} <a class="biglink" href="{{ pathto("install/install_linux") }}">Linux</a>, <a class="biglink" href="{{ pathto("install/install_mac") }}">MacOS X</a>, {%trans%}or{%endtrans%} <a class="biglink" href="{{ pathto("install/install_windows") }}">Windows</a>{%trans%}.{%endtrans%}
 
 
 <h2>{%trans%}Installation from pre-compiled packages{%endtrans%}</h2>
 
 <h3>{%trans%} Python interface {%endtrans%}</h3>
 
-GetFEM python interface is available with <b>pip install getfem</b> including the mumps linear solver and Qhull.
+The Python interface of GetFEM is available with <b>pip install getfem</b>, including the MUMPS linear solver and Qhull.
 
 
 <h3>{%trans%} On a Debian/Ubuntu system {%endtrans%}</h3>
@@ -94,49 +94,49 @@ GetFEM python interface is available with <b>pip install getfem</b> including th
 GetFEM packages are available in the official repositories of Debian
 and Ubuntu distributions.
 
-Information about the GetFEM versions available in different Debian
-releases can be found e.g. at
+Information about the GetFEM versions available in the different Debian
+releases can be found, e.g., at
 
 <a href="https://packages.debian.org/source/sid/getfem"> https://packages.debian.org/source/sid/getfem</a>
 
-and with respect to different Ubuntu releases at
+and for the different Ubuntu releases at
 
 <a href="https://launchpad.net/ubuntu/+source/getfem"> https://launchpad.net/ubuntu/+source/getfem</a>
 
-GetFEM including its python interface can be installed from a terminal
-by executing <b>apt update</b> and <b>apt install python-getfem</b>.
+GetFEM, including its Python interface, can be installed from a terminal
+by executing <b>apt update</b> and <b>apt install python3-getfem</b>.
 {%endtrans%}
 
 <h3>{%trans%} On Windows (last release){%endtrans%}</h3>
 
 <p>{%trans%}Installer of the GetFEM 5.4 interface for 64bits Windows and Python 3.7 of Anaconda 3 (furnished by J.-F. Barthelemy):
   <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.4win-amd64-py3.7.exe">getfem5.4win-amd64-py3.7.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that you have to install first Anaconda 3.{%endtrans%}</p>
+<p>{%trans%}Note that Anaconda 3 has to be installed first.{%endtrans%}</p>
 
 <h3>{%trans%} On Windows (old releases){%endtrans%}</h3>
 
 <p>{%trans%}Installer of the GetFEM 5.3 interface for 64bits Windows and Python 2.7 of Anaconda 2 (furnished by J.-F. Barthelemy):
   <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.3win-amd64-py2.7.exe">getfem5.3win-amd64-py2.7.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that you have to install first Anaconda 2.{%endtrans%}</p>
+<p>{%trans%}Note that Anaconda 2 has to be installed first.{%endtrans%}</p>
 
 <p>{%trans%}Installer of the GetFEM 5.3 interface for 64bits Windows and Python 3.6 of Anaconda 3 (furnished by J.-F. Barthelemy):
   <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.3win-amd64-py3.6.exe">getfem5.3win-amd64-py3.6.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that you have to install first Anaconda 3.{%endtrans%}</p>
+<p>{%trans%}Note that Anaconda 3 has to be installed first.{%endtrans%}</p>
 
 <p>{%trans%}Installer of the GetFEM 5.3 interface for 64bits Windows and Python 3.7 of Anaconda 3 (furnished by J.-F. Barthelemy):
   <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.3win-amd64-py3.7.exe">getfem5.3win-amd64-py3.7.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that you have to install first Anaconda 3.{%endtrans%}</p>
+<p>{%trans%}Note that Anaconda 3 has to be installed first.{%endtrans%}</p>
 
-<p>{%trans%}Once installed, you can test under for instance command shell the Python tests programs (see <a href="http://git.savannah.nongnu.org/cgit/getfem.git/tree/interface/tests/python">interface/tests/python</a> directory).{%endtrans%}</p>
+<p>{%trans%}Once it is installed, you can run, for instance from a command shell, the Python test programs (see <a href="http://git.savannah.nongnu.org/cgit/getfem.git/tree/interface/tests/python">interface/tests/python</a> directory).{%endtrans%}</p>
 
 
 
 <p>{%trans%}Installer of the GetFEM 5.2 interface for 64bits Windows and Matlab 2016:
   <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.2-matlab2016-interface-setup.exe">getfem5.2-matlab2016-interface-setup.exe</a>.{%endtrans%}</p>
 
-<p>{%trans%}IMPORTANT : Unfortunately, it seems that recent Matlab versions on Windows do not take properly into account the MATLABPATH environment variable (Matlab is unable to run correctly with a defined MATLABPATH variable). So, the installer do not set it and you have to add the install path specified on the installer yourself using Matlab (Click on "home" and "add path" in Matlab).{%endtrans%}</p>
+<p>{%trans%}IMPORTANT : Unfortunately, it seems that recent Matlab versions on Windows do not properly take into account the MATLABPATH environment variable (Matlab is unable to run correctly with a defined MATLABPATH variable). So, the installer does not set it, and you have to add the installation path given by the installer yourself in Matlab (Click on "home" and "add path" in Matlab).{%endtrans%}</p>
 
-<p>{%trans%}Once installed, you can test under Matlab the tests programs (see <a href="http://git.savannah.nongnu.org/cgit/getfem.git/tree/interface/tests/matlab">interface/tests/matlab</a> directory).{%endtrans%}</p>
+<p>{%trans%}Once it is installed, you can run the test programs in Matlab (see <a href="http://git.savannah.nongnu.org/cgit/getfem.git/tree/interface/tests/matlab">interface/tests/matlab</a> directory).{%endtrans%}</p>
 
 
 
@@ -172,13 +172,13 @@ by executing <b>apt update</b> and <b>apt install python-getfem</b>.
 <h1>{%trans%}Download {{ project }} {{ release }} Documentation{%endtrans%}</h1>
 
 {% if 'a' in release or 'b' in release or 'c' in release %}
-<p>{%trans%}We don't package the documentation for development releases for download.
+<p>{%trans%}We do not package the documentation of development releases for download.
   Downloads will be available for the final release.{%endtrans%}</p>
 
 {% else %}
 {% if last_updated %}<p><b>{%trans%}Last updated on: {{ last_updated }}.{%endtrans%}</b></p>{% endif %}
 
-<p>{%trans%}To download a documentation in pdf or html format, follow one of links in this table.{%endtrans%}</p>
+<p>{%trans%}To download the documentation in PDF or HTML format, follow one of the links in this table.{%endtrans%}</p>
 
 <table class="docutils">
   <tr><th>{%trans%}Document{%endtrans%}</th><th>Link</th></tr>
@@ -200,7 +200,7 @@ by executing <b>apt update</b> and <b>apt install python-getfem</b>.
   <tr><td>{%trans%}Matlab interface documentation in pdf format{%endtrans%}</td>
     <td><a href="http://download-mirror.savannah.gnu.org/releases/getfem/doc/matlab_interface.pdf">matlab_interface.pdf</a></td>
   </tr>
-  <tr><td>{%trans%}{{ project }} Developper's guide in pdf format{%endtrans%}</td>
+  <tr><td>{%trans%}{{ project }} Contributor's guide in pdf format{%endtrans%}</td>
     <td><a href="http://download-mirror.savannah.gnu.org/releases/getfem/doc/getfem_project.pdf">getfem_project.pdf</a></td>
   </tr>
   <tr><td>{%trans%}Whole html documentation{%endtrans%}</td>
@@ -211,8 +211,8 @@ by executing <b>apt update</b> and <b>apt install python-getfem</b>.
 
 <h2>{%trans%}Problems{%endtrans%}</h2>
 
-<p>{%trans%}If you have comments or suggestions for the {{ project }} documentation, please send
-email to <a href="mailto:getfem-users@nongnu.org">getfem-users@nongnu.org</a>.{%endtrans%}</p>
+<p>{%trans%}If you have comments or suggestions about the {{ project }} documentation, please send
+an email to <a href="mailto:getfem-users@nongnu.org">getfem-users@nongnu.org</a>.{%endtrans%}</p>
 {% endif %}
 
 {% endblock %}

@@ -9,21 +9,21 @@
 Basic Usage of |gf|
 ===================
 
-A |gf| structure can be summarized as follows
+The structure of |gf| can be summarized as follows:
 
 .. _tut-figstructget:
 .. figure:: images/getfem_structure.png
    :align: center
    :scale: 100
 
-A program using getfem will often have the following structure ::
+A program using |gf| will often have the following structure::
 
 
-  ... define one or more Mesh
+  ... define one or more Mesh objects
 
-  ... define one or more MeshFem
+  ... define one or more MeshFem objects
 
-  ... define one or more MeshIm
+  ... define one or more MeshIm objects
 
   ... define a Model and set it up:
 
@@ -38,4 +38,4 @@ A program using getfem will often have the following structure ::
 	
       Model.solve(...options)
 
-Note that instead of defining your pde terms with GWFL, the generic weak form language (see :ref:`ud-gasm-high` for more details on the syntax of the weak form language), you can use predefined bricks for standard terms : generic elliptic term, linearized or finite strain elasticity, standard boundary conditions ...
+Note that instead of defining your PDE terms with GWFL, the generic weak form language (see :ref:`ud-gasm-high` for the details of its syntax), you can use predefined bricks for standard terms: generic elliptic term, linearized or finite strain elasticity, standard boundary conditions, ...

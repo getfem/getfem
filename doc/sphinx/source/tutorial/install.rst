@@ -9,27 +9,26 @@
 How to install
 ==============
 
-Since |gf| is developed on linux (Ubuntu), the installation is simpler on linux, especially on Debian-based distributions (Debian/Ubuntu/Mint). However, |gf| can be installed also on other linux distributions, on Mac os X and Windows. In order to compile |gf| from sources, you need a recent C++ compiler (supporting C++ 14 standard) and a recent version of python.
+Since |gf| is developed on Linux (Ubuntu), the installation is simpler on Linux, especially on Debian-based distributions (Debian/Ubuntu/Mint). However, |gf| can also be installed on other Linux distributions, on macOS and on Windows. To compile |gf| from the sources, you need a recent C++ compiler (supporting the C++14 standard) and a recent version of Python.
 
-The main dependences of |Gf| on other libraries are
+The main dependencies of |gf| on other libraries are:
 
-* git client, automake, autoconf and libtool if you  want to build binaries
-  from git version to get the latest changes.
+* a git client, automake, autoconf and libtool if you want to build the
+  binaries from the git version, to get the latest changes;
 
-* Python development files (Python.h etc.) and also the |np| and |sp| packages if
-  you want to build the python interface.
+* the Python development files (Python.h, etc.) and the |np| and |sp| packages
+  if you want to build the Python interface;
 
-* sequential MUMPS package (direct solver for sparse matrices) if you want to use it instead of the SuperLU version distributed along with |gf|.
+* the sequential MUMPS package (direct solver for sparse matrices) if you want to use it instead of the version of SuperLU distributed with |gf|;
 
-* Parallel MUMPS, METIS and MPI4PY packages if you want to use the MPI parallelized version of |gf|.
+* the parallel MUMPS, METIS and MPI4PY packages if you want to use the parallel (MPI) version of |gf|;
 
-* qhull package for mesh generation and fictitious domain applications
+* the Qhull package for mesh generation and fictitious domain applications;
 
-* BLAS and LAPACK packages
+* the BLAS and LAPACK packages.
 
-|gf| C++ library can be build on its own or together with the Python, Scilab and/or Matlab interface.
+The |gf| C++ library can be built on its own or together with the Python, Scilab and/or Matlab interfaces.
 
-You can also install the stable release of Getfem on linux distributions using the corresponding package management system.
+You can also install the stable release of |gf| on Linux distributions with the corresponding package management system.
 
-
-More specific information on how to build Getfem C++ library can be found on the `download and install <../download.html>`_ page.
+More specific information on how to build the |gf| C++ library can be found on the `download and install <../download.html>`_ page.

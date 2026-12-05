@@ -9,9 +9,9 @@
 Introduction
 ============
 
-This tutorial is intended to present the main aspects of the |gf| library  on commented simple examples. |gf| allows numerical modeling of complex problems including coupled ones. It is relatively simple to add arbitrary coupling terms thanks to a weak form description language. Expressions in weak form are then compiled in the form of a list of optimized instructions that are executed during assembly.
+This tutorial presents the main aspects of the |gf| library on simple commented examples. |gf| allows the numerical modeling of complex problems, including coupled ones. Arbitrary coupling terms are relatively simple to add thanks to a weak form description language. The expressions in weak form are compiled into a list of optimized instructions which are executed during the assembly.
 
-The main presented functionalities are the following
+The main features presented are the following:
 
   - Approximation of multiphysics problems and the use of the generic assembly.
   - The use of fixed-size variables.
@@ -19,30 +19,30 @@ The main presented functionalities are the following
   - Fictitious domain functionalities and transformations allowing inter-mesh or inter-region assembly.
   - Continuation / bifurcation problems.
 
-This tutorial does not of course takes the place of the various documentations. The user documentation (that of the C++ library) is the reference one concerning the description of implemented methods. Interfaces documentations describe the use of the different functionalities from interfaces but do not repeat the description of methods. 'Developers' guide' documentation describes more internal concerning the organization of the library.
+Of course, this tutorial does not replace the documentation. The user documentation (the one of the C++ library) is the reference for the description of the implemented methods. The documentation of each interface describes how to use the features from this interface, but does not repeat the description of the methods. The contributor's guide describes the internal organization of the library.
 
-|Gf| is a free collaborative project hosted by the `Savannah <http://savannah.gnu.org>`_ site (see https://savannah.nongnu.org/projects/getfem). New contributors are welcome to all aspects of the project.
-
-
-
-C++, Python, Scilab or Matlab ?
--------------------------------
+|Gf| is a free collaborative project hosted on `Savannah <http://savannah.gnu.org>`_ (see https://savannah.nongnu.org/projects/getfem). New contributors are welcome for all aspects of the project.
 
 
 
-|gf| is basically a library written in C++. However, it has an interface that is available in Python, Scilab and Matlab  versions and allows to use all the advanced features. It is recommended to start by using the interface with scripting languages, which makes programming easier. The three versions of the interface differ only by small syntax elements, except for the graphics post-processing (Scilab and Matlab interfaces offer the possibility of integrated post-processing while it is necessary to use dedicated software such as Paraview, Mayavi2, PyVista or gmsh when using the Python interface or directly the library in C++). The Python interface is compiled by default along with the C++ library.
-
-Use |gf| interface is a good strategy even for complex applications, the performance is comparable to the direct use of the C++ library and it is more flexible to use. However, only the Python interface allows for the parallelization (with MPI). The possible addition of functionality to the interface being a relatively simple operation.
-
-The first example of the tutorial (thermo-electric coupling elastico) allows to see the difference in the use of the C++ library and one of the versions of the interface.
+C++, Python, Scilab or Matlab?
+------------------------------
 
 
-Where are demo files ?
-----------------------
 
-A large number of demonstration programs can be found
+|gf| is basically a library written in C++. However, it has an interface, available in Python, Scilab and Matlab versions, which gives access to all the advanced features. It is recommended to start with the interface in a scripting language, which makes programming easier. The three versions of the interface differ only by small syntax details, except for the graphical post-processing: the Scilab and Matlab interfaces have integrated post-processing, while dedicated software such as ParaView, Mayavi2, PyVista or Gmsh is needed with the Python interface or with the C++ library. The Python interface is compiled by default along with the C++ library.
 
-* for the C++ examples in directory::
+Using the |gf| interface is a good strategy even for complex applications: the performance is comparable to the direct use of the C++ library, and it is more flexible. However, only the Python interface allows parallel computations (with MPI). Adding a feature to the interface is a relatively simple operation.
+
+The first example of the tutorial (a thermo-elastic and electrical coupling) shows the differences between the use of the C++ library and of the versions of the interface.
+
+
+Where are the demo files?
+-------------------------
+
+Many demonstration programs can be found
+
+* for the C++ examples in the directory::
 
         tests/
 
@@ -52,7 +52,7 @@ A large number of demonstration programs can be found
 
 * for the Scilab interface in the directory::
 
-        interface/scr/scilab/demos
+        interface/src/scilab/demos
 
 * and for the Matlab interface in the directory::
 
