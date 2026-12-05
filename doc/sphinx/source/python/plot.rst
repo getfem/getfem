@@ -6,7 +6,7 @@
 
 .. _py-plot:
 
-Visualisation of meshes and fields
+Visualization of meshes and fields
 ==================================
 
 The module ``getfem_plot`` displays meshes and finite element fields directly
@@ -80,7 +80,7 @@ are given to the renderer as |np| arrays. This has several consequences:
 * The points of the slice are not shared between convexes, so discontinuous
   fields keep their jumps.
 * The deformation is applied by building the slice on the deformed mesh, so
-  that the colour, the arrows and the mesh edges all follow it.
+  that the color, the arrows and the mesh edges all follow it.
 
 
 Plotting a field: ``plot``
@@ -91,7 +91,7 @@ Plotting a field: ``plot``
 =========================== ==================================================
 option                      meaning
 =========================== ==================================================
-``name``                    name of the field, used in the colour bar
+``name``                    name of the field, used in the color bar
 ``component``               ``None`` or ``'norm'`` (norm of a vector field,
                             the default), or the index of a component
 ``slice_op``, ``refine``    slice operation and refinement (see above)
@@ -101,19 +101,19 @@ option                      meaning
 ``deformation_scale``       a number, or ``'p%'`` for a maximal displacement
                             of p% of the size of the mesh (default ``'10%'``)
 ``mesh_edges``              draw the edges of the mesh (default ``True``)
-``faces``                   draw the coloured surface (``False`` to draw only
+``faces``                   draw the colored surface (``False`` to draw only
                             the arrows or the edges)
 ``quiver``                  draw arrows for a vector field;
                             ``quiver_count`` sets their number
 ``contours``                draw this number of iso-value levels
-``cmap``, ``clim``          colour map and range of the colour bar
+``cmap``, ``clim``          color map and range of the color bar
 ``title``, ``axis_labels``  title and names of the axes
-``edge_color``              colour of the mesh edges
-``face_color``              colour of the faces when there is no data
-``quiver_color``            colour of the arrows
-``line_color``              colour of the curves (e.g. streamlines)
+``edge_color``              color of the mesh edges
+``face_color``              color of the faces when there is no data
+``quiver_color``            color of the arrows
+``line_color``              color of the curves (e.g. streamlines)
 ``line_width``              width of the curves
-``show_axes``, ``colorbar`` display the axes / the colour bar
+``show_axes``, ``colorbar`` display the axes / the color bar
 =========================== ==================================================
 
 With Matplotlib, ``ax=`` draws in existing axes and ``(fig, ax)`` is returned;
@@ -153,7 +153,7 @@ of the image with respect to the window)::
 
 The format is given by the extension: bitmap (``png``, ``jpg``, ...) or vector
 graphics (``svg``, ``eps``, ``ps``, ``pdf``, ``tex``). In vector formats,
-the colour gradients of the surfaces are less faithful than in a bitmap of high
+the color gradients of the surfaces are less faithful than in a bitmap of high
 resolution (``save_scale=3`` for instance).
 
 From a script, ``gfp.save_view(pl, "fig.png")`` saves the view of a plotter
@@ -176,13 +176,13 @@ be a ``MeshFem``, which is required for the dof numbers.
 =========================== ==================================================
 option                      meaning
 =========================== ==================================================
-``regions``                 regions to highlight, each with its own colour and
+``regions``                 regions to highlight, each with its own color and
                             an entry in the legend
 ``vertices``                display the vertex numbers
 ``convexes``                display the convex numbers
 ``dof``                     display the basic dof numbers at their nodes (the
                             dofs sharing a node are displayed together)
-``quality``                 colour each convex with its quality (0 to 1)
+``quality``                 color each convex with its quality (0 to 1)
 ``edges``, ``faces``        draw the edges / fill the faces
 ``cvlst``                   restrict to these convexes, or to these faces with
                             a two-row array

@@ -9,24 +9,24 @@
 |gfm| OO-commands
 =================
 
-The toolbox comes with a set of |octv| / |mlab| objects `mathworks-oo`_, (look at the
-:file:`@gf*` sub-directories in the toolbox directory). These object are no more
-than the getfem object handles, which are flagged by |octv| / |mlab| as objects.
+The toolbox comes with a set of |octv| / |mlab| objects `mathworks-oo`_ (see the
+:file:`@gf*` subdirectories of the toolbox directory). These objects are nothing more
+than the |gf| object handles, flagged by |octv| / |mlab| as objects.
 
 In order to use these objects, you have to call their constructors: ``gfMesh``,
-``gfMeshFem``, ``gfGeoTrans``, ``gfFem``, ``gfInteg``.  These constructors just
+``gfMeshFem``, ``gfGeoTrans``, ``gfFem``, ``gfInteg``. These constructors just
 call the corresponding |gfm| function (i.e.  ``gf_mesh``, ``gf_mesh_fem``, ...),
-and convert the structure returned by these functions into a |octv| / |mlab| object.
-There is also a ``gfObject`` function which converts any getfem handle into the
+and convert the structure returned by these functions into an |octv| / |mlab| object.
+There is also a ``gfObject`` function which converts any |gf| handle into the
 corresponding |octv| / |mlab| object.
 
-With such object, the most interesting feature is that you do not have to call
-the "long" functions names ``gf_mesh_fem_get(obj,...)``,
-``gf_slice_set(obj,...)`` etc., instead you just call the shorter
-``get(obj,...)`` or ``set(obj,...)`` whatever the type of ``obj`` is.
+With such objects, the most interesting feature is that you do not have to call
+the functions with "long" names ``gf_mesh_fem_get(obj,...)``,
+``gf_slice_set(obj,...)``, etc.: you just call the shorter
+``get(obj,...)`` or ``set(obj,...)``, whatever the type of ``obj``.
 
-A small number of "pseudo-properties" are also defined on these objects, for
-example if ``m`` is a ``gfMesh`` object, you can use directly ``m.nbpts`` instead
+A small number of "pseudo-properties" are also defined on these objects. For
+example, if ``m`` is a ``gfMesh`` object, you can directly use ``m.nbpts`` instead
 of ``get(m, 'nbpts')``.
 
 As an example::
@@ -75,8 +75,8 @@ As an example::
   >> mf.mesh.geotrans(1)
   gfGeoTrans object ID= 0 dim=2, nbpts= 6 : GT_PK(2,2)
 
-Although this interface seems more convenient, you must be aware that this always
-induce a call to a mex-file, and additional |octv| / |mlab| code::
+Although this interface seems more convenient, you must be aware that it always
+induces a call to a mex-file, and additional |octv| / |mlab| code::
 
   >> tic; j=0; for i=1:1000, j=j+mf.nbdof; end; toc
   elapsed_time =
@@ -88,10 +88,10 @@ induce a call to a mex-file, and additional |octv| / |mlab| code::
   elapsed_time =
       0.0088
 
-Hence you should always try to store data in |octv| / |mlab| arrays instead of
-repetitively calling the getfem functions.
+Hence, you should always try to store data in |octv| / |mlab| arrays instead of
+repeatedly calling the |gf| functions.
 
-Available object types are :envvar:`gfCvStruct`, :envvar:`gfGeoTrans`,
+The available object types are :envvar:`gfCvStruct`, :envvar:`gfGeoTrans`,
 :envvar:`gfInteg`, :envvar:`gfFem`, :envvar:`gfMesh`,
 :envvar:`gfMeshFem`, :envvar:`gfMeshIm`, :envvar:`gfMdBrick`,
 :envvar:`gfMdState`, :envvar:`gfModel`, :envvar:`gfSpmat`, :envvar:`gfPrecond`,

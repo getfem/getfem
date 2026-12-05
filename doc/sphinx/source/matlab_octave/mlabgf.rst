@@ -11,10 +11,10 @@
 
 The |gfm| toolbox is just a convenient interface to the |gf| library: you must
 have a working |gf| installed on your computer. This toolbox provides a big
-:envvar:`mex-file` (c++ binary callable from |octv| or |mlab|) and some additional
-``m-files`` (documentation and extra-functionalities). All the functions of |gfm|
+:envvar:`mex-file` (C++ binary callable from |octv| or |mlab|) and some additional
+``m-files`` (documentation and extra features). All the functions of |gfm|
 are prefixed by ``gf_`` (hence typing ``gf_`` at the |octv| or |mlab| prompt and then
-pressing the ``<tab>`` key is a quick way to obtain the list of getfem
+pressing the ``<tab>`` key is a quick way to obtain the list of the |gf|
 functions).
 
 
@@ -32,7 +32,7 @@ Functions
 * ``gf_mesh_set`` : modify a |mlab_m| object.
 * ``gf_fem`` : define a |mlab_fem|.
 * ``gf_fem_get`` : retrieve information from a |mlab_fem| object.
-* ``gf_integ`` : define a integration method.
+* ``gf_integ`` : define an integration method.
 * ``gf_integ_get`` : retrieve information from an |mlab_int| object.
 * ``gf_mesh_fem`` : creates a new |mlab_mf| object.
 * ``gf_mesh_fem_get`` : retrieve information from a |mlab_mf| object.
@@ -48,7 +48,7 @@ Functions
 * ``gf_spmat_set`` : modify the |mlab_sm|.
 * ``gf_precond`` : create a |mlab_pc| object.
 * ``gf_precond_get`` : perform computations with the |mlab_pc|.
-* ``gf_linsolve`` : interface to various linear solvers provided by getfem
+* ``gf_linsolve`` : interface to various linear solvers provided by |gf|
   (|sLU|, conjugated gradient, etc.).
 * ``gf_asm`` : assembly routines.
 * ``gf_solve`` : various solvers for usual PDEs (obsoleted by the |mlab_mbr|
@@ -68,9 +68,8 @@ Functions
 * ``gf_mumps_context_get`` : retrieve information from a |mlab_mumps| object.
 * ``gf_mumps_context_set`` : modify a |mlab_mumps| object.
 * ``gf_global_function`` : create a gfGlobalFunction object.
-* ``gf_model_get`` : retrieve information from a gfGlobalFunction object.
-* ``gf_model_set`` : modify a GlobalFunction object.
-* ``gf_plot_mesh`` : plotting of mesh.
+* ``gf_global_function_get`` : retrieve information from a gfGlobalFunction object.
+* ``gf_plot_mesh`` : plotting of meshes.
 * ``gf_plot`` : plotting of 2D and 3D fields.
 * ``gf_plot_1D`` : plotting of 1D fields.
 * ``gf_plot_slice`` : plotting of a mesh slice.
@@ -79,8 +78,8 @@ Functions
 Objects
 -------
 
-Various "objects" can be manipulated by the |gfm| toolbox, see fig.
-:ref:`malb-fig-hierarchy`. The MESH and MESHFEM objects are the two most
+Various "objects" can be manipulated by the |gfm| toolbox (see fig.
+:ref:`malb-fig-hierarchy`). The MESH and MESHFEM objects are the two most
 important objects.
 
 .. _malb-fig-hierarchy:
@@ -89,33 +88,33 @@ important objects.
 
    |gfm| objects hierarchy.
 
-* :envvar:`gfGeoTrans`: geometric transformations (defines the shape/position of
-  the convexes), created with ``gf_geotrans``
-* :envvar:`gfGlobalFunction`: represent a global function for the enrichment of finite element methods.
+* :envvar:`gfGeoTrans`: geometric transformations (which define the shape/position of
+  the convexes), created with ``gf_geotrans``.
+* :envvar:`gfGlobalFunction`: represents a global function for the enrichment of finite element methods.
 * :envvar:`gfMesh` : mesh structure (nodes, convexes, geometric transformations for
-  each convex), created with ``gf_mesh``
-* :envvar:`gfInteg` : integration method (exact, quadrature formula...).  Although
+  each convex), created with ``gf_mesh``.
+* :envvar:`gfInteg` : integration method (exact, quadrature formula, ...). Although
   not linked directly to GEOTRANS, an integration method is usually specific to a
-  given convex structure. Created with ``gf_integ``
+  given convex structure. Created with ``gf_integ``.
 * :envvar:`gfFem` : the finite element method (one per convex, can be PK, QK,
-  HERMITE, etc.). Created with ``gf_fem``
-* :envvar:`gfCvStruct` : stores formal information convex structures (nb. of points,
+  HERMITE, etc.). Created with ``gf_fem``.
+* :envvar:`gfCvStruct` : stores formal information about convex structures (nb. of points,
   nb. of faces which are themselves convex structures).
 * :envvar:`gfMeshFem` : object linked to a mesh, where each convex has been assigned
   an FEM. Created with ``gf_mesh_fem``.
-* :envvar:`gfMeshImM` : object linked to a mesh, where each convex has been assigned
+* :envvar:`gfMeshIm` : object linked to a mesh, where each convex has been assigned
   an integration method. Created with ``gf_mesh_im``.
 * :envvar:`gfMeshSlice` : object linked to a mesh, very similar to a
   P1-discontinuous |mlab_mf|. Used for fast interpolation and plotting.
-* :envvar:`gfMdBrick` : |mlab_mbr| , an abstraction of a part of solver (for
-  example, the part which build the tangent matrix, the part which handles the
-  dirichlet conditions, etc.). These objects are stacked to build a complete
+* :envvar:`gfMdBrick` : |mlab_mbr|, an abstraction of a part of a solver (for
+  example, the part which builds the tangent matrix, the part which handles the
+  Dirichlet conditions, etc.). These objects are stacked to build a complete
   solver for a wide variety of problems. They typically use a number of
-  |mlab_mf|, |mlab_mim| etc. Deprecated object, replaced now by gfModel.
+  |mlab_mf|, |mlab_mim| etc. Deprecated object, now replaced by gfModel.
 * :envvar:`gfMdState` : "model state", holds the global data for a stack of mdbricks
-  (global tangent matrix, right hand side etc.). Deprecated object, replaced now by gfModel.
+  (global tangent matrix, right hand side etc.). Deprecated object, now replaced by gfModel.
 * :envvar:`gfModel` : "model", holds the global data, variables and description of a
-  model. Evolution of "model state" object for 4.0 version of |gf|.
+  model. Evolution of the "model state" object of version 4.0 of |gf|.
 
 The |gfm| toolbox uses its own :envvar:`memory management`. Hence |gf| objects
 are not cleared when a::
@@ -126,9 +125,9 @@ is issued at the |octv| or |mlab| prompt, but instead the function::
 
   >> gf_workspace('clear all')
 
-should be used. The various |gfm| object can be accessed via *handles* (or
-*descriptors*), which are just |octv| / |mlab| structures containing 32-bits integer
-identifiers to the real objects. Hence the |octv| or |mlab| command::
+should be used. The various |gfm| objects can be accessed through *handles* (or
+*descriptors*), which are just |octv| / |mlab| structures containing 32-bit integer
+identifiers of the real objects. Hence the |octv| or |mlab| command::
 
   >> whos
 
@@ -139,14 +138,14 @@ used by the handle). Instead, you should use::
 
 There are two kinds of |gfm| objects:
 
-* static ones, which can not be deleted: FEM, INTEG, GEOTRANS and CVSTRUCT.
-  Hopefully their memory consumption is very low.
+* static ones, which cannot be deleted: FEM, INTEG, GEOTRANS and CVSTRUCT.
+  Fortunately, their memory consumption is very low.
 * dynamic ones, which can be destroyed, and are handled by the ``gf_workspace``
   function: MESH, MESHFEM, MESHIM, SLICE, SPMAT, PRECOND.
 
 The objects MESH and MESHFEM are not independent: a MESHFEM object is always
 linked to a MESH object, and a MESH object can be used by several MESHFEM
-objects. Hence when you request the destruction of a MESH object, its destruction
-might be delayed until it is not used anymore by any MESHFEM (these objects
+objects. Hence, when you request the destruction of a MESH object, its destruction
+might be delayed until it is not used any more by any MESHFEM (these objects
 waiting for deletion are listed in the *anonymous workspace* section of
 ``gf_workspace('stats')``).

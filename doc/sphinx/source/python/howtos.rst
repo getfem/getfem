@@ -5,10 +5,10 @@
 How-tos
 =======
 
-Import gmsh mesh
+Import a Gmsh mesh
 ----------------
 
-If we have in the file `quad.geo` a parameterized mesh, as this:
+If the file `quad.geo` contains a parameterized mesh, such as:
 
 .. literalinclude:: code_samples/quad.geo
    :language: c
@@ -18,22 +18,22 @@ then, when we run::
 
   $ gmsh -2 quad.geo -format msh1
 
-the file `quad.msh` is created and contains the encoding of the mesh and its
-regions. We can import that file (*quad.msh*) to getfem::
+the file `quad.msh` is created and contains the encoding of the mesh and of its
+regions. We can import this file (*quad.msh*) into |gf|::
 
   import getfem as gf
 
   m = gf.Mesh('import','gmsh','quad.msh')
   print m.regions()
 
-with the second command we can see the *regions ids*. When we import the mesh,
-we might be warned with the following::
+The second command shows the *region ids*. When we import the mesh,
+we might get the following warning::
 
   Level 3 Warning in getfem_import.cc, line 137:
     All regions must have different number!
 
-this means that the parametrization of the mesh in |gmsh| *.geo file* must
-assign a **different** number to each region, the problem exists because in
-|gmsh| can coexist, for example, "Physical Surface (200)" and "Physical Line
-(200)", as they are different "types of regions" in |gmsh|, that which does
-not occur in |gf| since there is only one "type of region".
+This means that the parametrization of the mesh in the |gmsh| *.geo file* must
+assign a **different** number to each region. The problem comes from the fact that
+"Physical Surface (200)" and "Physical Line
+(200)" can coexist in |gmsh|, since they are different "types of regions" in |gmsh|, which is
+not the case in |gf|, where there is only one "type of region".
