@@ -111,6 +111,11 @@ The main changes are:
      several times faster (about 10 times for the tangent matrix of a
      logarithmic strain hyperelastic law) and more accurate.
 
+   * In the other cases (nonsymmetric matrices or size larger than 3),
+     ``Expm`` and its derivative are computed with a Pade approximation
+     (ported from Eigen by Konstantinos Poulios) instead of a Taylor series:
+     the derivative is 4 to 25 times faster.
+
    * GWFL: the contractions of tensor products involving test functions are
      simplified at compile time (rules taken from GetFEM-rs): for instance
      ``((Grad_Test2_u@Grad_Test_u):Id(meshdim)):Id(meshdim)`` is computed as
