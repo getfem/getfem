@@ -1459,12 +1459,6 @@ source_file = locale/install/install_linux.pot
 source_lang = en
 type = PO
 
-[getfem-doc.install--install_windows]
-file_filter = source/locale/<lang>/LC_MESSAGES/install/install_windows.po
-source_file = locale/install/install_windows.pot
-source_lang = en
-type = PO
-
 [getfem-doc.install--install_mac]
 file_filter = source/locale/<lang>/LC_MESSAGES/install/install_mac.po
 source_file = locale/install/install_mac.pot

@@ -18,7 +18,6 @@
 
    install/install_linux.rst
    install/install_mac.rst
-   install/install_windows.rst
 
    whatsnew/index.rst
    documenting/index.rst

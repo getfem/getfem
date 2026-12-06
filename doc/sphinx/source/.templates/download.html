@@ -35,9 +35,6 @@ Public License, either version 3 of the license or any later version, with the G
 <ul>
   <li>{%trans%}Linux with g++ (versions 7.1 to 9.4.0) {%endtrans%}</li>
   <li>{%trans%}MacOS X (with the Python, Octave and Matlab interfaces){%endtrans%}</li>
-  <li>{%trans%}Windows with <a href="http://www.mingw.org">MinGW</a> and
-  <a href="http://www.mingw.org/wiki/msys">MSys</a>
-  ({{ project }} only -- see specific notes for the Matlab interface){%endtrans%}</li>
 </ul>
 
 <h1>{%trans%}Install {{ project }} {{ release }} on different platforms {%endtrans%}</h1>
@@ -78,7 +75,7 @@ Since standard GNU tools are used, the installation of the {{ project }} library
   (or the parallel one if you intend to use the parallel version of {{ project }}).  {%endtrans%}</li>
 </ul>
 
-{%trans%}Specific help for the installation can be found here for{%endtrans%} <a class="biglink" href="{{ pathto("install/install_linux") }}">Linux</a>, <a class="biglink" href="{{ pathto("install/install_mac") }}">MacOS X</a>, {%trans%}or{%endtrans%} <a class="biglink" href="{{ pathto("install/install_windows") }}">Windows</a>{%trans%}.{%endtrans%}
+{%trans%}Specific help for the installation can be found here for{%endtrans%} <a class="biglink" href="{{ pathto("install/install_linux") }}">Linux</a> {%trans%}and{%endtrans%} <a class="biglink" href="{{ pathto("install/install_mac") }}">MacOS X</a>{%trans%}.{%endtrans%}
 
 
 <h2>{%trans%}Installation from pre-compiled packages{%endtrans%}</h2>
@@ -107,36 +104,11 @@ GetFEM, including its Python interface, can be installed from a terminal
 by executing <b>apt update</b> and <b>apt install python3-getfem</b>.
 {%endtrans%}
 
-<h3>{%trans%} On Windows (last release){%endtrans%}</h3>
+<h3>{%trans%} With conda (Linux, MacOS X and Windows){%endtrans%}</h3>
 
-<p>{%trans%}Installer of the GetFEM 5.4 interface for 64bits Windows and Python 3.7 of Anaconda 3 (furnished by J.-F. Barthelemy):
-  <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.4win-amd64-py3.7.exe">getfem5.4win-amd64-py3.7.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that Anaconda 3 has to be installed first.{%endtrans%}</p>
-
-<h3>{%trans%} On Windows (older 5.x releases){%endtrans%}</h3>
-
-<p>{%trans%}Installer of the GetFEM 5.3 interface for 64bits Windows and Python 2.7 of Anaconda 2 (furnished by J.-F. Barthelemy):
-  <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.3win-amd64-py2.7.exe">getfem5.3win-amd64-py2.7.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that Anaconda 2 has to be installed first.{%endtrans%}</p>
-
-<p>{%trans%}Installer of the GetFEM 5.3 interface for 64bits Windows and Python 3.6 of Anaconda 3 (furnished by J.-F. Barthelemy):
-  <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.3win-amd64-py3.6.exe">getfem5.3win-amd64-py3.6.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that Anaconda 3 has to be installed first.{%endtrans%}</p>
-
-<p>{%trans%}Installer of the GetFEM 5.3 interface for 64bits Windows and Python 3.7 of Anaconda 3 (furnished by J.-F. Barthelemy):
-  <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.3win-amd64-py3.7.exe">getfem5.3win-amd64-py3.7.exe</a>.{%endtrans%}</p>
-<p>{%trans%}Note that Anaconda 3 has to be installed first.{%endtrans%}</p>
-
-<p>{%trans%}Once it is installed, you can run, for instance from a command shell, the Python test programs (see <a href="http://git.savannah.nongnu.org/cgit/getfem.git/tree/interface/tests/python">interface/tests/python</a> directory).{%endtrans%}</p>
-
-
-
-<p>{%trans%}Installer of the GetFEM 5.2 interface for 64bits Windows and Matlab 2016:
-  <a href="http://download-mirror.savannah.gnu.org/releases/getfem/misc/getfem5.2-matlab2016-interface-setup.exe">getfem5.2-matlab2016-interface-setup.exe</a>.{%endtrans%}</p>
-
-<p>{%trans%}IMPORTANT : Unfortunately, it seems that recent Matlab versions on Windows do not properly take into account the MATLABPATH environment variable (Matlab is unable to run correctly with a defined MATLABPATH variable). So, the installer does not set it, and you have to add the installation path given by the installer yourself in Matlab (Click on "home" and "add path" in Matlab).{%endtrans%}</p>
-
-<p>{%trans%}Once it is installed, you can run the test programs in Matlab (see <a href="http://git.savannah.nongnu.org/cgit/getfem.git/tree/interface/tests/matlab">interface/tests/matlab</a> directory).{%endtrans%}</p>
+<p>{%trans%}The Python interface of GetFEM, including the MUMPS linear solver and Qhull, is available on
+<a href="https://anaconda.org/conda-forge/getfem">conda-forge</a> for Linux, MacOS X and Windows:
+<b>conda install -c conda-forge getfem</b>.{%endtrans%}</p>
 
 {% endif %}
 
