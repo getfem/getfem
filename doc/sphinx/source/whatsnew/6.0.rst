@@ -116,6 +116,12 @@ The main changes are:
      (ported from Eigen by Konstantinos Poulios) instead of a Taylor series:
      the derivative is 4 to 25 times faster.
 
+   * One-point integration methods ``IM_SIMPLEX4D(1)``, ``IM_SIMPLEX5D(1)``
+     and ``IM_SIMPLEX6D(1)`` for the simplices of dimension 4 to 6, and
+     direct evaluation of the polynomials up to dimension 6 (by Konstantinos
+     Poulios), about 30 to 60 times faster than the generic Horner scheme in
+     dimension 4 to 6.
+
    * GWFL: the contractions of tensor products involving test functions are
      simplified at compile time (rules taken from GetFEM-rs): for instance
      ``((Grad_Test2_u@Grad_Test_u):Id(meshdim)):Id(meshdim)`` is computed as
