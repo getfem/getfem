@@ -6,7 +6,7 @@ How-tos
 =======
 
 Import a Gmsh mesh
-----------------
+------------------
 
 If the file `quad.geo` contains a parameterized mesh, such as:
 

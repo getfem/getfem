@@ -225,7 +225,7 @@ Note also that some procedures are available in the file :file:`src/getfem/getfe
 
 
 Post-processing
---------------
+---------------
 
 Several tools are available to represent the solution only on one side of a level-set, or on both sides taking the discontinuity into account (for Xfem approximations).
 

@@ -105,8 +105,8 @@ reference to a |mf| ``mf`` and a field ``U`` on this |mf|):
 .. cpp:function:: getfem::slicer_isovalues(const mesh_slice_cv_dof_data_base& mfU, scalar_type val, int orient)
 
    cuts with the isosurface defined by the scalar field ``mfU`` and ``val``.
-   Keeps only the simplices where :math:`u(x)<val` (``orient``=-1), :math:`u(x)=val`
-   (``orient``=0) or :math:`u(x)>val` (``orient``=+1).
+   Keeps only the simplices where :math:`u(x)<val` (``orient`` =-1),
+   :math:`u(x)=val` (``orient`` =0) or :math:`u(x)>val` (``orient`` =+1).
 
 .. cpp:function:: getfem::slicer_mesh_with_mesh(const mesh& m2)
 

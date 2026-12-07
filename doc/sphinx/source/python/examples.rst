@@ -56,7 +56,7 @@ MeshIm object**:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 19-20
+   :lines: 18-19
 
 The integration method is used to compute the various integrals on each
 element: here we choose a Gauss cubature formula (product of one-dimensional Gauss
@@ -70,7 +70,7 @@ integer *#id*:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 22-25
+   :lines: 21-24
 
 Here we find the faces of the convexes which are on the boundary of the mesh (i.e.
 the faces which are not shared by two convexes).
@@ -96,14 +96,14 @@ We start with an empty real model:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 27-28
+   :lines: 26-27
 
 (a model is either ``'real'`` or ``'complex'``), and we declare that ``u`` is an
 unknown of the system on the finite element method `mf` with:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 30-32
+   :lines: 29-31
 
 Now, we add a `generic elliptic` brick, which handles :math:`-\nabla\cdot(A:\nabla
 u) = \ldots` problems, where :math:`A` can be a scalar field, a matrix field, or
@@ -112,13 +112,13 @@ an order 4 tensor field. By default, :math:`A=1`. We add it on our main variable
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 34-35
+   :lines: 33-34
 
 Next, we add a Dirichlet condition on the domain boundary:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 37-40
+   :lines: 36-39
 
 The first two lines define a data of the model which represents the value of the
 Dirichlet condition. The third one adds a Dirichlet condition on the variable ``u``
@@ -147,20 +147,20 @@ with the instruction:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 47-48
+   :lines: 46-47
 
 The model now contains the solution (as well as other things, such as the linear
 system which was solved). It is extracted with:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 50-51
+   :lines: 49-50
 
 Then we export the solution:
 
 .. literalinclude:: code_samples/demo_step_by_step.py
    :linenos:
-   :lines: 53-54
+   :lines: 52-53
 
 and view it with ``gmsh u.pos`` (see figure :ref:`py-fig-sbs`.
 

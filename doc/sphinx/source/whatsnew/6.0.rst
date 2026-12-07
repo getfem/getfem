@@ -234,7 +234,7 @@ The main changes are:
      Sym about 30 % faster).
 
    * Fused matrix assembly of products of vectorized gradients of test
-     functions multiplied by matrices, such as (F'*Grad_Test_u):(F'*Grad_Test2_u)
+     functions multiplied by matrices, such as (transpose(F)*Grad_Test_u):(transpose(F)*Grad_Test2_u)
      or Grad_Test_u:(Grad_Test2_u*S) in 3D, computed on the scalar block and
      a coupling matrix (about 20 % faster for P2 elements).
 
