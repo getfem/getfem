@@ -83,19 +83,17 @@
     <p>
       {%trans%}
       The structure of Gmm++ is largely inspired from <a
-      href="http://www.osl.iu.edu/research/mtl/" title="Matrix Template Library">MTL</a>. The major
+      href="https://en.wikipedia.org/wiki/Matrix_Template_Library" title="Matrix Template Library">MTL</a>. The major
       differences are : simpler use, built as an interface for existing
       matrix types, sub-matrices for any matrix types. The efficiency
-      is comparable (see <a href="http://grh.mur.at/misc/sparselib_benchmark/">
-      http://grh.mur.at/misc/sparselib_benchmark/</a> for instance).
+      is comparable.
       {%endtrans%}
     </p>
 
     <p>
       {%trans%}
       NOTE : For performance reason, an interface with <a
-      href="http://www.netlib.org/lapack/">LAPACK</a> or <a
-      href="http://math-atlas.sourceforge.net/" title="Automatically Tuned Linear Algebra Software">ATLAS</a> is provided
+      href="http://www.netlib.org/lapack/">LAPACK</a> is provided
       for dense matrices. See the <a href="http://getfem.org/gmm.html">documentation</a> (if you make some
       benchmarks, do not forget to use optimization compiler options,
       at least -O3 and you should disable checks with
@@ -105,19 +103,19 @@
     
     <p>
       {%trans%}
-      A small interface to <a
-      href="http://crd.lbl.gov/~xiaoye/SuperLU/">SuperLU 3.0</a>
-      (sparse matrix direct solver) is also proposed for sparse
-      matrices.
+      A small interface to
+      <a href="https://portal.nersc.gov/project/sparse/superlu/index.html">SuperLU</a>
+      (sparse matrix direct solver) and
+      <a href="https://mumps-solver.org/index.php">Mumps</a>
+      is also proposed for sparse matrices.
       {%endtrans%}
     </p>
 
     <p>
       {%trans%}
       Gmm++ has been tested with
-      <a href="http://www.cs.berkeley.edu/~yozo">QD</a>
-      an
-      efficient library for double double and quadruple double
+      <a href="https://github.com/aoki-t/libqd">libqd</a>
+      an efficient library for double double and quadruple double
       precision. See on the documentation how to link QD. This means
       that Gmm++ should work with any reasonable arbitrary precision
       floating point library.
@@ -147,7 +145,7 @@
     <h1>{%trans%}Gmm++ contributors{%endtrans%}</h1>
     <p>
        {%trans%}
-       Yves Renard, Julien Pommier, Michel Fournie (Additive Schwarz), Benjamin Schleimer (least square CG).
+       Yves Renard, Konstantinos Poulios, Julien Pommier, Michel Fournie (Additive Schwarz), Benjamin Schleimer (least square CG).
        {%endtrans%}
     </p>
     <p>
