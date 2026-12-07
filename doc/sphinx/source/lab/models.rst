@@ -228,7 +228,8 @@ default, ``navier_stokes``) the problem is solved by Newton's method. The
 module acts on two variables of the model, created with it: the velocity
 (``variable``, a vector of degree 2) and the pressure (``pressure``, a
 scalar of degree 1): the Taylor-Hood elements, stable (the degree of the
-velocity must be above that of the pressure). The macros ``strain_rate``
+velocity must be above that of the pressure, unless the flow is stabilized,
+see below). The macros ``strain_rate``
 (:math:`D(u)`), ``sigma_f`` (:math:`\sigma`) and ``vorticity`` (the curl of
 :math:`u`, a scalar in 2D, a vector in 3D, exported) can be used in the
 expressions. Its conditions:
@@ -263,8 +264,38 @@ In time (a transient solver), the velocity has a time derivative of the
 first order, the pressure none: the implicit schemes only (theta-method,
 BDF2). The Newton iterations start from the solution of the previous step;
 a stationary Navier-Stokes flow, from zero: at higher Reynolds numbers, a
-transient solver run up to the steady state helps them converge. No stabilization is applied yet: the
-mesh must resolve the boundary layers. ``examples/cylinder_flow.json`` is
+transient solver run up to the steady state helps them converge.
+
+With ``"stabilization": "supg_pspg"``, the script adds to the equations
+the residual of the momentum equation,
+:math:`r = \rho(\partial u/\partial t + (\nabla u)\,u) + \nabla p -
+\mu\Delta u - f` (the macro ``res_flow``; :math:`\mu\Delta u` from
+degree 2, for :math:`\mathrm{div}\,2\mu D(u)`, :math:`\mu` constant on
+each element), tested on each element by :math:`\tau(\rho(\nabla v)\,u -
+\nabla q)`, :math:`v` and :math:`q` the test functions of the velocity and
+of the pressure (SUPG, which stabilizes a dominant convection, and PSPG,
+which makes equal degrees stable: P1/P1, P2/P2), and a grad-div term
+:math:`\tau_C\rho\,\mathrm{div}\,u\,\mathrm{div}\,v` (better mass
+conservation), with
+
+.. math::
+
+   \tau = \frac{\tau_M}{\rho}, \quad
+   \tau_M = \left(\frac{4}{\Delta t^2} + \frac{4|u|^2}{h^2}
+   + 9\left(\frac{4\nu}{h^2}\right)^2\right)^{-1/2}, \quad
+   \tau_C = \frac{h^2}{4 d\,\tau_M}
+
+(``tau_flow``; :math:`\nu = \mu/\rho`, :math:`h` the size of the element
+over the degree of the velocity, :math:`d` the dimension, the first term in
+time only, the second with the convection only). The method is consistent:
+the exact solution satisfies the stabilized equations, the Poiseuille flow
+stays exact with P2 elements. With P1/P1 elements, the viscous term of the
+residual vanishes, and the pressure converges at first order only. The
+stabilization makes the flow somewhat more diffusive on a coarse mesh: on
+the cylinder of the example, the drag coefficient 5.590 with P2/P1, 5.581
+with P2/P2, 5.601 with P1/P1 (for 5.579 without).
+
+``examples/cylinder_flow.json`` is
 the benchmark 2D-1 of Schäfer and Turek, the flow around a cylinder in a
 channel at :math:`Re = 20`: its drag and lift coefficients
 :math:`2F/(\rho U^2 D)` (500 times the components of the force on the

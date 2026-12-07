@@ -602,6 +602,22 @@ def _elasticity_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
     return ["mf_vm", "von_mises", "'von_mises'"]
 
 
+def _flow_stab(c: Ctx, mod: dict) -> dict | None:
+    """The pieces of the SUPG/PSPG/grad-div stabilization (None: without):
+    h the size of the elements (over the degree of the velocity), the
+    weights of the residual for the tests of the velocity (SUPG) and of the
+    pressure (PSPG), the grad-div coefficient."""
+    if mod.get("stabilization", "none") == "none":
+        return None
+    u, p = mod["variable"], mod["pressure"]
+    k = int(c.var(u).get("degree", 1))
+    h = "element_size" if k == 1 else f"(element_size/{k})"
+    stokes = mod.get("convection") == "stokes"
+    return {"h": h, "k": k, "stokes": stokes, "timed": c.transient and M.in_time(c.model, c.md, mod),
+            "supg": None if stokes else (lambda v: f"rho*(Grad_{v}*{u})"),
+            "pspg": f"Grad_Test_{p}", "graddiv": f"sqr({h})/(4*meshdim*tau_flow)"}
+
+
 def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     u, p, md = mod["variable"], mod["pressure"], c.py
     w(f"{md}.add_macro('strain_rate', 'Sym(Grad_{u})')")
@@ -615,6 +631,27 @@ def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
         w("# Slip conditions use Nitsche's method (GetFEM's penalty: 1/(gamma0*h))")
         w(f"{md}.add_initialized_data('nitsche_gamma0_f', "
           f"[1e-2 / np.max(np.abs({md}.interpolation('mu', {c.mf_data})))])")
+    st = _flow_stab(c, mod)
+    if st is None:
+        return
+    h, rates = st["h"], []
+    if st["timed"]:
+        rates.append("4/sqr(timestep)")
+    if not st["stokes"]:
+        rates.append(f"4*Norm_sqr({u})/sqr({h})")
+    w("# Stabilization: tau_flow = tau_M/rho, tau_M = ((2/dt)^2 + (2|u|/h)^2 + 9 (4 nu/h^2)^2)^(-1/2),")
+    w(f"# h the size of the element{'' if st['k'] == 1 else ' over the degree'}; res_flow the residual of the "
+      "momentum equation (f apart)")
+    if rates:
+        tau = f"1/sqrt(sqr(rho)*({' + '.join(rates)}) + 9*sqr(4*mu/sqr({h})))"
+    else:
+        tau = f"sqr({h})/(12*mu)"
+    w(f"{md}.add_macro('tau_flow', {tau!r})")
+    res = (["rho*Dot_" + u] if st["timed"] else []) + ([] if st["stokes"] else [f"rho*(Grad_{u}*{u})"]) \
+        + [f"Grad_{p}"]
+    if st["k"] >= 2:                         # (div 2 mu D(u), mu constant on the element)
+        res.append(f"-mu*(Contract(Hess_{u}, 2, 3) + Contract(Hess_{u}, 1, 2))")
+    w(f"{md}.add_macro('res_flow', {' + '.join(res).replace('+ -', '- ')!r})")
 
 
 def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
@@ -626,6 +663,16 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
         _term(c, w, f"rho*(Grad_{u}*{u}).Test_{u}")
     for src in mod["sources"]:
         _source(c, w, gwfl_vec(src["value"], dim) + ".Test_" + u, c.rg(src["selection"]))
+    st = _flow_stab(c, mod)
+    if st is not None:
+        # (- grad q: the continuity equation written -div u q, so that the system is symmetric)
+        weight = f"tau_flow*({st['supg'](f'Test_{u}') + ' ' if st['supg'] else ''}- {st['pspg']})"
+        w(f"# Stabilization: {'SUPG, ' if st['supg'] else ''}PSPG (the residual tested by tau (rho (grad v) u "
+          "- grad q)), grad-div")
+        _term(c, w, f"{weight}.res_flow")
+        for src in mod["sources"]:
+            _source(c, w, f"{weight}.{gwfl_vec(src['value'], dim)}", c.rg(src["selection"]))
+        _term(c, w, f"{st['graddiv']}*Div_{u}*Div_Test_{u}")
     for j, bc in enumerate(mod["conditions"], start=1):
         rg = c.rg(bc["selection"])
         w("")
@@ -706,8 +753,15 @@ def _flow_forces(c: Ctx, mod: dict, w: ScriptWriter, walls: list[str]) -> None:
         parts.append(f"rho*(Grad_{u}*{u}).phi__f")
     if c.transient and M.in_time(c.model, c.md, mod):
         parts.append(f"rho*Dot_{u}.phi__f")
-    expr = " + ".join(parts)
     loads = [(gwfl_vec(src["value"], c.dim) + ".phi__f", c.rg(src["selection"])) for src in mod["sources"]]
+    st = _flow_stab(c, mod)
+    if st is not None:                       # (the stabilization terms of the momentum equation)
+        if st["supg"]:
+            parts.append(f"tau_flow*{st['supg']('phi__f')}.res_flow")
+            loads += [(f"tau_flow*{st['supg']('phi__f')}.{gwfl_vec(src['value'], c.dim)}", c.rg(src["selection"]))
+                      for src in mod["sources"]]
+        parts.append(f"{st['graddiv']}*Div_{u}*Div_phi__f")
+    expr = " + ".join(parts)
     for bc in mod["conditions"]:              # (the natural conditions, at the nodes shared with them)
         if bc["type"] == "pressure":
             loads.append((f"mu*(Grad_{u}'*Normal).phi__f - ({gwfl(bc['value'])})*Normal.phi__f",

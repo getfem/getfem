@@ -590,7 +590,8 @@ MODULE_SPECS = {
         "doc": "See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); "
                "``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = "
                "-p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector "
-               "in 3D.",
+               "in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the "
+               "momentum equation, with ``supg_pspg``.",
         "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "velocity"},
                       "pressure": {"name": "p", "kind": SCALAR, "degree": 1, "label": "pressure",
                                    "own": True}},
@@ -599,9 +600,11 @@ MODULE_SPECS = {
         "inertia": {"order": 1, "variable": "variable", "expr": "rho*Dot_{u}.Test_{u}"},
         "implicit": True,          # (the pressure has no time derivative: no explicit scheme)
         "modes": False,            # (no eigenmodes)
-        "options": {"convection": ("navier_stokes", "stokes")},
+        "options": {"convection": ("navier_stokes", "stokes"), "stabilization": ("none", "supg_pspg")},
         "option_labels": {"convection": {"navier_stokes": "Navier-Stokes: rho (grad u) u",
-                                         "stokes": "none: Stokes (creeping) flow"}},
+                                         "stokes": "none: Stokes (creeping) flow"},
+                          "stabilization": {"none": "none (Taylor-Hood elements)",
+                                            "supg_pspg": "SUPG, PSPG, grad-div (equal degrees allowed)"}},
         "values": {},
         "source": VECTOR,
         "source_label": "f (volume force, N/m³)",
@@ -615,7 +618,7 @@ MODULE_SPECS = {
         "anchoring": ("wall", "velocity", "slip"),
         "anchoring_message": "without a wall, an imposed velocity or a slip condition, rigid body motions "
                              "of the fluid are not prevented",
-        "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f"),
+        "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f", "tau_flow", "res_flow"),
         "exports": {"vorticity": ("vorticity", SCALAR)},
     },
     # A partial differential equation of a scalar unknown or of a vector one (dim components),
@@ -3109,8 +3112,9 @@ def used_properties(model: dict, md: dict, mod: dict) -> list[str]:
 
 
 def _validate_flow(md, mod, w, dim, errors) -> None:
-    """An incompressible flow: in 2D or 3D, stable elements (Taylor-Hood:
-    the velocity continuous, of a degree above that of the pressure)."""
+    """An incompressible flow: in 2D or 3D, stable elements (the velocity
+    continuous; Taylor-Hood: of a degree above that of the pressure; with
+    a stabilization, equal degrees allowed)."""
     if dim is not None and dim not in (2, 3):
         errors.append(f"{w}: an incompressible flow is in 2D or 3D")
     u = by_name(md.get("variables", []), mod.get("variable", "u"))
@@ -3118,9 +3122,13 @@ def _validate_flow(md, mod, w, dim, errors) -> None:
     if u is not None and p is not None:
         if u.get("fem", "lagrange") != "lagrange":
             errors.append(f"{w}.variable: the velocity {u['name']!r} should be continuous (fem \"lagrange\")")
-        elif int(u.get("degree", 1)) <= int(p.get("degree", 1)):
+        elif mod.get("stabilization", "none") == "none" and int(u.get("degree", 1)) <= int(p.get("degree", 1)):
             errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should be above that of the "
-                          f"pressure {p['name']!r} (Taylor-Hood elements, 2 and 1: equal degrees are unstable)")
+                          f"pressure {p['name']!r} (Taylor-Hood elements, 2 and 1: equal degrees are unstable "
+                          "without stabilization)")
+        elif int(u.get("degree", 1)) < int(p.get("degree", 1)):
+            errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should not be below that of "
+                          f"the pressure {p['name']!r}")
 
 
 def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, errors, anchored) -> None:

@@ -138,10 +138,14 @@ def _flow(model: dict, md: dict, mod: dict) -> str:
         inertia.append(f"({NABLA}{u}) {u}")
     rate = inertia[0] if len(inertia) == 1 else f"({' + '.join(inertia)})"
     lhs = (f"ρ {rate} − " if inertia else "−") + f"{DIV} σ<sub>f</sub>"
-    return _time(model, md, mod) + _block([
-        f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
-        f"σ<sub>f</sub> = −{p} I + 2μ D({u}) (sigma_f), &nbsp; D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 "
-        "(strain_rate)"])
+    lines = [f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
+             f"σ<sub>f</sub> = −{p} I + 2μ D({u}) (sigma_f), &nbsp; D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 "
+             "(strain_rate)"]
+    if mod.get("stabilization", "none") != "none":
+        supg = "" if mod.get("convection") == "stokes" else f"ρ ({NABLA}v) {u} "
+        lines.append(f"stabilization: + Σ<sub>K</sub> τ ({supg}− {NABLA}q)·r + τ<sub>C</sub> ρ {DIV} {u} {DIV} v, "
+                     "&nbsp; r the residual of the momentum equation (res_flow), τ = τ<sub>M</sub>/ρ (tau_flow)")
+    return _time(model, md, mod) + _block(lines)
 
 
 def _expansion(model: dict, md: dict, mod: dict) -> str:

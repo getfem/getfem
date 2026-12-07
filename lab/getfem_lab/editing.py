@@ -1135,7 +1135,12 @@ def _rows(value) -> list[list[str]] | None:
 
 
 _OPTION_HELP = {"joule_heating": "the Joule heat J.E = sigma_e |grad V|^2, a source of the heat conduction module of "
-                                  "the model (sigma_e may depend on its temperature: a coupling both ways)"}
+                                  "the model (sigma_e may depend on its temperature: a coupling both ways)",
+                "convection": "Navier-Stokes: the convection term, a nonlinear problem (Newton's method); Stokes: "
+                              "without it, a creeping flow (small Reynolds numbers), linear",
+                "stabilization": "SUPG, PSPG and grad-div: tau times the residual of the momentum equation tested "
+                                 "by rho (grad v) u + grad q, and a grad-div term; stable with equal degrees (P1/P1) "
+                                 "and at higher Reynolds numbers"}
 _PDE_OPTIONS = {"form": "Form", "unknown": "Scalar or vector", "time_order": "Order in time", "diffusion": "Diffusion",
                 "stabilization": "Stabilization"}
 _PDE_OPTION_HELP = {

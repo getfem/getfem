@@ -15,7 +15,7 @@
 # along  with  this program. If not, see https://www.gnu.org/licenses/.
 
 """The incompressible flow module: Navier-Stokes and Stokes, Taylor-Hood
-elements; walls, imposed velocity, slip, pressure (outlet), traction; the
+elements, the SUPG/PSPG/grad-div stabilization (equal degrees); walls, imposed velocity, slip, pressure (outlet), traction; the
 pressure level of a closed cavity; the flow rates, the forces on the
 walls, the vorticity; in time; the flow around a cylinder (the benchmark
 2D-1 of Schäfer and Turek); editing, validation.
@@ -184,6 +184,57 @@ def test_transient():
         assert "ρ (∂u/∂t + (∇u) u)" in equations.equation(m, md, md["modules"][0])
         r = run(m)
         assert abs(r["max_velocity"] - 1) < 1e-8 and abs(r["max_p"] - 6) < 1e-6 and abs(r["min_p"]) < 1e-6
+
+
+def test_stabilization():
+    """SUPG/PSPG/grad-div: equal degrees valid; consistent (Poiseuille exact
+    with P2 velocities); P1/P1 converging; a uniform flow speeding up exact
+    in time; the cylinder with P2/P2 elements."""
+    m = pipe()
+    m["models"][0]["variables"][1]["degree"] = 2
+    assert any("Taylor-Hood" in e for e in M.validate(m))
+    m["models"][0]["modules"][0]["stabilization"] = "supg_pspg"
+    assert M.validate(m) == []
+    md = m["models"][0]
+    assert "τ (ρ (∇v) u − ∇q)·r" in equations.equation(m, md, md["modules"][0])
+    m["models"][0]["variables"][1]["degree"] = 3
+    assert any("should not be below" in e for e in M.validate(m))
+    if not _getfem():
+        return
+    for du, dp in ((2, 2), (2, 1)):
+        for convection in ("navier_stokes", "stokes"):
+            m = pipe(mu=0.5, convection=convection)
+            m["models"][0]["modules"][0]["stabilization"] = "supg_pspg"
+            m["models"][0]["variables"][0]["degree"], m["models"][0]["variables"][1]["degree"] = du, dp
+            r = run(m)
+            assert abs(r["max_velocity"] - 1) < 1e-10 and abs(r["max_p"] - 8) < 1e-9 and abs(r["min_p"]) < 1e-9
+    errors = []
+    for n in (8, 16):              # (P1/P1: the pressure gradient at first order)
+        m = channel([{"type": "wall", "selection": "ymin"}, {"type": "wall", "selection": "ymax"},
+                     {"type": "velocity", "selection": "xmin", "value": POISEUILLE},
+                     {"type": "pressure", "selection": "xmax", "value": 0.0}], 0.5, divisions=(2 * n, n))
+        m["models"][0]["modules"][0]["stabilization"] = "supg_pspg"
+        m["models"][0]["variables"][0]["degree"] = 1
+        r = run(m)
+        errors.append(abs(r["max_p"] - r["min_p"] - 8))
+    assert errors[1] < 0.65 * errors[0] and errors[1] < 1.0
+    m = channel([{"type": "slip", "selection": "ymin"}, {"type": "slip", "selection": "ymax"},
+                 {"type": "velocity", "selection": "xmin", "value": ["t", 0]},
+                 {"type": "pressure", "selection": "xmax", "value": 0.0}], divisions=(4, 2))
+    m["models"][0]["modules"][0]["stabilization"] = "supg_pspg"
+    m["models"][0]["variables"][0]["degree"] = 1
+    m["models"][0]["modules"][0]["properties"]["rho"] = [{"selection": "all", "value": 3.0}]
+    m["solvers"] = [{"name": "main", "type": "transient", "steps": ["flow"], "time": {"end": 1.0, "step": 0.25},
+                     "schemes": {"flow/u": {"type": "theta", "theta": 1.0}}}]
+    r = run(m)
+    assert abs(r["max_velocity"] - 1) < 1e-8 and abs(r["max_p"] - 6) < 1e-6 and abs(r["min_p"]) < 1e-6
+    m = M.load(EXAMPLES / "cylinder_flow.json")
+    next(p for p in m["parameters"] if p["name"] == "h")["value"] = 0.05
+    m["models"][0]["modules"][0]["stabilization"] = "supg_pspg"
+    m["models"][0]["variables"][1]["degree"] = 2
+    r = run(m)
+    cd, cl = (500 * f for f in r["forces"]["cylinder"])
+    assert abs(cd - 5.5795) < 0.03 and abs(cl - 0.0106) < 0.003
 
 
 def test_cylinder():
