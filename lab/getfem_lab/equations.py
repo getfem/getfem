@@ -78,8 +78,14 @@ def _time(model: dict, md: dict, mod: dict) -> str:
 def _heat(model: dict, md: dict, mod: dict) -> str:
     T = html.escape(mod.get("variable", "T"))
     timed = M.in_time(model, md, mod)
-    lhs = f"ρ c<sub>p</sub> ∂{T}/∂t − " if timed else "−"
     k = "k" if mod.get("conductivity", "isotropic") == "isotropic" else "K"
+    flow = next((m for m in md.get("modules", []) if m.get("type") == "incompressible_flow"), None)
+    if M.convected(md, mod):
+        u = html.escape(flow.get("variable", "u"))
+        rate = f"(∂{T}/∂t + {u}·{NABLA}{T})" if timed else f"{u}·{NABLA}{T}"
+        return _time(model, md, mod) + _block([f"ρ c<sub>p</sub> {rate} − {DIV}({k} {NABLA}{T}) = f &nbsp; in Ω",
+                                               f"{u}: the velocity of the incompressible flow"])
+    lhs = f"ρ c<sub>p</sub> ∂{T}/∂t − " if timed else "−"
     return _time(model, md, mod) + _block([f"{lhs}{DIV}({k} {NABLA}{T}) = f &nbsp; in Ω"])
 
 
@@ -141,6 +147,12 @@ def _flow(model: dict, md: dict, mod: dict) -> str:
     lines = [f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
              f"σ<sub>f</sub> = −{p} I + 2μ D({u}) (sigma_f), &nbsp; D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 "
              "(strain_rate)"]
+    heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
+    if mod.get("heat", "none") != "none" and heat is not None:
+        T = html.escape(heat.get("variable", "T"))
+        lines.append(f"the heat conduction ({T}) convected: + ρ c<sub>p</sub> {u}·{NABLA}{T}")
+        if mod.get("heat") == "boussinesq":
+            lines.append(f"f gets the buoyancy −ρ β ({T} − T<sub>ref</sub>) <b>g</b> (Boussinesq)")
     if mod.get("stabilization", "none") != "none":
         supg = "" if mod.get("convection") == "stokes" else f"ρ ({NABLA}v) {u} "
         lines.append(f"stabilization: + Σ<sub>K</sub> τ ({supg}− {NABLA}q)·r + τ<sub>C</sub> ρ {DIV} {u} {DIV} v, "

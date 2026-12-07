@@ -1,0 +1,73 @@
+{
+  "format_version": 3,
+  "name": "Natural convection in a square cavity heated on a side (Boussinesq, the benchmark of de Vahl Davis at Ra = 1e4: mean Nusselt number 2.243)",
+  "parameters": [
+    {"name": "Ra", "value": 10000.0, "description": "Rayleigh number"},
+    {"name": "Pr", "value": 0.71, "description": "Prandtl number (air)"},
+    {"name": "n", "value": 24, "description": "elements along a side"}
+  ],
+  "materials": [],
+  "geometries": [
+    {
+      "name": "cavity",
+      "source": {"type": "box", "origin": [0.0, 0.0], "size": [1.0, 1.0]},
+      "selections": {
+        "hot": {"kind": "boundary", "criteria": {"type": "union", "of": ["xmin"]}},
+        "cold": {"kind": "boundary", "criteria": {"type": "union", "of": ["xmax"]}}
+      }
+    }
+  ],
+  "meshes": [
+    {"name": "mesh", "geometry": "cavity", "mesher": "structured", "divisions": ["n", "n"], "element": "simplex"}
+  ],
+  "fields": [],
+  "models": [
+    {
+      "name": "convection",
+      "description": "Dimensionless: the side, the temperature difference, the density, the heat capacity and the conductivity 1; the viscosity Pr, the buoyancy Ra Pr (beta = 1, g = Ra Pr)",
+      "variables": [
+        {"name": "u", "mesh": "mesh", "fem": "lagrange", "degree": 2, "components": "dim"},
+        {"name": "p", "mesh": "mesh", "fem": "lagrange", "degree": 1},
+        {"name": "T", "mesh": "mesh", "fem": "lagrange", "degree": 2}
+      ],
+      "modules": [
+        {
+          "type": "incompressible_flow", "variable": "u", "pressure": "p", "convection": "navier_stokes",
+          "stabilization": "none", "heat": "boussinesq", "gravity": [0, "-Ra*Pr"], "T_ref": 0.5,
+          "properties": {"rho": [{"selection": "all", "value": 1.0}], "mu": [{"selection": "all", "value": "Pr"}],
+                         "beta": [{"selection": "all", "value": 1.0}]},
+          "sources": [],
+          "conditions": [{"type": "wall", "selection": "boundary"}]
+        },
+        {
+          "type": "heat_conduction", "variable": "T", "conductivity": "isotropic",
+          "properties": {"k": [{"selection": "all", "value": 1.0}], "rho": [{"selection": "all", "value": 1.0}],
+                         "cp": [{"selection": "all", "value": 1.0}]},
+          "sources": [],
+          "conditions": [{"type": "temperature", "selection": "hot", "value": 1.0},
+                         {"type": "temperature", "selection": "cold", "value": 0.0}]
+        }
+      ],
+      "terms": [],
+      "conditions": [],
+      "solver": {"type": "auto"},
+      "outputs": [
+        {"name": "Nu_hot", "expr": "-Grad_T(1)", "selection": "hot"},
+        {"name": "Nu_cold", "expr": "-Grad_T(1)", "selection": "cold"}
+      ],
+      "plots": [
+        {"name": "profiles", "type": "line", "title": "Across the middle of the cavity",
+         "curves": [{"label": "vertical velocity at y = 1/2", "expr": "u(2)", "from": [0, 0.5], "to": [1, 0.5], "points": 101},
+                    {"label": "horizontal velocity at x = 1/2", "expr": "u(1)", "from": [0.5, 0], "to": [0.5, 1], "points": 101}]}
+      ],
+      "graphics": [
+        {"name": "T", "field": "T", "cmap": "coolwarm",
+         "layers": [{"type": "arrows", "field": "u", "count": 20, "scale": 1.0, "color": "black"}]}
+      ],
+      "vtu": "convection.vtu"
+    }
+  ],
+  "solvers": [],
+  "outputs": [],
+  "graphics": []
+}

@@ -184,7 +184,7 @@ def shown_properties(model: dict, mod: dict) -> list[str]:
     spec = M.spec_of(mod)
     return [p for p in spec.get("properties", {})
             if p not in spec.get("transient_properties", ()) or mod.get("type") == "pde"
-            or M.mass_needed(model, _model_of(model, mod), mod)]
+            or M.mass_needed(model, _model_of(model, mod), mod) or M.convected(_model_of(model, mod), mod)]
 
 
 def _property_fields(model: dict, mod: dict, spec: dict, mpath: Path, domains, dim: int = 2) -> list[Field]:
@@ -1138,6 +1138,9 @@ _OPTION_HELP = {"joule_heating": "the Joule heat J.E = sigma_e |grad V|^2, a sou
                                   "the model (sigma_e may depend on its temperature: a coupling both ways)",
                 "convection": "Navier-Stokes: the convection term, a nonlinear problem (Newton's method); Stokes: "
                               "without it, a creeping flow (small Reynolds numbers), linear",
+                "heat": "convection: the term rho cp u.grad T added to the heat conduction module of the model "
+                        "(and, stabilized, its SUPG term); boussinesq: also the buoyancy -rho beta (T - T_ref) g, "
+                        "a volume force (the pressure then without the hydrostatic part rho g.x)",
                 "stabilization": "SUPG, PSPG and grad-div: tau times the residual of the momentum equation tested "
                                  "by rho (grad v) u + grad q, and a grad-div term; stable with equal degrees (P1/P1) "
                                  "and at higher Reynolds numbers"}
@@ -1154,6 +1157,35 @@ _PDE_OPTION_HELP = {
     "stabilization": "SUPG: a streamline upwind term for a dominant convection (v large compared "
                      "with K/h): tau (v.grad w) times the residual of the equation, w the test function",
 }
+
+
+def flow_option(model: dict, md: dict, mod: dict, dim: int) -> None:
+    """An option of an incompressible flow changed: the properties and the
+    values of its new spec (by default, those of the model for a shared
+    property), the others removed; convecting the heat conduction of the
+    model, its density (that of the flow) and its heat capacity given."""
+    spec = M.spec_of(mod)
+    props = mod.setdefault("properties", {})
+    for p in list(props):
+        if p not in spec["properties"]:
+            del props[p]
+    for p in spec["properties"]:
+        if not props.get(p):
+            props[p] = [{"selection": M.ALL, "value": M.default_property(mod, p, dim)}]
+    for key in list(mod):
+        if key in M.MODULE_SPECS["incompressible_flow"]["options"] or key in spec["variables"] \
+                or key in ("type", "properties", "sources", "conditions"):
+            continue
+        if key not in spec.get("values", {}):
+            del mod[key]
+    for key in spec.get("values", {}):
+        mod.setdefault(key, M.default_value(mod, key, dim))
+    heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
+    if heat is not None and M.convected(md, heat):
+        hp = heat.setdefault("properties", {})
+        hp["rho"] = copy.deepcopy(props["rho"])
+        if not hp.get("cp"):
+            hp["cp"] = [{"selection": M.ALL, "value": M.default_property(heat, "cp", dim)}]
 
 
 def pde_option(model: dict, md: dict, mod: dict, opt: str, value, dim: int) -> None:
@@ -1237,7 +1269,7 @@ def _value_field(key, label, kind, dim, op=None) -> Field:
 
 _LABELS = {"value": "Value", "h": "Exchange coefficient h", "q": "Coefficient q", "T_ext": "External temperature",
            "T_ref": "Reference temperature", "charge": "Total charge Q (C)",
-           "current": "Total current I (A, entering)"}
+           "current": "Total current I (A, entering)", "gravity": "Gravity g (m/s²)"}
 
 
 def _model_fields(model, path) -> list[Field]:
@@ -1319,10 +1351,11 @@ def _model_fields(model, path) -> list[Field]:
                     continue
                 tensor = [p for p, (o, _) in spec.get("tensor_properties", {}).items() if o == opt]
                 label = {"plane": "2D model", "joule_heating": "Joule heating"}.get(opt, opt.capitalize())
+                op = "tensor_option" if tensor else "flow_option" if mod.get("type") == "incompressible_flow" else None
                 out.append(Field(mpath + (opt,), label, "choice",
                                  tuple((x, f"plane {x}" if opt == "plane" else labels.get(opt, {}).get(x, x))
                                        for x in values),
-                                 op="tensor_option" if tensor else None,
+                                 op=op,
                                  help=f"anisotropic: {tensor[0]} is a dim x dim matrix (its values turned into "
                                       "matrices)" if tensor else _OPTION_HELP.get(opt, "")))
             roles = spec.get("variables", {})
@@ -2740,6 +2773,11 @@ def _apply(model: dict, f: Field, value) -> Path | None:
         md = owner(model, key)
         if mod.get(key[-1]) != value:
             pde_option(model, md, mod, key[-1], value, item_dim(model, key[:-1]))
+        return None
+    if f.op == "flow_option":                # the properties and values of the new spec
+        mod = get_at(model, key[:-1])
+        mod[key[-1]] = value
+        flow_option(model, owner(model, key), mod, item_dim(model, key[:-1]))
         return None
     if f.op == "tensor_option":              # (an)isotropic: the values of its tensor properties converted
         mod = get_at(model, key[:-1])

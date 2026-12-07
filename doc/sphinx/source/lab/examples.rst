@@ -339,6 +339,28 @@ coefficients :math:`2F/(\rho U^2 D)`, 5.579 and 0.0105, for the reference
 values 5.5795 and 0.0106. Its graphics: the velocity with the isobars, the
 vorticity; its plot: the pressure along the axis of the cylinder.
 
+.. _lab-example-natural_convection:
+
+Natural convection in a cavity (``natural_convection.json``)
+-------------------------------------------------------------
+
+The benchmark of de Vahl Davis: a square cavity, its left side hot
+(:math:`T` = 1), its right side cold (:math:`T` = 0), the others
+insulated, filled with a fluid at rest on its walls. In dimensionless
+form (the side, the temperature difference, the density, the heat
+capacity and the conductivity equal to 1), the viscosity is the Prandtl
+number ``Pr`` = 0.71 and the buoyancy :math:`\beta g` the product
+``Ra*Pr`` of the Rayleigh number ``Ra`` = :math:`10^4` and of ``Pr``. The
+``incompressible_flow`` module, with ``"heat": "boussinesq"``, and the
+``heat_conduction`` module of the same model are solved together by
+Newton's method (6 iterations, P2/P1 elements and P2 temperature on a
+structured mesh of 24 × 24 squares). The mean Nusselt number, the heat
+flux through the hot side (the output ``Nu_hot``, equal to ``Nu_cold``),
+is 2.249 (2.246 on 36 × 36 squares), for the reference value 2.243; the
+maximum velocity 19.6, as the reference vertical velocity 19.62. Its
+graphic: the temperature and the velocity, a clockwise circulation; its
+plot: the velocity profiles across the middle of the cavity.
+
 .. _lab-example-tuning_fork:
 
 Tuning fork (``tuning_fork.json``)

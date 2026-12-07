@@ -427,6 +427,7 @@ PROPERTIES = {
     "eps_r": ("relative permittivity", "1"),
     "sigma_e": ("electrical conductivity", "S/m"),
     "mu": ("dynamic viscosity", "Pa·s"),
+    "beta": ("volumetric thermal expansion coefficient", "1/K"),
 }
 
 # Saved views of a result field (models[k].graphics): their display settings;
@@ -585,13 +586,16 @@ MODULE_SPECS = {
     # rho (du/dt + (grad u) u) - div sigma_f = f, div u = 0, sigma_f = -p I + 2 mu D(u); Taylor-Hood
     # elements (the velocity one degree above the pressure). Walls (no-slip), imposed velocity (an
     # inlet), slip (u.n = 0: a symmetry), pressure (mu grad u n - p n = -p0 n: an outlet), traction.
+    # Its option heat: the heat conduction of the model convected, and the buoyancy (Boussinesq).
     "incompressible_flow": {
         "label": "Incompressible flow",
         "doc": "See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); "
                "``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = "
                "-p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector "
                "in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the "
-               "momentum equation, with ``supg_pspg``.",
+               "momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With "
+               "``\"heat\": \"boussinesq\"``, the property ``beta`` (1/K) and the values ``gravity`` (a "
+               "vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default).",
         "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "velocity"},
                       "pressure": {"name": "p", "kind": SCALAR, "degree": 1, "label": "pressure",
                                    "own": True}},
@@ -600,11 +604,15 @@ MODULE_SPECS = {
         "inertia": {"order": 1, "variable": "variable", "expr": "rho*Dot_{u}.Test_{u}"},
         "implicit": True,          # (the pressure has no time derivative: no explicit scheme)
         "modes": False,            # (no eigenmodes)
-        "options": {"convection": ("navier_stokes", "stokes"), "stabilization": ("none", "supg_pspg")},
+        "options": {"convection": ("navier_stokes", "stokes"), "stabilization": ("none", "supg_pspg"),
+                    "heat": ("none", "convection", "boussinesq")},
         "option_labels": {"convection": {"navier_stokes": "Navier-Stokes: rho (grad u) u",
                                          "stokes": "none: Stokes (creeping) flow"},
                           "stabilization": {"none": "none (Taylor-Hood elements)",
-                                            "supg_pspg": "SUPG, PSPG, grad-div (equal degrees allowed)"}},
+                                            "supg_pspg": "SUPG, PSPG, grad-div (equal degrees allowed)"},
+                          "heat": {"none": "none",
+                                   "convection": "the heat conduction of the model convected (forced convection)",
+                                   "boussinesq": "convected, and the buoyancy (natural convection, Boussinesq)"}},
         "values": {},
         "source": VECTOR,
         "source_label": "f (volume force, N/m³)",
@@ -618,7 +626,8 @@ MODULE_SPECS = {
         "anchoring": ("wall", "velocity", "slip"),
         "anchoring_message": "without a wall, an imposed velocity or a slip condition, rigid body motions "
                              "of the fluid are not prevented",
-        "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f", "tau_flow", "res_flow"),
+        "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f", "tau_flow", "res_flow",
+                   "tau_heat"),
         "exports": {"vorticity": ("vorticity", SCALAR)},
     },
     # A partial differential equation of a scalar unknown or of a vector one (dim components),
@@ -720,9 +729,31 @@ def spec_of(mod: dict) -> dict:
     """The spec of a module (MODULE_SPECS; a PDE: with its options)."""
     if mod.get("type") == "pde":
         return pde_spec(mod)
-    if mod.get("type") == "incompressible_flow" and mod.get("convection") == "stokes":
-        return dict(MODULE_SPECS["incompressible_flow"], transient_properties=("rho",))
+    if mod.get("type") == "incompressible_flow":
+        return flow_spec(mod)
     return MODULE_SPECS.get(mod.get("type"), {})
+
+
+def flow_spec(mod: dict) -> dict:
+    """The spec of an incompressible flow with its options: the density only
+    in time for a Stokes flow; with the buoyancy (Boussinesq), the thermal
+    expansion coefficient beta, the gravity and the reference temperature."""
+    spec = dict(MODULE_SPECS["incompressible_flow"])
+    if mod.get("convection") == "stokes":
+        spec["transient_properties"] = ("rho",)
+    if mod.get("heat") == "boussinesq":
+        spec["properties"] = dict(spec["properties"], beta="volumetric thermal expansion coefficient")
+        spec["values"] = {"gravity": VECTOR, "T_ref": SCALAR}
+        spec["value_defaults"] = {"T_ref": 0.0}
+    return spec
+
+
+def default_value(mod: dict, key: str, dim: int = 2):
+    """The default value of a value of a module: the gravity, 9.81 m/s²
+    along -y in 2D, -z in 3D."""
+    if key == "gravity":
+        return [0.0] * (dim - 1) + [-9.81]
+    return spec_of(mod).get("value_defaults", {}).get(key, 0.0)
 
 
 # ------------------------------------------------------------------ utilities
@@ -767,8 +798,8 @@ def new_module(mtype: str, dim: int = 2, names: dict | None = None) -> dict:
     for opt, choices in spec["options"].items():
         if opt != "plane" or dim == 2:
             mod[opt] = choices[0]
-    for key, value in spec.get("value_defaults", {}).items():
-        mod[key] = value
+    for key in spec_of(mod).get("values", {}):
+        mod[key] = default_value(mod, key, dim)
     mod["properties"] = {p: [{"selection": ALL, "value": default_property(mod, p, dim)}]
                          for p in spec_of(mod)["properties"]}
     if spec["source"] is not None:
@@ -3102,11 +3133,18 @@ def _validate_graphics(graphics, where, errors) -> None:
                 errors.append(f"{w}.{key}: unknown setting")
 
 
+def convected(md: dict, mod: dict) -> bool:
+    """Whether a heat conduction module is convected by the flow of its
+    model (its density and heat capacity then needed)."""
+    return mod.get("type") == "heat_conduction" and any(
+        m.get("type") == "incompressible_flow" and m.get("heat", "none") != "none" for m in md.get("modules", []))
+
+
 def used_properties(model: dict, md: dict, mod: dict) -> list[str]:
     """The properties a module uses (given): its transient properties only in
-    time."""
+    time, or convected."""
     spec = spec_of(mod)
-    timed = uses_mass(model, md, mod)
+    timed = uses_mass(model, md, mod) or convected(md, mod)
     return [p for p in spec.get("properties", {}) if mod.get("properties", {}).get(p)
             and (p not in spec.get("transient_properties", ()) or timed)]
 
@@ -3154,6 +3192,11 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
                           f"number of components (\"dim\"), {c!r} given")
     if mtype == "incompressible_flow":
         _validate_flow(md, mod, w, dim, errors)
+        if mod.get("heat", "none") != "none":
+            heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
+            if heat is None:
+                errors.append(f"{w}.heat: the heat conduction module of the model is convected: add one "
+                              "(or no heat)")
     if base.get("modes") is False and is_modal(model, md):
         errors.append(f"{w}: no eigenmodes for the {base['label'].lower()} module (a transient solver instead)")
     if mod.get("joule_heating") == "heat_conduction" and not any(m.get("type") == "heat_conduction"
@@ -3182,15 +3225,16 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
             errors.append(f"{w}.{opt}: unknown option for {mtype!r}")
     # properties, per domain selection
     props = mod.get("properties", {})
-    transient = uses_mass(model, md, mod)
+    transient = uses_mass(model, md, mod) or convected(md, mod)
     for prop, label in spec["properties"].items():
         pieces = props.get(prop)
         where = f"{w}.properties.{prop}"
         if prop in spec.get("transient_properties", ()) and not transient and not pieces:
             continue                                    # (only needed in time)
         if not isinstance(pieces, list) or not pieces:
+            why = ", needed by the convection" if convected(md, mod) else ", needed in time"
             errors.append(f"{where}: missing {label} (a value per domain selection)"
-                          + (", needed in time" if prop in spec.get("transient_properties", ()) else ""))
+                          + (why if prop in spec.get("transient_properties", ()) else ""))
             continue
         for j, pc in enumerate(pieces):
             _check_selection(table, pc.get("selection", ALL), DOMAIN, f"{where}[{j}].selection", errors)

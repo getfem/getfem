@@ -85,6 +85,11 @@
      - box
      - structured
      - pde
+   * - :ref:`natural_convection.json <lab-example-natural_convection>`
+     - Natural convection in a square cavity heated on a side (Boussinesq, the benchmark of de Vahl Davis at Ra = 1e4: mean Nusselt number 2.243)
+     - box
+     - structured
+     - heat_conduction, incompressible_flow
    * - :ref:`pin_fin_heat_sink_3d.json <lab-example-pin_fin_heat_sink_3d>`
      - Pin fin heat sink: an array of pins (3D)
      - csg 3D

@@ -1,5 +1,5 @@
 {
- "description": "Built-in material library of getfem_lab: typical values near 20 °C, in SI units, for prototyping (isotropic, linear; eps_r: the relative permittivity at low frequency, of the insulators; sigma: the electrical conductivity, of the metals; mu: the dynamic viscosity, of the fluids); check them against a datasheet for a design.",
+ "description": "Built-in material library of getfem_lab: typical values near 20 °C, in SI units, for prototyping (isotropic, linear; eps_r: the relative permittivity at low frequency, of the insulators; sigma: the electrical conductivity, of the metals; mu: the dynamic viscosity, beta: the volumetric thermal expansion coefficient, of the fluids; that of the air 1/T, an ideal gas); check them against a datasheet for a design.",
  "materials": [
   {
    "name": "Aluminium (pure)",
@@ -331,7 +331,8 @@
     "rho": 998,
     "cp": 4182,
     "eps_r": 80.0,
-    "mu": 1.002e-3
+    "mu": 1.002e-3,
+    "beta": 2.07e-4
    }
   },
   {
@@ -342,7 +343,8 @@
     "rho": 1.204,
     "cp": 1005,
     "eps_r": 1.0005,
-    "mu": 1.81e-5
+    "mu": 1.81e-5,
+    "beta": 3.43e-3
    }
   },
   {

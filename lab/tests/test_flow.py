@@ -15,14 +15,17 @@
 # along  with  this program. If not, see https://www.gnu.org/licenses/.
 
 """The incompressible flow module: Navier-Stokes and Stokes, Taylor-Hood
-elements, the SUPG/PSPG/grad-div stabilization (equal degrees); walls, imposed velocity, slip, pressure (outlet), traction; the
+elements, the SUPG/PSPG/grad-div stabilization (equal degrees), the heat
+convected, the buoyancy (Boussinesq); walls, imposed velocity, slip, pressure (outlet), traction; the
 pressure level of a closed cavity; the flow rates, the forces on the
 walls, the vorticity; in time; the flow around a cylinder (the benchmark
-2D-1 of Schäfer and Turek); editing, validation.
+2D-1 of Schäfer and Turek), the natural convection in a square cavity
+(de Vahl Davis); editing, validation.
 
     python -m pytest tests/test_flow.py      (or: python tests/test_flow.py)
 """
 
+import math
 import sys
 import tempfile
 from pathlib import Path
@@ -235,6 +238,85 @@ def test_stabilization():
     r = run(m)
     cd, cl = (500 * f for f in r["forces"]["cylinder"])
     assert abs(cd - 5.5795) < 0.03 and abs(cl - 0.0106) < 0.003
+
+
+def coupled(conditions, heat_conditions, heat="convection", stabilization="none", **kw):
+    """A channel with a heat conduction module (T) convected by its flow."""
+    m = channel(conditions, **kw)
+    E.do_action(m, ("models", 0, "modules"), "add_module:heat_conduction")
+    m["models"][0]["modules"][1]["conditions"] = heat_conditions
+    for opt, value in (("heat", heat), ("stabilization", stabilization)):
+        E.apply(m, next(f for f in E.fields(m, ("models", 0, "modules", 0)) if f.key[-1] == opt), value)
+    return m
+
+
+def test_heat_editing():
+    m = pipe()
+    path = ("models", 0, "modules", 0)
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "heat"), "boussinesq")
+    mod = m["models"][0]["modules"][0]
+    assert mod["gravity"] == [0.0, -9.81] and mod["T_ref"] == 0.0 and "beta" in mod["properties"]
+    assert any("add one (or no heat)" in e for e in M.validate(m))
+    E.do_action(m, ("models", 0, "modules"), "add_module:heat_conduction")
+    heat = m["models"][0]["modules"][1]
+    heat["conditions"] = [{"type": "temperature", "selection": "xmin", "value": 0.0}]
+    assert M.validate(m) == []
+    labels = [f.label for f in E.fields(m, ("models", 0, "modules", 1))]
+    assert "cp (specific heat capacity)" in labels and "rho (density)" in labels       # (needed: convected)
+    md = m["models"][0]
+    assert "ρ c<sub>p</sub> u·∇T − div(k ∇T) = f" in equations.equation(m, md, heat)
+    assert "−ρ β (T − T<sub>ref</sub>) <b>g</b>" in equations.equation(m, md, mod)
+    heat["properties"]["cp"] = []
+    assert any("needed by the convection" in e for e in M.validate(m))
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "heat"), "none")
+    assert "gravity" not in mod and "beta" not in mod["properties"] and M.validate(m) == []
+    beta = {x["name"]: x["properties"].get("beta") for _, x in library.materials(library.LIBRARY)}
+    assert beta["Water (20 °C)"] == 2.07e-4 and beta["Air (20 °C, 1 atm)"] == 3.43e-3
+
+
+def test_heat_convected():
+    """A uniform flow U along a channel carrying the heat (slip walls), T = 0
+    and 1 at the ends: T = (exp(Pe x/L) - 1)/(exp(Pe) - 1), Pe = U L/kappa;
+    at Pe = 100 (a boundary layer at the outlet, not resolved), the
+    undershoot of the Galerkin method removed by the SUPG term."""
+    if not _getfem():
+        return
+    flow = [{"type": "slip", "selection": "ymin"}, {"type": "slip", "selection": "ymax"},
+            {"type": "pressure", "selection": "xmax", "value": 0.0}]
+    ends = [{"type": "temperature", "selection": "xmin", "value": 0.0},
+            {"type": "temperature", "selection": "xmax", "value": 1.0}]
+    out = []
+    for Pe, stabilization in ((10, "none"), (100, "none"), (100, "supg_pspg")):
+        m = coupled(flow + [{"type": "velocity", "selection": "xmin", "value": [Pe / 2, 0]}], ends,
+                    stabilization=stabilization, divisions=(16, 8))
+        m["models"][0]["outputs"] = [{"name": "T_int", "expr": "T", "selection": "all"}]
+        out.append((Pe, run(m)))
+    Pe, r = out[0]
+    assert abs(r["quantities"]["T_int"] - (2 / Pe - 2 / (math.exp(Pe) - 1))) < 1e-6
+    assert out[1][1]["min_T"] < -0.1 and out[2][1]["min_T"] > -1e-10
+
+
+def test_boussinesq():
+    """A cavity heated from above (T = y): the fluid at rest, the buoyancy
+    balanced by the pressure, rho beta g (y^2/2 - T_ref y) up to a constant
+    (exact with P3/P2 elements: with P2/P1, a small spurious velocity);
+    the natural convection in a square cavity heated on a side, at Ra = 1e4
+    (de Vahl Davis: the mean Nusselt number 2.243)."""
+    if not _getfem():
+        return
+    m = coupled([{"type": "wall", "selection": "boundary"}],
+                [{"type": "temperature", "selection": "ymin", "value": 0.0},
+                 {"type": "temperature", "selection": "ymax", "value": 1.0}], heat="boussinesq",
+                size=(1.0, 1.0), divisions=(6, 6))
+    m["models"][0]["modules"][0].update(gravity=[0, -2.0], T_ref=0.25)
+    m["models"][0]["variables"][0]["degree"], m["models"][0]["variables"][1]["degree"] = 3, 2   # (p quadratic)
+    r = run(m)
+    p = [2 * (y * y / 2 - 0.25 * y) for y in (0.0, 0.25, 1.0)]       # (its minimum at y = T_ref)
+    assert r["max_velocity"] < 1e-10 and abs(r["max_p"] - r["min_p"] - (max(p) - min(p))) < 1e-10
+    m = M.load(EXAMPLES / "natural_convection.json")
+    next(p for p in m["parameters"] if p["name"] == "n")["value"] = 16
+    q = run(m, "convection")["quantities"]
+    assert abs(q["Nu_hot"] - 2.243) < 0.02 and abs(q["Nu_hot"] - q["Nu_cold"]) < 1e-8
 
 
 def test_cylinder():

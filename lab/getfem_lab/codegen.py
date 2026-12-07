@@ -618,6 +618,24 @@ def _flow_stab(c: Ctx, mod: dict) -> dict | None:
             "pspg": f"Grad_Test_{p}", "graddiv": f"sqr({h})/(4*meshdim*tau_flow)"}
 
 
+def _flow_heat(c: Ctx, mod: dict) -> dict | None:
+    """The heat conduction module convected by the flow (None: none)."""
+    if mod.get("heat", "none") == "none":
+        return None
+    return _heat_of(c)
+
+
+def _flow_forces_of(c: Ctx, mod: dict) -> list[tuple[str, str | None]]:
+    """The volume forces of a flow: (vector expression, region or None: the
+    whole domain), its sources and the buoyancy -rho beta (T - T_ref) g."""
+    out = [(gwfl_vec(src["value"], c.dim), c.rg(src["selection"])) for src in mod["sources"]]
+    heat = _flow_heat(c, mod)
+    if mod.get("heat") == "boussinesq" and heat is not None:
+        out.append((f"(-rho*beta*({heat['variable']} - ({gwfl(mod['T_ref'])})))*{gwfl_vec(mod['gravity'], c.dim)}",
+                    None))
+    return out
+
+
 def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     u, p, md = mod["variable"], mod["pressure"], c.py
     w(f"{md}.add_macro('strain_rate', 'Sym(Grad_{u})')")
@@ -661,8 +679,12 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     _term(c, w, f"2*mu*strain_rate:Grad_Test_{u} - {p}*Div_Test_{u} - Div_{u}*Test_{p}")
     if not stokes:
         _term(c, w, f"rho*(Grad_{u}*{u}).Test_{u}")
-    for src in mod["sources"]:
-        _source(c, w, gwfl_vec(src["value"], dim) + ".Test_" + u, c.rg(src["selection"]))
+    forces = _flow_forces_of(c, mod)
+    if mod.get("heat") == "boussinesq":
+        w("# The buoyancy (Boussinesq): -rho beta (T - T_ref) g, a volume force (the pressure without the "
+          "hydrostatic part)")
+    for f, rg in forces:
+        _source(c, w, f"{f}.Test_{u}", rg)
     st = _flow_stab(c, mod)
     if st is not None:
         # (- grad q: the continuity equation written -div u q, so that the system is symmetric)
@@ -670,9 +692,12 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
         w(f"# Stabilization: {'SUPG, ' if st['supg'] else ''}PSPG (the residual tested by tau (rho (grad v) u "
           "- grad q)), grad-div")
         _term(c, w, f"{weight}.res_flow")
-        for src in mod["sources"]:
-            _source(c, w, f"{weight}.{gwfl_vec(src['value'], dim)}", c.rg(src["selection"]))
+        for f, rg in forces:
+            _source(c, w, f"{weight}.{f}", rg)
         _term(c, w, f"{st['graddiv']}*Div_{u}*Div_Test_{u}")
+    heat = _flow_heat(c, mod)
+    if heat is not None:
+        _flow_heat_setup(c, mod, heat, st, w)
     for j, bc in enumerate(mod["conditions"], start=1):
         rg = c.rg(bc["selection"])
         w("")
@@ -707,6 +732,36 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
         w(f"B = gf.Spmat('empty', 1, {mf}.nbdof())")
         w("B[0, 0] = 1.0")
         w(f"{md}.add_constraint_with_multipliers({p!r}, {lam!r}, B, [0.0])")
+
+
+def _flow_heat_setup(c: Ctx, mod: dict, heat: dict, st: dict | None, w: ScriptWriter) -> None:
+    """The heat conduction of the model convected: rho cp u.grad T; with
+    the stabilization, its SUPG term tau_heat (u.grad w) (its residual),
+    tau_heat = ((2/dt)^2 + (2|u|/h)^2 + 9 (4 kappa/h^2)^2)^(-1/2), kappa
+    = k/(rho cp), h the size of the element over the degree of T."""
+    u, T, md = mod["variable"], heat["variable"], c.py
+    w("")
+    w(f"# The heat convected by the flow: rho cp {u}.grad {T}")
+    _term(c, w, f"rho*cp*({u}.Grad_{T})*Test_{T}")
+    if st is None:
+        return
+    k = int(c.var(T).get("degree", 1))
+    h = "element_size" if k == 1 else f"(element_size/{k})"
+    aniso = heat.get("conductivity") == "anisotropic"
+    kappa = f"{'Trace(k)/meshdim' if aniso else 'k'}/(rho*cp)"
+    timed = c.transient and M.in_time(c.model, c.md, heat)
+    rates = (["4/sqr(timestep)"] if timed else []) + [f"4*Norm_sqr({u})/sqr({h})"]
+    w(f"# SUPG of the heat: tau_heat ({u}.grad w) (residual), tau_heat = ((2/dt)^2 + (2|u|/h)^2 "
+      "+ 9 (4 kappa/h^2)^2)^(-1/2), kappa = k/(rho cp)")
+    tau = f"1/sqrt({' + '.join(rates)} + 9*sqr(4*{kappa}/sqr({h})))"
+    w(f"{md}.add_macro('tau_heat', {tau!r})")
+    res = [f"rho*cp*({('Dot_' + T + ' + ') if timed else ''}{u}.Grad_{T})"]
+    if k >= 2:
+        res.append(f"- Trace(k*Hess_{T})" if aniso else f"- k*Trace(Hess_{T})")
+    weight = f"tau_heat*({u}.Grad_Test_{T})"
+    _term(c, w, f"{weight}*({' '.join(res)})")
+    for src in heat["sources"]:
+        _source(c, w, f"{weight}*({gwfl(src['value'])})", c.rg(src["selection"]))
 
 
 def _closed(mod: dict) -> bool:
@@ -753,13 +808,13 @@ def _flow_forces(c: Ctx, mod: dict, w: ScriptWriter, walls: list[str]) -> None:
         parts.append(f"rho*(Grad_{u}*{u}).phi__f")
     if c.transient and M.in_time(c.model, c.md, mod):
         parts.append(f"rho*Dot_{u}.phi__f")
-    loads = [(gwfl_vec(src["value"], c.dim) + ".phi__f", c.rg(src["selection"])) for src in mod["sources"]]
+    forces = _flow_forces_of(c, mod)
+    loads = [(f"{f}.phi__f", rg or "-1") for f, rg in forces]
     st = _flow_stab(c, mod)
     if st is not None:                       # (the stabilization terms of the momentum equation)
         if st["supg"]:
             parts.append(f"tau_flow*{st['supg']('phi__f')}.res_flow")
-            loads += [(f"tau_flow*{st['supg']('phi__f')}.{gwfl_vec(src['value'], c.dim)}", c.rg(src["selection"]))
-                      for src in mod["sources"]]
+            loads += [(f"tau_flow*{st['supg']('phi__f')}.{f}", rg or "-1") for f, rg in forces]
         parts.append(f"{st['graddiv']}*Div_{u}*Div_phi__f")
     expr = " + ".join(parts)
     for bc in mod["conditions"]:              # (the natural conditions, at the nodes shared with them)

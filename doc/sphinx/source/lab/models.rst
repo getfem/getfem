@@ -28,7 +28,8 @@ A module is a predefined physics acting on variables
 (:ref:`lab-ref-modules`):
 
 ``heat_conduction``
-   stationary heat conduction, of conductivity ``k``; conditions
+   heat conduction, of conductivity ``k`` (convected by the flow of an
+   ``incompressible_flow`` module of the model with its option ``heat``); conditions
    ``temperature``, ``heat_flux``, ``convection``; macro ``q`` (the heat
    flux). With its option ``"conductivity": "anisotropic"``, ``k`` is a
    matrix (see below).
@@ -294,6 +295,27 @@ residual vanishes, and the pressure converges at first order only. The
 stabilization makes the flow somewhat more diffusive on a coarse mesh: on
 the cylinder of the example, the drag coefficient 5.590 with P2/P1, 5.581
 with P2/P2, 5.601 with P1/P1 (for 5.579 without).
+
+The option ``heat`` couples the flow with the ``heat_conduction`` module
+of the same model (its temperature :math:`T`, solved together with the
+flow by Newton's method):
+
+- ``convection``: the heat is carried by the flow (forced convection), the
+  term :math:`\rho c_p\, u\cdot\nabla T` added to the heat equation, its
+  density (that of the fluid, the same data ``rho``) and its heat capacity
+  ``cp`` then needed; with the stabilization of the flow, the heat equation
+  gets its SUPG term too, :math:`\tau_T (u\cdot\nabla w)` times its
+  residual, :math:`\tau_T` as :math:`\tau_M` with the thermal diffusivity
+  :math:`\kappa = k/(\rho c_p)` for :math:`\nu` (the macro ``tau_heat``;
+  the temperature does not then oscillate at the boundary layers that the
+  mesh does not resolve);
+- ``boussinesq``: besides, the buoyancy (natural convection), the volume
+  force :math:`-\rho\beta(T - T_{ref})\,g`, of volumetric thermal
+  expansion coefficient ``beta`` (a property, 1/K), gravity ``gravity``
+  (a vector, :math:`[0, -9.81]` by default, along :math:`-z` in 3D) and
+  reference temperature ``T_ref`` (Boussinesq's approximation: the density
+  varies with the temperature in this term only; the pressure is that
+  without the hydrostatic part :math:`\rho\, g\cdot x`).
 
 ``examples/cylinder_flow.json`` is
 the benchmark 2D-1 of Schäfer and Turek, the flow around a cylinder in a

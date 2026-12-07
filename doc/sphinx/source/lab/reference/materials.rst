@@ -6,7 +6,7 @@
 Built-in material library
 =========================
 
-Built-in material library of getfem\_lab: typical values near 20 °C, in SI units, for prototyping (isotropic, linear; eps\_r: the relative permittivity at low frequency, of the insulators; sigma: the electrical conductivity, of the metals; mu: the dynamic viscosity, of the fluids); check them against a datasheet for a design.
+Built-in material library of getfem\_lab: typical values near 20 °C, in SI units, for prototyping (isotropic, linear; eps\_r: the relative permittivity at low frequency, of the insulators; sigma: the electrical conductivity, of the metals; mu: the dynamic viscosity, beta: the volumetric thermal expansion coefficient, of the fluids; that of the air 1/T, an ideal gas); check them against a datasheet for a design.
 
 .. list-table::
    :header-rows: 1
@@ -22,6 +22,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - eps_r (1)
      - sigma_e (S/m)
      - mu (Pa·s)
+     - beta (1/K)
    * - Aluminium (pure)
      - metals
      - 237
@@ -33,6 +34,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 3.774e+07
      -
+     -
    * - Aluminium alloy 6061-T6
      - metals
      - 167
@@ -41,6 +43,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 2.36e-05
      - 2700
      - 896
+     -
      -
      -
      -
@@ -55,6 +58,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 5.8e+07
      -
+     -
    * - Brass
      - metals
      - 109
@@ -65,6 +69,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 380
      -
      - 1.408e+07
+     -
      -
    * - Structural steel
      - metals
@@ -77,6 +82,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 6.667e+06
      -
+     -
    * - Stainless steel 304
      - metals
      - 16.2
@@ -87,6 +93,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 500
      -
      - 1e+06
+     -
      -
    * - Grey cast iron
      - metals
@@ -99,6 +106,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 1e+06
      -
+     -
    * - Titanium alloy Ti-6Al-4V
      - metals
      - 6.7
@@ -107,6 +115,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 8.6e-06
      - 4430
      - 526
+     -
      -
      -
      -
@@ -121,6 +130,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 1.46e+07
      -
+     -
    * - Lead
      - metals
      - 35
@@ -131,6 +141,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 129
      -
      - 4.854e+06
+     -
      -
    * - Gold
      - metals
@@ -143,6 +154,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 4.464e+07
      -
+     -
    * - Silver
      - metals
      - 429
@@ -153,6 +165,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 235
      -
      - 6.289e+07
+     -
      -
    * - Tungsten
      - metals
@@ -165,6 +178,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      - 1.77e+07
      -
+     -
    * - Alumina (Al2O3)
      - ceramics and glasses
      - 30
@@ -174,6 +188,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 3950
      - 880
      - 9.8
+     -
      -
      -
    * - Silicon
@@ -187,6 +202,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 11.7
      -
      -
+     -
    * - Soda-lime glass
      - ceramics and glasses
      - 1
@@ -196,6 +212,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 2500
      - 840
      - 7
+     -
      -
      -
    * - Fused silica
@@ -209,6 +226,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 3.8
      -
      -
+     -
    * - Epoxy
      - polymers
      - 0.2
@@ -218,6 +236,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 1200
      - 1100
      - 3.6
+     -
      -
      -
    * - Polyethylene (HDPE)
@@ -231,6 +250,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 2.3
      -
      -
+     -
    * - PMMA
      - polymers
      - 0.19
@@ -240,6 +260,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 1180
      - 1460
      - 3.2
+     -
      -
      -
    * - Nylon 6,6
@@ -253,6 +274,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 4
      -
      -
+     -
    * - Natural rubber
      - polymers
      - 0.13
@@ -262,6 +284,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 920
      - 1900
      - 3
+     -
      -
      -
    * - Concrete
@@ -275,6 +298,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 4.5
      -
      -
+     -
    * - Granite
      - construction
      - 2.8
@@ -286,6 +310,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 8
      -
      -
+     -
    * - Pine wood (along the grain)
      - construction
      - 0.12
@@ -294,6 +319,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 5e-06
      - 500
      - 1600
+     -
      -
      -
      -
@@ -308,6 +334,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 80
      -
      - 0.001002
+     - 0.000207
    * - Air (20 °C, 1 atm)
      - fluids
      - 0.0257
@@ -319,6 +346,7 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      - 1
      -
      - 1.81e-05
+     - 0.00343
    * - Glycerol (20 °C)
      - fluids
      -
@@ -330,5 +358,6 @@ Built-in material library of getfem\_lab: typical values near 20 °C, in SI unit
      -
      -
      - 1.41
+     -
 
-Properties: ``k``: thermal conductivity; ``E``: Young's modulus; ``nu``: Poisson's ratio; ``alpha``: thermal expansion coefficient; ``rho``: density; ``cp``: specific heat capacity; ``eps_r``: relative permittivity; ``sigma_e``: electrical conductivity; ``mu``: dynamic viscosity.
+Properties: ``k``: thermal conductivity; ``E``: Young's modulus; ``nu``: Poisson's ratio; ``alpha``: thermal expansion coefficient; ``rho``: density; ``cp``: specific heat capacity; ``eps_r``: relative permittivity; ``sigma_e``: electrical conductivity; ``mu``: dynamic viscosity; ``beta``: volumetric thermal expansion coefficient.
