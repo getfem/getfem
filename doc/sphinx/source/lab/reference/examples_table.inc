@@ -40,6 +40,11 @@
      - box
      - structured
      - pde
+   * - :ref:`cylinder_flow.json <lab-example-cylinder_flow>`
+     - Flow around a cylinder in a channel at Re = 20 (Navier-Stokes, the benchmark 2D-1 of Schäfer and Turek: the drag and lift coefficients 2 F/(rho U² D), 5.5795 and 0.0106, from the force F on the cylinder)
+     - csg 2D
+     - getfem
+     - incompressible_flow
    * - :ref:`flange_2d.json <lab-example-flange_2d>`
      - Flange: a circular array of bolt holes (2D)
      - csg 2D

@@ -390,6 +390,16 @@ def schemes_for(order: int) -> list[str]:
     return ["stationary"] + [k for k, o in SCHEME_ORDER.items() if o in (order, 0)]
 
 
+def variable_schemes(md: dict, u: str) -> list[str]:
+    """The schemes offered to a variable of a model: those of its order,
+    the implicit ones only for a module with a constraint (the pressure of
+    an incompressible flow)."""
+    offered = schemes_for(variable_order(md, u))
+    if any(spec_of(m).get("implicit") and inertia_variable(m) == u for m in md.get("modules", [])):
+        offered = [s for s in offered if not is_explicit({"type": s})]
+    return offered
+
+
 def scheme_with_defaults(sc: dict) -> dict:
     """A scheme with its missing parameters."""
     out = dict(sc)
@@ -416,6 +426,7 @@ PROPERTIES = {
     "cp": ("specific heat capacity", "J/(kg·K)"),
     "eps_r": ("relative permittivity", "1"),
     "sigma_e": ("electrical conductivity", "S/m"),
+    "mu": ("dynamic viscosity", "Pa·s"),
 }
 
 # Saved views of a result field (models[k].graphics): their display settings;
@@ -570,6 +581,43 @@ MODULE_SPECS = {
         "macros": (),
         "exports": {},
     },
+    # The incompressible flow of a Newtonian fluid (Navier-Stokes, or Stokes without the convection):
+    # rho (du/dt + (grad u) u) - div sigma_f = f, div u = 0, sigma_f = -p I + 2 mu D(u); Taylor-Hood
+    # elements (the velocity one degree above the pressure). Walls (no-slip), imposed velocity (an
+    # inlet), slip (u.n = 0: a symmetry), pressure (mu grad u n - p n = -p0 n: an outlet), traction.
+    "incompressible_flow": {
+        "label": "Incompressible flow",
+        "doc": "See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); "
+               "``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = "
+               "-p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector "
+               "in 3D.",
+        "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "velocity"},
+                      "pressure": {"name": "p", "kind": SCALAR, "degree": 1, "label": "pressure",
+                                   "own": True}},
+        "properties": {"rho": "density", "mu": "dynamic viscosity"},
+        "property_defaults": {"rho": 1.0, "mu": 1.0},
+        "inertia": {"order": 1, "variable": "variable", "expr": "rho*Dot_{u}.Test_{u}"},
+        "implicit": True,          # (the pressure has no time derivative: no explicit scheme)
+        "modes": False,            # (no eigenmodes)
+        "options": {"convection": ("navier_stokes", "stokes")},
+        "option_labels": {"convection": {"navier_stokes": "Navier-Stokes: rho (grad u) u",
+                                         "stokes": "none: Stokes (creeping) flow"}},
+        "values": {},
+        "source": VECTOR,
+        "source_label": "f (volume force, N/m³)",
+        "conditions": {
+            "wall": {},
+            "velocity": {"value": VECTOR},
+            "slip": {},
+            "pressure": {"value": SCALAR},
+            "traction": {"value": VECTOR},
+        },
+        "anchoring": ("wall", "velocity", "slip"),
+        "anchoring_message": "without a wall, an imposed velocity or a slip condition, rigid body motions "
+                             "of the fluid are not prevented",
+        "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f"),
+        "exports": {"vorticity": ("vorticity", SCALAR)},
+    },
     # A partial differential equation of a scalar unknown or of a vector one (dim components),
     # of order 0, 1 or 2 in time, in coefficient form,
     #   m d2u/dt2 + d du/dt - div(K grad u + b u - j) + v.grad u + r u = f,
@@ -669,6 +717,8 @@ def spec_of(mod: dict) -> dict:
     """The spec of a module (MODULE_SPECS; a PDE: with its options)."""
     if mod.get("type") == "pde":
         return pde_spec(mod)
+    if mod.get("type") == "incompressible_flow" and mod.get("convection") == "stokes":
+        return dict(MODULE_SPECS["incompressible_flow"], transient_properties=("rho",))
     return MODULE_SPECS.get(mod.get("type"), {})
 
 
@@ -2655,7 +2705,7 @@ def _validate_transient(model, s, where, steps, errors) -> None:
         md = model_by_name(model, name) if name in steps else None
         if md is None or u not in timeable_variables(md):
             continue                    # (a model no longer solved, a variable no longer in time: ignored)
-        offered = schemes_for(variable_order(md, u))
+        offered = variable_schemes(md, u)
         if not isinstance(sc, dict) or sc.get("type", offered[1]) not in offered:
             errors.append(f"{w}.type: {', '.join(offered)} expected")
             continue
@@ -3058,6 +3108,21 @@ def used_properties(model: dict, md: dict, mod: dict) -> list[str]:
             and (p not in spec.get("transient_properties", ()) or timed)]
 
 
+def _validate_flow(md, mod, w, dim, errors) -> None:
+    """An incompressible flow: in 2D or 3D, stable elements (Taylor-Hood:
+    the velocity continuous, of a degree above that of the pressure)."""
+    if dim is not None and dim not in (2, 3):
+        errors.append(f"{w}: an incompressible flow is in 2D or 3D")
+    u = by_name(md.get("variables", []), mod.get("variable", "u"))
+    p = by_name(md.get("variables", []), mod.get("pressure", "p"))
+    if u is not None and p is not None:
+        if u.get("fem", "lagrange") != "lagrange":
+            errors.append(f"{w}.variable: the velocity {u['name']!r} should be continuous (fem \"lagrange\")")
+        elif int(u.get("degree", 1)) <= int(p.get("degree", 1)):
+            errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should be above that of the "
+                          f"pressure {p['name']!r} (Taylor-Hood elements, 2 and 1: equal degrees are unstable)")
+
+
 def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, errors, anchored) -> None:
     mtype = mod.get("type")
     if mtype not in MODULE_SPECS:
@@ -3079,6 +3144,10 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
         if c not in (1, "dim") and c != dim:
             errors.append(f"{w}.variable: a vector unknown of a PDE has the dimension of the space as "
                           f"number of components (\"dim\"), {c!r} given")
+    if mtype == "incompressible_flow":
+        _validate_flow(md, mod, w, dim, errors)
+    if base.get("modes") is False and is_modal(model, md):
+        errors.append(f"{w}: no eigenmodes for the {base['label'].lower()} module (a transient solver instead)")
     if mod.get("joule_heating") == "heat_conduction" and not any(m.get("type") == "heat_conduction"
                                                                 for m in md.get("modules", [])):
         errors.append(f"{w}.joule_heating: the Joule heat is a source of a heat conduction module of the model: "

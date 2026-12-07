@@ -602,6 +602,138 @@ def _elasticity_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
     return ["mf_vm", "von_mises", "'von_mises'"]
 
 
+def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    u, p, md = mod["variable"], mod["pressure"], c.py
+    w(f"{md}.add_macro('strain_rate', 'Sym(Grad_{u})')")
+    w(f"{md}.add_macro('sigma_f', '-{p}*Id(meshdim) + 2*mu*strain_rate')  # the stress of the fluid")
+    if c.dim == 3:
+        w(f"{md}.add_macro('vorticity', '[Grad_{u}(3,2)-Grad_{u}(2,3), Grad_{u}(1,3)-Grad_{u}(3,1), "
+          f"Grad_{u}(2,1)-Grad_{u}(1,2)]')  # curl {u}")
+    else:
+        w(f"{md}.add_macro('vorticity', 'Grad_{u}(2,1)-Grad_{u}(1,2)')  # curl {u} (along z)")
+    if any(bc["type"] == "slip" for bc in mod["conditions"]):
+        w("# Slip conditions use Nitsche's method (GetFEM's penalty: 1/(gamma0*h))")
+        w(f"{md}.add_initialized_data('nitsche_gamma0_f', "
+          f"[1e-2 / np.max(np.abs({md}.interpolation('mu', {c.mf_data})))])")
+
+
+def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    u, p, md, dim = mod["variable"], mod["pressure"], c.py, c.dim
+    stokes = mod.get("convection") == "stokes"
+    w(f"# -div sigma_f{'' if stokes else f' + rho (grad {u}) {u}'} = f, div {u} = 0")
+    _term(c, w, f"2*mu*strain_rate:Grad_Test_{u} - {p}*Div_Test_{u} - Div_{u}*Test_{p}")
+    if not stokes:
+        _term(c, w, f"rho*(Grad_{u}*{u}).Test_{u}")
+    for src in mod["sources"]:
+        _source(c, w, gwfl_vec(src["value"], dim) + ".Test_" + u, c.rg(src["selection"]))
+    for j, bc in enumerate(mod["conditions"], start=1):
+        rg = c.rg(bc["selection"])
+        w("")
+        if bc["type"] == "wall":
+            w(f"# Wall on {bc['selection']}: {u} = 0 (no-slip)")
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg})")
+            c.dirichlet.setdefault(u, []).append((rg, None))
+        elif bc["type"] == "velocity":
+            data = f"{u}_D{i}_{j}"
+            w(f"# Imposed velocity on {bc['selection']}")
+            c.fem_data(w, data, c.mfs[u], gwfl_vec(bc["value"], dim))
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg}, {data!r})")
+            c.dirichlet.setdefault(u, []).append((rg, data))
+        elif bc["type"] == "slip":
+            w(f"# Slip on {bc['selection']}: {u}.n = 0, no tangential stress")
+            w(f"{md}.add_normal_Dirichlet_condition_with_Nitsche_method({c.mim}, {u!r}, 'sigma_f*Normal', "
+              f"'nitsche_gamma0_f', {rg}, 1.0)")
+        elif bc["type"] == "pressure":
+            w(f"# Pressure on {bc['selection']}: mu grad {u} n - {p} n = -p0 n (an outlet, the developed flow "
+              "leaving freely)")
+            _term(c, w, f"-mu*(Grad_{u}'*Normal).Test_{u}", rg)
+            _source(c, w, "-" + gwfl(bc["value"]) + "*(Normal.Test_" + u + ")", rg)
+        elif bc["type"] == "traction":
+            w(f"# Traction on {bc['selection']}: sigma_f.n = g")
+            _source(c, w, gwfl_vec(bc["value"], dim) + ".Test_" + u, rg)
+    if _closed(mod):
+        lam, mf = f"{p}__level", c.mfs[p]
+        w("")
+        w(f"# The velocity imposed on the whole boundary: {p} only defined up to a constant, set to zero at its")
+        w(f"# first node (a multiplier {lam}; a sparse constraint), its mean zero after the solve")
+        w(f"{md}.add_variable({lam!r}, 1)")
+        w(f"B = gf.Spmat('empty', 1, {mf}.nbdof())")
+        w("B[0, 0] = 1.0")
+        w(f"{md}.add_constraint_with_multipliers({p!r}, {lam!r}, B, [0.0])")
+
+
+def _closed(mod: dict) -> bool:
+    """Whether the velocity of a flow is imposed on the whole boundary (no
+    pressure nor traction condition: its pressure up to a constant)."""
+    return bool(mod["conditions"]) and not any(bc["type"] in ("pressure", "traction") for bc in mod["conditions"])
+
+
+def _flow_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    u, p, md, dim = mod["variable"], mod["pressure"], c.py, c.dim
+    mf = c.mfs[u]
+    if _closed(mod):
+        w(f"# {p}: its mean zero")
+        w(f"{md}.set_variable({p!r}, {md}.variable({p!r}) - gf.asm_generic({c.mim}, 0, {p!r}, -1, {md}) "
+          f"/ gf.asm_generic({c.mim}, 0, '1', -1, {md}))")
+    w(f"R['max_velocity'] = float(np.max(np.linalg.norm({md}.variable({u!r}).reshape(-1, {dim}), axis=1)))")
+    w(f"R['min_{p}'] = float({md}.variable({p!r}).min())")
+    w(f"R['max_{p}'] = float({md}.variable({p!r}).max())")
+    rates = [bc["selection"] for bc in mod["conditions"] if bc["type"] in ("velocity", "pressure", "traction")]
+    if rates:
+        w("# The flow rate through the inlets and outlets, int u.n (n: the outward normal)")
+        w("R['flow_rates'] = {}")
+        for sel in dict.fromkeys(rates):
+            w(f"R['flow_rates'][{sel!r}] = float(gf.asm_generic({c.mim}, 0, '{u}.Normal', {c.rg(sel)}, {md}))")
+    walls = [bc["selection"] for bc in mod["conditions"] if bc["type"] in ("wall", "velocity")]
+    if walls:
+        _flow_forces(c, mod, w, list(dict.fromkeys(walls)))
+    deg = max(int(c.var(u).get("degree", 1)) - 1, 0)
+    w(f"mf_vort = gf.MeshFem({c.m}, {1 if dim == 2 else dim})")
+    w(f"mf_vort.set_classical_discontinuous_fem({deg})")
+    w(f"vorticity = {md}.interpolation('vorticity', mf_vort)")
+    return ["mf_vort", "vorticity", "'vorticity'"]
+
+
+def _flow_forces(c: Ctx, mod: dict, w: ScriptWriter, walls: list[str]) -> None:
+    """The force of the fluid on each boundary of imposed velocity, from the
+    momentum equation tested by phi, e_k on its nodes and 0 elsewhere:
+    F_k = -(int sigma_f:grad phi + rho ((grad u) u + du/dt).phi - f.phi
+    - the natural conditions); the slip conditions at the nodes shared
+    with the wall ignored."""
+    u, md, mf = mod["variable"], c.py, c.mfs[mod["variable"]]
+    parts = ["sigma_f:Grad_phi__f"]
+    if mod.get("convection") != "stokes":
+        parts.append(f"rho*(Grad_{u}*{u}).phi__f")
+    if c.transient and M.in_time(c.model, c.md, mod):
+        parts.append(f"rho*Dot_{u}.phi__f")
+    expr = " + ".join(parts)
+    loads = [(gwfl_vec(src["value"], c.dim) + ".phi__f", c.rg(src["selection"])) for src in mod["sources"]]
+    for bc in mod["conditions"]:              # (the natural conditions, at the nodes shared with them)
+        if bc["type"] == "pressure":
+            loads.append((f"mu*(Grad_{u}'*Normal).phi__f - ({gwfl(bc['value'])})*Normal.phi__f",
+                          c.rg(bc["selection"])))
+        elif bc["type"] == "traction":
+            loads.append((gwfl_vec(bc["value"], c.dim) + ".phi__f", c.rg(bc["selection"])))
+    w("# The force of the fluid on each wall, F = -int_Gamma sigma_f n (n: the outward normal of the domain)")
+    w("R['forces'] = {}")
+    w("try:      # (in time: added at the first saved time)")
+    w(f"    {md}.variable('phi__f')")
+    w("except RuntimeError:")
+    w(f"    {md}.add_initialized_fem_data('phi__f', {mf}, np.zeros({mf}.nbdof()))")
+    w(f"for sel in {walls!r}:")
+    w(f"    dofs = {mf}.basic_dof_on_region(RG_{ident(c.mesh)}[sel])")
+    w("    F = []")
+    w(f"    for k in range({c.dim}):")
+    w(f"        phi = np.zeros({mf}.nbdof())")
+    w(f"        phi[dofs[dofs % {c.dim} == k]] = 1.0")
+    w(f"        {md}.set_variable('phi__f', phi)")
+    w(f"        Fk = gf.asm_generic({c.mim}, 0, {expr!r}, -1, {md})")
+    for load, rg in loads:
+        w(f"        Fk -= gf.asm_generic({c.mim}, 0, {load!r}, {rg}, {md})")
+    w("        F.append(-float(Fk))")
+    w("    R['forces'][sel] = F")
+
+
 def _pde_parts(c: Ctx, mod: dict) -> dict:
     """The pieces of a PDE module: its unknown, whether it is a vector, the
     nonzero coefficients among its properties."""
@@ -737,7 +869,8 @@ MODULES = {
     "electric_currents": (_currents_declare, _currents_setup, _currents_post),
     "linear_elasticity": (_elasticity_declare, _elasticity_setup, _elasticity_post),
     "thermal_expansion": (_nothing, _nothing, _nothing),   # written by the elasticity module
-    "pde": (_pde_declare, _pde_setup, _pde_post),
+    "incompressible_flow": (_flow_declare, _flow_setup, _flow_post),
+    "pde":(_pde_declare, _pde_setup, _pde_post),
 }
 
 

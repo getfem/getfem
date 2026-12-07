@@ -1,0 +1,207 @@
+# Copyright (C) 2026 Yves Renard, Konstantinos Poulios.
+#
+# This file is a part of GetFEM
+#
+# GetFEM  is  free software;  you  can  redistribute  it  and/or modify it
+# under  the  terms  of the  GNU  Lesser General Public License as published
+# by  the  Free Software Foundation;  either version 3 of the License,  or
+# (at your option) any later version along with the GCC Runtime Library
+# Exception either version 3.1 or (at your option) any later version.
+# This program  is  distributed  in  the  hope  that it will be useful,  but
+# WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+# or  FITNESS  FOR  A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+# License and GCC Runtime Library Exception for more details.
+# You  should  have received a copy of the GNU Lesser General Public License
+# along  with  this program. If not, see https://www.gnu.org/licenses/.
+
+"""The incompressible flow module: Navier-Stokes and Stokes, Taylor-Hood
+elements; walls, imposed velocity, slip, pressure (outlet), traction; the
+pressure level of a closed cavity; the flow rates, the forces on the
+walls, the vorticity; in time; the flow around a cylinder (the benchmark
+2D-1 of Schäfer and Turek); editing, validation.
+
+    python -m pytest tests/test_flow.py      (or: python tests/test_flow.py)
+"""
+
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from getfem_lab import editing as E, equations, library, model as M, runner  # noqa: E402
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+POISEUILLE = ["4*y*(1-y)", 0]
+
+
+def _getfem():
+    try:
+        import getfem  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def channel(conditions, mu=1.0, convection="navier_stokes", size=(2.0, 1.0), divisions=(8, 4), source=None):
+    """A channel [0, L] x [0, H] (a box: xmin the inlet, xmax the outlet)."""
+    m = M.default_model()
+    dim = len(size)
+    m["geometries"][0]["source"] = {"type": "box", "origin": [0.0] * dim, "size": list(size)}
+    m["meshes"][0]["divisions"] = list(divisions)
+    md = M.new_model("flow", "mesh", "incompressible_flow", dim)
+    mod = md["modules"][0]
+    mod["convection"] = convection
+    mod["properties"]["mu"] = [{"selection": "all", "value": mu}]
+    mod["conditions"] = conditions
+    if source is not None:
+        mod["sources"] = [{"selection": "all", "value": source}]
+    m["models"] = [md]
+    return m
+
+
+def pipe(mu=1.0, convection="navier_stokes"):
+    return channel([{"type": "wall", "selection": "ymin"}, {"type": "wall", "selection": "ymax"},
+                    {"type": "velocity", "selection": "xmin", "value": POISEUILLE},
+                    {"type": "pressure", "selection": "xmax", "value": 0.0}], mu, convection)
+
+
+def run(m, name="flow"):
+    assert M.validate(m) == [], M.validate(m)
+    with tempfile.TemporaryDirectory() as tmp:
+        r = runner.run(m, tmp)
+    assert r.ok, f"{r.error}\n{r.stderr[-3000:]}"
+    return r.results["models"][name]
+
+
+def test_editing_and_validation():
+    m = M.default_model()
+    path = E.do_action(m, (), "add_model:incompressible_flow")
+    md = E.get_at(m, path)
+    assert md["name"] == "flow" and [(v["name"], v["degree"], v.get("components", 1)) for v in md["variables"]] \
+        == [("u", 2, "dim"), ("p", 1, 1)]
+    mod = md["modules"][0]
+    assert (mod["variable"], mod["pressure"], mod["convection"]) == ("u", "p", "navier_stokes")
+    assert "ρ (∇u) u − div σ<sub>f</sub> = f, &nbsp; div u = 0" in equations.equation(m, md, mod)
+    mod["convection"] = "stokes"
+    assert "−div σ<sub>f</sub> = f" in equations.equation(m, md, mod)
+    assert "rho" not in M.used_properties(m, md, mod)            # (Stokes: the density only in time)
+    labels = [f.label for f in E.fields(m, path + ("modules", 0))]
+    assert "mu (dynamic viscosity)" in labels and "f (volume force, N/m³)" in labels
+    bc = E.do_action(m, path + ("modules", 0), "add_bc")
+    f = next(x for x in E.fields(m, bc) if x.key[-1] == "type")
+    assert [k for k, _ in f.choices] == ["wall", "velocity", "slip", "pressure", "traction"]
+    E.apply(m, f, "velocity")
+    assert E.get_at(m, bc)["value"] == [0.0, 0.0]
+    # the module added to a heat model: the pressure a variable of its own
+    heat = m["models"][0]
+    E.do_action(m, ("models", 0, "modules"), "add_module:incompressible_flow")
+    assert [v["name"] for v in heat["variables"]] == ["T", "u", "p"]
+    # validation
+    m = pipe()
+    mod = m["models"][0]["modules"][0]
+    mod["conditions"] = [{"type": "pressure", "selection": "xmax", "value": 0.0}]
+    assert any("rigid body motions of the fluid" in e for e in M.validate(m))
+    m = pipe()
+    m["models"][0]["variables"][1]["degree"] = 2
+    assert any("Taylor-Hood" in e for e in M.validate(m))
+    m = pipe()
+    m["solvers"] = [{"name": "modes", "type": "modal", "steps": ["flow"], "modes": 4}]
+    assert any("no eigenmodes for the incompressible flow module" in e for e in M.validate(m))
+    assert not any(a.startswith("add_module:incompressible_flow") for a, _ in E.actions(m, ("models", 0, "modules")))
+    m = pipe()
+    m["solvers"] = [{"name": "main", "type": "transient", "steps": ["flow"], "time": {"end": 1, "step": 0.1},
+                     "schemes": {"flow/u": {"type": "rk4"}}}]
+    assert any("theta, bdf2 expected" in e for e in M.validate(m))
+    f = next(x for x in E.fields(m, ("solvers", 0)) if x.key[-1] == "type" and "schemes" in x.key)
+    assert [k for k, _ in f.choices] == ["stationary", "theta", "bdf2"]
+    mu = {x["name"]: x["properties"].get("mu") for _, x in library.materials(library.LIBRARY)}
+    assert mu["Water (20 °C)"] == 1.002e-3 and mu["Copper"] is None
+
+
+def test_poiseuille():
+    """The flow between two plates: the parabola 4 y (1 - y) exact (P2), the
+    pressure 8 mu (L - x), the flow rate 2/3; the force on the walls."""
+    if not _getfem():
+        return
+    for convection in ("navier_stokes", "stokes"):
+        r = run(pipe(mu=0.5, convection=convection))
+        assert abs(r["max_velocity"] - 1) < 1e-12 and abs(r["max_p"] - 8) < 1e-10 and abs(r["min_p"]) < 1e-10
+        assert abs(r["flow_rates"]["xmin"] + 2 / 3) < 1e-12 and abs(r["flow_rates"]["xmax"] - 2 / 3) < 1e-12
+        # (the pressure on the bottom wall, -int p dx = -8; the shear 2 mu x 2 less the corner nodes)
+        assert abs(r["forces"]["ymin"][1] + 8) < 0.1 and abs(r["forces"]["ymin"][1] + r["forces"]["ymax"][1]) < 1e-10
+
+
+def test_body_force():
+    """A volume force G along a channel open at both ends: u = G y (1 - y) /
+    (2 mu); the walls hold the whole force, G L H."""
+    if not _getfem():
+        return
+    m = channel([{"type": "wall", "selection": "ymin"}, {"type": "wall", "selection": "ymax"},
+                 {"type": "pressure", "selection": "xmin", "value": 0.0},
+                 {"type": "pressure", "selection": "xmax", "value": 0.0}], mu=0.25, source=[3.0, 0.0])
+    r = run(m)
+    assert abs(r["max_velocity"] - 3 / 8 / 0.25) < 1e-10 and abs(r["max_p"]) < 1e-10
+    assert abs(r["forces"]["ymin"][0] + r["forces"]["ymax"][0] - 3 * 2) < 1e-10
+
+
+def test_cavity_3d_slip():
+    """A closed cavity (the lid moving): the pressure of zero mean; the plane
+    Poiseuille flow in 3D, slip on the side faces (the vorticity a vector)."""
+    if not _getfem():
+        return
+    m = channel([{"type": "wall", "selection": "ymin"}, {"type": "wall", "selection": "xmin"},
+                 {"type": "wall", "selection": "xmax"},
+                 {"type": "velocity", "selection": "ymax", "value": [1, 0]}], convection="stokes",
+                size=(1.0, 1.0), divisions=(8, 8))
+    m["models"][0]["outputs"] = [{"name": "p_mean", "expr": "p", "selection": "all"}]
+    r = run(m)
+    assert abs(r["quantities"]["p_mean"]) < 1e-12 and abs(r["max_velocity"] - 1) < 1e-12
+    assert "flow_rates" in r and r["forces"]["ymax"][0] < 0          # (the fluid holds the lid back)
+    m = channel([{"type": "wall", "selection": "ymin"}, {"type": "wall", "selection": "ymax"},
+                 {"type": "slip", "selection": "zmin"}, {"type": "slip", "selection": "zmax"},
+                 {"type": "velocity", "selection": "xmin", "value": POISEUILLE + [0]},
+                 {"type": "pressure", "selection": "xmax", "value": 0.0}], size=(1.0, 1.0, 0.5),
+                divisions=(2, 2, 1))
+    r = run(m)
+    assert abs(r["max_velocity"] - 1) < 1e-8 and abs(r["max_p"] - 8) < 1e-7
+
+
+def test_transient():
+    """A uniform flow speeding up, u = (t, 0) (slip on the walls): the
+    pressure rho (L - x) du/dt, exact with implicit Euler and BDF2."""
+    if not _getfem():
+        return
+    for scheme in ({"type": "theta", "theta": 1.0}, {"type": "bdf2"}):
+        m = channel([{"type": "slip", "selection": "ymin"}, {"type": "slip", "selection": "ymax"},
+                     {"type": "velocity", "selection": "xmin", "value": ["t", 0]},
+                     {"type": "pressure", "selection": "xmax", "value": 0.0}], divisions=(4, 2))
+        m["models"][0]["modules"][0]["properties"]["rho"] = [{"selection": "all", "value": 3.0}]
+        m["solvers"] = [{"name": "main", "type": "transient", "steps": ["flow"],
+                         "time": {"end": 1.0, "step": 0.25}, "schemes": {"flow/u": scheme}}]
+        md = m["models"][0]
+        assert "ρ ∂u/∂t + (∇u) u" not in equations.equation(m, md, md["modules"][0])
+        assert "ρ (∂u/∂t + (∇u) u)" in equations.equation(m, md, md["modules"][0])
+        r = run(m)
+        assert abs(r["max_velocity"] - 1) < 1e-8 and abs(r["max_p"] - 6) < 1e-6 and abs(r["min_p"]) < 1e-6
+
+
+def test_cylinder():
+    """The flow around a cylinder at Re = 20 (Schäfer and Turek, 2D-1): the
+    drag and lift coefficients 2 F/(rho U^2 D), 5.5795 and 0.0106, from the
+    force on the cylinder (on a coarse mesh)."""
+    if not _getfem():
+        return
+    m = M.load(EXAMPLES / "cylinder_flow.json")
+    next(p for p in m["parameters"] if p["name"] == "h")["value"] = 0.05
+    r = run(m)
+    cd, cl = (500 * f for f in r["forces"]["cylinder"])            # (2/(rho U^2 D) = 500)
+    assert abs(cd - 5.5795) < 0.01 and abs(cl - 0.0106) < 0.002
+    assert abs(r["flow_rates"]["inlet"] + 0.082) < 1e-12 and abs(r["flow_rates"]["outlet"] - 0.082) < 1e-6
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print(name, "ok")

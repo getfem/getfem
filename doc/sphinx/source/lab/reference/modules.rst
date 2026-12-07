@@ -330,6 +330,82 @@ Value ``T_ref``: scalar, default ``0.0``.
 
 Requires a ``linear_elasticity`` module (on its displacement).
 
+.. _lab-ref-module-incompressible_flow:
+
+incompressible_flow: Incompressible flow
+----------------------------------------
+
+See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); ``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = -p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector in 3D.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Variable
+     - Kind
+     - Default name
+     - May be imported
+   * - ``variable``
+     - velocity
+     - vector
+     - ``u``
+     -
+   * - ``pressure``
+     - pressure
+     - scalar
+     - ``p``
+     -
+
+Properties:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Meaning
+     - Unit (SI)
+     - Default
+   * - ``rho``
+     - density
+     - kg/m³
+     - ``1.0``
+   * - ``mu``
+     - dynamic viscosity
+     - Pa·s
+     - ``1.0``
+
+Option ``convection``: ``navier_stokes``, ``stokes``.
+
+Sources: vector values per domain selection.
+
+Conditions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Values
+     - Fixes the solution
+   * - ``wall``
+     - none
+     - yes
+   * - ``velocity``
+     - ``value`` (vector)
+     - yes
+   * - ``slip``
+     - none
+     - yes
+   * - ``pressure``
+     - ``value`` (scalar)
+     -
+   * - ``traction``
+     - ``value`` (vector)
+     -
+
+Macros: ``strain_rate``, ``sigma_f``, ``vorticity``, ``nitsche_gamma0_f``.
+
+Exported fields: ``vorticity`` (scalar).
+
 .. _lab-ref-module-pde:
 
 pde: PDE (coefficient or general form)

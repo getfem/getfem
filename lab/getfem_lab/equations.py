@@ -42,7 +42,7 @@ def _v(value) -> str:
 def equation(model: dict, md: dict, mod: dict) -> str:
     """The equation solved by a module and its data, as HTML."""
     fn = {"heat_conduction": _heat, "linear_elasticity": _elasticity, "electrostatics": _electrostatics,
-          "electric_currents": _currents,
+          "electric_currents": _currents, "incompressible_flow": _flow,
           "thermal_expansion": _expansion, "pde": _pde}.get(mod.get("type"))
     return fn(model, md, mod) if fn else ""
 
@@ -129,6 +129,19 @@ def _elasticity(model: dict, md: dict, mod: dict) -> str:
                    "σ = λ tr(ε) I + 2μ ε" + (" − β α (T − T<sub>ref</sub>) I" if expansion else "")
                    + f", &nbsp; ε = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2",
                    f"λ, μ: from E and ν{plane}"])
+
+
+def _flow(model: dict, md: dict, mod: dict) -> str:
+    u, p = html.escape(mod.get("variable", "u")), html.escape(mod.get("pressure", "p"))
+    inertia = [f"∂{u}/∂t"] if M.in_time(model, md, mod) else []
+    if mod.get("convection", "navier_stokes") == "navier_stokes":
+        inertia.append(f"({NABLA}{u}) {u}")
+    rate = inertia[0] if len(inertia) == 1 else f"({' + '.join(inertia)})"
+    lhs = (f"ρ {rate} − " if inertia else "−") + f"{DIV} σ<sub>f</sub>"
+    return _time(model, md, mod) + _block([
+        f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
+        f"σ<sub>f</sub> = −{p} I + 2μ D({u}) (sigma_f), &nbsp; D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 "
+        "(strain_rate)"])
 
 
 def _expansion(model: dict, md: dict, mod: dict) -> str:

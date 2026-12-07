@@ -51,6 +51,10 @@ A module is a predefined physics acting on variables
    :math:`-\mathrm{div}(\sigma \nabla V) = Q_j`, of electrical
    conductivity ``sigma_e``; its option ``joule_heating`` heats a heat
    conduction module of the model (see below).
+``incompressible_flow``
+   the velocity ``u`` and the pressure ``p`` of an incompressible
+   Newtonian fluid (Navier-Stokes, or Stokes), of density ``rho`` and
+   dynamic viscosity ``mu`` (see below).
 ``pde``
    a partial differential equation of a scalar or vector unknown, in
    coefficient or general form, of order 0, 1 or 2 in time (see below).
@@ -200,6 +204,72 @@ temperature is then a variable of the model: the conductivity may depend on
 it, ``sigma0/(1 + alpha_R*(T - T0))`` for instance (the resistivity of a
 metal increasing linearly), the problem being then solved by Newton's
 method. ``examples/busbar_joule.json`` heats a copper bar.
+
+.. _lab-models-flow:
+
+Incompressible flow module
+--------------------------
+
+The ``incompressible_flow`` module computes the velocity :math:`u` and the
+pressure :math:`p` of an incompressible Newtonian fluid,
+
+.. math::
+
+   \rho\left(\frac{\partial u}{\partial t} + (\nabla u)\,u\right)
+   - \mathrm{div}\,\sigma = f, \qquad \mathrm{div}\,u = 0, \qquad
+   \sigma = -p I + 2\mu D(u), \quad D(u) = \frac{\nabla u + \nabla u^T}{2},
+
+of density ``rho`` (kg/m³) and dynamic viscosity ``mu`` (Pa·s; the fluids
+of the library give both), the volume force :math:`f` its source (N/m³,
+:math:`\rho g` for the gravity). With ``"convection": "stokes"``, the
+convection term :math:`(\nabla u)\,u` is left out: a creeping flow, a
+linear problem, the density then only needed in time; otherwise (the
+default, ``navier_stokes``) the problem is solved by Newton's method. The
+module acts on two variables of the model, created with it: the velocity
+(``variable``, a vector of degree 2) and the pressure (``pressure``, a
+scalar of degree 1): the Taylor-Hood elements, stable (the degree of the
+velocity must be above that of the pressure). The macros ``strain_rate``
+(:math:`D(u)`), ``sigma_f`` (:math:`\sigma`) and ``vorticity`` (the curl of
+:math:`u`, a scalar in 2D, a vector in 3D, exported) can be used in the
+expressions. Its conditions:
+
+- ``wall``: :math:`u = 0` (no-slip);
+- ``velocity``: an imposed velocity (an inlet, a moving wall); an
+  expression of the coordinates and of the time, ``[4*Um*y*(H-y)/sqr(H), 0]``
+  for a parabolic profile;
+- ``slip``: :math:`u\cdot n = 0` without tangential stress (a plane of
+  symmetry, a free surface that does not move), imposed by Nitsche's method;
+- ``pressure``: an outlet, :math:`\mu \nabla u\, n - p n = -p_0 n`
+  (the "do-nothing" condition: a developed flow leaves the domain unchanged,
+  the Poiseuille flow being exact);
+- ``traction``: an imposed stress vector, :math:`\sigma n = g`.
+
+A boundary without condition is a ``traction`` with :math:`g = 0`. When
+the velocity is imposed on the whole boundary (a closed cavity), the
+pressure is only defined up to a constant: the script then fixes it at a
+node (a multiplier of a single node: the mean as a constraint would fill
+the factorization of the matrix), then sets its mean to zero after the
+solve. The results give the maximum velocity, the extreme
+pressures, the flow rate :math:`\int_\Gamma u\cdot n` through each
+boundary of imposed velocity, pressure or traction (``flow_rates``,
+positive when leaving), and the force of the fluid on each boundary of
+imposed velocity (``forces``, :math:`-\int_\Gamma \sigma n`, a vector),
+computed as the charges of the electrostatics module from the momentum
+equation tested by the functions equal to :math:`e_k` on its nodes (much
+more accurate than the stress integrated on the boundary; at a node shared
+with another boundary of imposed velocity, the force is split between both).
+
+In time (a transient solver), the velocity has a time derivative of the
+first order, the pressure none: the implicit schemes only (theta-method,
+BDF2). The Newton iterations start from the solution of the previous step;
+a stationary Navier-Stokes flow, from zero: at higher Reynolds numbers, a
+transient solver run up to the steady state helps them converge. No stabilization is applied yet: the
+mesh must resolve the boundary layers. ``examples/cylinder_flow.json`` is
+the benchmark 2D-1 of Schäfer and Turek, the flow around a cylinder in a
+channel at :math:`Re = 20`: its drag and lift coefficients
+:math:`2F/(\rho U^2 D)` (500 times the components of the force on the
+cylinder), 5.5795 and 0.0106, within :math:`10^{-3}` on the mesh of the
+example.
 
 .. _lab-models-pde:
 

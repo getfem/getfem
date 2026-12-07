@@ -319,6 +319,26 @@ the hole, concentrated at its rim. Its graphic ``T`` shows the temperature
 with two layers: the arrows of the current density, going round the hole, and
 the equipotentials (isolines of ``V``) bent by it.
 
+.. _lab-example-cylinder_flow:
+
+Flow around a cylinder (``cylinder_flow.json``)
+-----------------------------------------------
+
+The benchmark 2D-1 of Schäfer and Turek: a channel of length ``L`` = 2.2 m
+and height ``H`` = 0.41 m, a cylinder of diameter ``D`` = 0.1 m slightly
+off its axis, a parabolic inflow of maximum velocity ``Um`` = 0.3 m/s
+(mean ``U`` = 0.2 m/s), a fluid of density :math:`\rho` = 1 kg/m³ and of
+viscosity ``mu0`` = 0.001 Pa·s: :math:`Re = \rho UD/\mu = 20`, a steady
+flow. The
+``incompressible_flow`` module (Navier-Stokes, Taylor-Hood elements on a
+mesh of the |gf| mesher, refined on the cylinder by a local size) has
+walls on the sides of the channel and on the cylinder, the velocity
+imposed at the inlet and a ``pressure`` outlet; Newton's method converges in
+5 iterations. The force on the cylinder (``forces``) gives the drag and lift
+coefficients :math:`2F/(\rho U^2 D)`, 5.579 and 0.0105, for the reference
+values 5.5795 and 0.0106. Its graphics: the velocity with the isobars, the
+vorticity; its plot: the pressure along the axis of the cylinder.
+
 .. _lab-example-tuning_fork:
 
 Tuning fork (``tuning_fork.json``)

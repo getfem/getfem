@@ -33,6 +33,7 @@ LAB_TESTS =                                     \
     tests/test_elasticity.py                    \
     tests/test_electrostatics.py                \
     tests/test_electric_currents.py             \
+    tests/test_flow.py                          \
     tests/test_modal.py                         \
     tests/test_ellipse.py                       \
     tests/test_ellipsoid.py                     \

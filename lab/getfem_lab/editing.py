@@ -1814,7 +1814,7 @@ def fields(model: dict, path: Path) -> list[Field]:
                     order = M.variable_order(md, u)
                     sc = s.get("schemes", {}).get(key) or M.default_scheme(order)
                     out.append(Field(path + ("schemes", key, "type"), f"Scheme of {u} ({name})", "choice",
-                                     tuple((k, M.SCHEMES[k]) for k in M.schemes_for(order)), op="scheme_type",
+                                     tuple((k, M.SCHEMES[k]) for k in M.variable_schemes(md, u)), op="scheme_type",
                                      help="The time scheme of the variable: stationary (no time derivative, "
                                           "the equation solved at each time), or a scheme of the order of its "
                                           "time derivative" + (" (theta-method, BDF2; explicit: RK2, RK4)"
@@ -3346,10 +3346,12 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
     elif rest == ("modules",):
         present = {m.get("type") for m in md.get("modules", [])}
         macros = {x for m in md.get("modules", []) for x in M.spec_of(m).get("macros", ())}
+        modal = M.is_modal(model, md)
         out += [(f"add_module:{t}", f"Add {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
-                if (t not in present or s.get("several")) and not macros & set(s["macros"])]
+                if (t not in present or s.get("several")) and not macros & set(s["macros"])
+                and not (modal and s.get("modes") is False)]
         # (one module of each type per model, PDE: several; nor two of the same macros: electrostatics
-        # and electric currents, E_field)
+        # and electric currents, E_field; nor a flow in a model of eigenmodes)
     elif rest == ("terms",):
         out.append(("add_term", "Add a term"))
     elif rest == ("conditions",):
@@ -3731,7 +3733,8 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         mtype = action.split(":", 1)[1] or None
         models = model.setdefault("models", [])
         base = {"heat_conduction": "heat", "linear_elasticity": "mechanics",
-                "electrostatics": "electrostatics", "electric_currents": "currents"}.get(mtype, "model")
+                "electrostatics": "electrostatics", "electric_currents": "currents",
+                "incompressible_flow": "flow"}.get(mtype, "model")
         mname = unique_name(name or base, [m.get("name") for m in models])
         if not model.get("meshes"):
             raise ValueError("a model is on a mesh: add a geometry and a mesh first")
@@ -3787,7 +3790,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
                 (imports if v.get("import") else [])        # (a new PDE: a new unknown)
             if v["name"] in same or (v["name"] in imports and v.get("import")):
                 names[role] = v["name"]
-            elif same and role != "variable":
+            elif same and role != "variable" and not v.get("own"):     # (the pressure: its own variable)
                 names[role] = same[0]
             else:                            # a new variable
                 vname = unique_name(v["name"], _names_in(model, md))
