@@ -1841,7 +1841,11 @@ def fields(model: dict, path: Path) -> list[Field]:
             out += [Field(path + ("time", "start"), "Start time", "value"),
                     Field(path + ("time", "end"), "End time", "value"),
                     Field(path + ("time", "step"), "Time step", "value"),
-                    Field(path + ("save", "every"), "Save every (steps)", "int"),
+                    Field(path + ("save", "every"), "Save every (steps)", "int",
+                          help="The fields (a VTU file each) and the scalar results every n steps"),
+                    Field(path + ("save", "series"), "Curves every (steps)", "int",
+                          help="The scalar results in time (outputs, extrema, forces...: the curves) every n "
+                               "steps, more often than the fields; empty: with them"),
                     Field(path + ("coupling",), "Coupling at each step", "choice",
                           (("sequence", "the models in turn"), ("staggered", "staggered iterations")),
                           op="solver_type")]

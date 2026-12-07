@@ -187,6 +187,11 @@ def test_transient():
         assert "ρ (∂u/∂t + (∇u) u)" in equations.equation(m, md, md["modules"][0])
         r = run(m)
         assert abs(r["max_velocity"] - 1) < 1e-8 and abs(r["max_p"] - 6) < 1e-6 and abs(r["min_p"]) < 1e-6
+        S = r["series"]                   # (the forces by selection, as series: on the inlet, -rho L du/dt)
+        assert len(S["forces.xmin.x"]) == 5 and abs(S["forces.xmin.x"][-1] + 6) < 1e-6
+    m["solvers"][0]["save"] = {"every": 2, "series": 1}          # (the fields every 2 steps, the curves at each)
+    S = run(m)["series"]
+    assert len(S["t"]) == len(S["forces.xmin.x"]) == 5 and S["t_vtu"] == [0.0, 0.5, 1.0] and len(S["vtu"]) == 3
 
 
 def test_stabilization():
@@ -317,6 +322,19 @@ def test_boussinesq():
     next(p for p in m["parameters"] if p["name"] == "n")["value"] = 16
     q = run(m, "convection")["quantities"]
     assert abs(q["Nu_hot"] - 2.243) < 0.02 and abs(q["Nu_hot"] - q["Nu_cold"]) < 1e-8
+
+
+def test_cylinder_wake():
+    """The von Kármán vortex street (its first steps only): the force on the
+    cylinder at each step, the fields every 5 steps."""
+    if not _getfem():
+        return
+    m = M.load(EXAMPLES / "cylinder_wake.json")
+    next(p for p in m["parameters"] if p["name"] == "h")["value"] = 0.08
+    m["solvers"][0]["time"]["end"] = 0.1
+    S = run(m)["series"]
+    assert len(S["forces.cylinder.y"]) == 11 and len(S["vtu"]) == len(S["t_vtu"]) == 3
+    assert 0 < S["forces.cylinder.x"][-1] < 1
 
 
 def test_cylinder():

@@ -202,7 +202,7 @@ them at least (parse_step, step_models).
 Transient solver: {"name", "type": "transient", "steps": [model names],
 "time": {"start": 0, "end", "step"}, "coupling": "sequence" | "staggered"
 (then "max_iter", "tolerance", "relaxation": iterations at each time step),
-"save": {"every": n}, "schemes": {"model/variable": scheme}}. The models are
+"save": {"every": n[, "series": m]}, "schemes": {"model/variable": scheme}}. The models are
 solved at each time step, in turn. The solver chooses the time scheme of
 each variable which may have a time derivative (that of a module with one,
 MODULE_SPECS[...]["inertia"]: rho*cp*Dot_T*Test_T for the heat), keyed by
@@ -2729,6 +2729,8 @@ def _validate_transient(model, s, where, steps, errors) -> None:
         errors.append(f"{where}.save: {{'every': n}} expected")
     else:
         _check_int(save.get("every", 1), 1, 10 ** 9, f"{where}.save.every", errors)
+        if "series" in save:
+            _check_int(save["series"], 1, 10 ** 9, f"{where}.save.series", errors)
     schemes = s.get("schemes", {})
     if not isinstance(schemes, dict):
         errors.append(f"{where}.schemes: {{'model/variable': scheme}} expected")

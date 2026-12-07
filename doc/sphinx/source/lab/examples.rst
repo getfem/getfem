@@ -339,6 +339,34 @@ coefficients :math:`2F/(\rho U^2 D)`, 5.579 and 0.0105, for the reference
 values 5.5795 and 0.0106. Its graphics: the velocity with the isobars, the
 vorticity; its plot: the pressure along the axis of the cylinder.
 
+.. _lab-example-cylinder_wake:
+
+Von Kármán vortex street (``cylinder_wake.json``)
+-------------------------------------------------
+
+.. image:: images/cylinder_wake.png
+   :width: 100%
+   :alt: The vorticity behind the cylinder: the vortices shed alternately
+
+The benchmark 2D-2 of Schäfer and Turek: the channel and the cylinder of
+``cylinder_flow.json``, a faster inflow (``Um`` = 1.5 m/s, a mean velocity
+``U`` = 1 m/s): :math:`Re = 100`, an unsteady flow. Vortices are shed
+alternately from both sides of the cylinder, a periodic wake. The transient
+solver goes from the fluid at rest to :math:`t` = 6 s by steps of 0.01 s
+(BDF2, the inflow imposed from the start; Newton's method, 3 iterations a
+step), on a mesh refined on the cylinder and in its wake (local sizes on
+the cylinder and on a domain selection ``wake``): about 15 minutes. It
+saves the fields every 5 steps (the vorticity, to be animated with the
+slider of the times) and the curves at each step (``"save": {"every": 5,
+"series": 1}``): among them, the force on the cylinder
+(``forces.cylinder.x``, ``forces.cylinder.y``), 20 times the drag and lift
+coefficients :math:`2F/(\rho U^2 D)`. The shedding grows from
+:math:`t \approx` 1.5 s (the asymmetry of the cylinder in the channel starts it)
+and is nearly periodic from 5 s: then the drag coefficient oscillates up to 3.215 (reference: 3.22 to 3.24),
+the lift coefficient between −0.985 and 0.955 (its maximum: 0.99 to 1.01),
+at a frequency :math:`f` giving the Strouhal number :math:`St = fD/U` =
+0.297 (0.295 to 0.305), the drag at twice that frequency.
+
 .. _lab-example-natural_convection:
 
 Natural convection in a cavity (``natural_convection.json``)

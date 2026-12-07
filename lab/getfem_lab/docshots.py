@@ -210,6 +210,15 @@ def anisotropic(win):
     win.select((E.RESULTS, "heat", "T"))
 
 
+def cylinder_wake(win):
+    """The von Kármán vortex street: the vorticity at the last time (a
+    computation of some minutes)."""
+    win.compute()
+    _wait(lambda: win.results is not None and not win.jobs.running, timeout=3600.0)
+    win.log.clear()
+    win.select((E.RESULTS, "flow", "vorticity"))
+
+
 def work_plane(win):
     """A boss put on the top face of the block: its profile drawn on the
     section of the block."""
@@ -300,6 +309,7 @@ SHOTS = {
     "curve.png": ("heated_wire.json", curve),
     "results.png": ("plate_hole_tension.json", results),
     "anisotropic.png": ("anisotropic_plate.json", anisotropic),
+    "cylinder_wake.png": ("cylinder_wake.json", cylinder_wake),
 }
 
 

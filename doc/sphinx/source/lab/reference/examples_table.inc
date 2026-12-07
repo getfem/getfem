@@ -45,6 +45,11 @@
      - csg 2D
      - getfem
      - incompressible_flow
+   * - :ref:`cylinder_wake.json <lab-example-cylinder_wake>`
+     - Von Kármán vortex street behind a cylinder at Re = 100 (Navier-Stokes in time, the benchmark 2D-2 of Schäfer and Turek: the drag and lift coefficients 2 F/(rho U² D) at most 3.23 and 1.0, the Strouhal number 0.30)
+     - csg 2D
+     - getfem
+     - incompressible_flow
    * - :ref:`flange_2d.json <lab-example-flange_2d>`
      - Flange: a circular array of bolt holes (2D)
      - csg 2D

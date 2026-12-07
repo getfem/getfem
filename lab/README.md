@@ -321,7 +321,7 @@ itself (`app/qtplotter.py`) needs a real display.
 | `tests/test_elasticity.py` | 11 linear elasticity cases |
 | `tests/test_electrostatics.py` | the electrostatics: plates, charges, floating conductor, coaxial cable |
 | `tests/test_electric_currents.py` | the electric currents: strip, terminal, Joule heating (exact parabola, conductivity depending on the temperature), busbar |
-| `tests/test_flow.py` | the incompressible flow: Poiseuille (exact), volume force, stabilization, heat convected, Boussinesq, cavity, 3D with slip, in time, the flow around a cylinder |
+| `tests/test_flow.py` | the incompressible flow: Poiseuille (exact), volume force, stabilization, heat convected, Boussinesq, cavity, 3D with slip, in time (the forces as curves, saved more often than the fields), the flow around a cylinder |
 | `tests/test_modal.py` | the modal solver: decay rates of the heat, membrane, cantilever (Euler-Bernoulli, effective masses), free beam, after a static solver, tuning fork |
 | `tests/test_gwfl.py` | GWFL check: errors located on the right field, explained |
 | `tests/test_geometry2d.py` | boundary pieces, `edges` selections on the mesh, evaluation of selections |
@@ -347,7 +347,7 @@ itself (`app/qtplotter.py`) needs a real display.
 | `tests/test_polygon.py` | polygons: geometry, format, table, handles, drawing, mesh, solve |
 | `tests/test_geometry3d.py` | extrusion and revolution: format, editing, preview, mesh |
 | `tests/test_splines.py` | curved sides of polygons: geometry, format, meshers, 3D profiles, export, editing, table |
-| `examples/` | heated plate (box), plate with a heated hole (CSG, two meshes), plate with a hole in tension (elasticity, symmetry), plate with a conductive inclusion (two materials on regions), heated plate that expands (two models in sequence), L-shaped bracket (polygon), 3D block with a hole, extruded heat sink, pulley (revolution), convection-diffusion (PDE module, SUPG), membrane waves (PDE module of order 2 in time), coaxial cable (electrostatics), copper busbar (electric currents heating a heat conduction module), flow around a cylinder (Navier-Stokes), natural convection in a cavity (Boussinesq), tuning fork (modal analysis) |
+| `examples/` | heated plate (box), plate with a heated hole (CSG, two meshes), plate with a hole in tension (elasticity, symmetry), plate with a conductive inclusion (two materials on regions), heated plate that expands (two models in sequence), L-shaped bracket (polygon), 3D block with a hole, extruded heat sink, pulley (revolution), convection-diffusion (PDE module, SUPG), membrane waves (PDE module of order 2 in time), coaxial cable (electrostatics), copper busbar (electric currents heating a heat conduction module), flow around a cylinder (Navier-Stokes), von Kármán vortex street (in time), natural convection in a cavity (Boussinesq), tuning fork (modal analysis) |
 
 ## Geometry, selections, meshes
 

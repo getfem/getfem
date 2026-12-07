@@ -749,6 +749,9 @@ class MainWindow(QMainWindow):
         if not series or self.time_index is None or len(series.get("t", [])) < 2:
             return mr
         k = min(self.time_index, len(series["t"]) - 1)
+        if series.get("t_vtu"):                          # (the scalars more often: those of the fields' time)
+            t = series["t_vtu"][min(self.time_index, len(series["t_vtu"]) - 1)]
+            k = min(range(len(series["t"])), key=lambda j: abs(series["t"][j] - t))
         out = dict(mr)
         if series.get("labels"):                         # (a mode)
             out["mode"] = series["labels"][k]
@@ -1874,7 +1877,8 @@ class MainWindow(QMainWindow):
             self.result_fields[mname] = self._read_fields(file)
             series = mr.get("series", {})
             if len(series.get("vtu", [])) > 1:
-                self.result_series[mname] = [(t, workdir / f) for t, f in zip(series["t"], series["vtu"])]
+                self.result_series[mname] = [(t, workdir / f) for t, f in
+                                             zip(series.get("t_vtu", series["t"]), series["vtu"])]
                 if series.get("labels"):                 # (the modes: the first one shown first)
                     self.result_labels[mname] = list(series["labels"])
                     self.time_index = 0

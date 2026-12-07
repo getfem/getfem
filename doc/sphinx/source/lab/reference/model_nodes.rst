@@ -446,7 +446,10 @@ Transient global solver
      - number or GWFL expression
    * - Save every (steps)
      - ``save.every``
-     - integer
+     - integer. The fields (a VTU file each) and the scalar results every n steps
+   * - Curves every (steps)
+     - ``save.series``
+     - integer. The scalar results in time (outputs, extrema, forces...: the curves) every n steps, more often than the fields; empty: with them
    * - Coupling at each step
      - ``coupling``
      - one of ``sequence`` (the models in turn), ``staggered`` (staggered iterations)

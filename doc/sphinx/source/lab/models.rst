@@ -322,7 +322,8 @@ the benchmark 2D-1 of Schäfer and Turek, the flow around a cylinder in a
 channel at :math:`Re = 20`: its drag and lift coefficients
 :math:`2F/(\rho U^2 D)` (500 times the components of the force on the
 cylinder), 5.5795 and 0.0106, within :math:`10^{-3}` on the mesh of the
-example.
+example. ``examples/cylinder_wake.json``, the benchmark 2D-2, is the
+same flow at :math:`Re = 100`, in time: the von Kármán vortex street.
 
 .. _lab-models-pde:
 
@@ -619,9 +620,12 @@ difficulty, in one model or in coupled ones.
 - The time step is the same for all the variables of a solver.
 - The results are saved every ``save.every`` steps and at the end: a |vtu|
   file each (``heat_00005.vtu``...), a ParaView collection ``heat.pvd``,
-  and the scalar results (outputs, extrema) as series of the saved times
-  (``series`` in the results); the final values are those shown as for a
-  stationary model.
+  and the scalar results (outputs, extrema, and those given per selection:
+  the forces of a flow, ``forces.cylinder.x``...) as series of the saved
+  times (``series`` in the results, curves in the window); the final values
+  are those shown as for a stationary model. A model without |vtu| file
+  (``"vtu": null``) saves its series without the fields, at every step
+  with ``"save": {"every": 1}``.
 
 See ``examples/plate_heating.json`` and ``examples/beam_vibration.json``.
 

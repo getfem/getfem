@@ -1696,7 +1696,7 @@ def write_pvd(name, series):
     """A ParaView collection of the VTU files of a series (their times)."""
     with open(name, 'w', encoding='utf-8') as f:
         f.write('<?xml version="1.0"?>\\n<VTKFile type="Collection" version="0.1">\\n<Collection>\\n')
-        for t, vtu in zip(series['t'], series['vtu']):
+        for t, vtu in zip(series.get('t_vtu', series['t']), series['vtu']):
             f.write(f'  <DataSet timestep="{t!r}" part="0" file="{vtu}"/>\\n')
         f.write('</Collection>\\n</VTKFile>\\n')
 
@@ -1993,6 +1993,7 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     t0, t1, dt = M.time_values(model, solver)
     n = max(1, int(round((t1 - t0) / dt)))
     every = int(solver["save"]["every"])
+    often = int(solver["save"].get("series", every))       # (the scalar results, more often than the fields)
     cs = [c for c in ctxs if c.md["name"] in M.step_models(solver)]
     by = {c.md["name"]: c for c in ctxs}
     w(f"T_START, T_END, N_STEPS = {t0!r}, {t1!r}, {n}   # time step {(t1 - t0) / n!r}")
@@ -2041,7 +2042,8 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     if not lines:
         w("    pass")
     w("")
-    w("SERIES = {" + ", ".join(f"{c.md['name']!r}: {{'t': [], 'vtu': []}}" for c in cs) + "}")
+    times = ", 't_vtu': []" if often != every else ""            # (the times of the fields)
+    w("SERIES = {" + ", ".join(f"{c.md['name']!r}: {{'t': [], 'vtu': []{times}}}" for c in cs) + "}")
     post = []                    # the coefficients giving the derivatives at the saved time (after shift)
     for c in cs:
         for u, sc in c.schemes.items():
@@ -2059,8 +2061,8 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     if mems:     # (the acceleration of the scheme: at first order; its memory, M^-1 G: at second order)
         w("# at a saved time, Dot2_u of an explicit generalized-alpha: its memory (the acceleration at t)")
         w("MEMORIES = [" + ", ".join(f"({py}, {u!r})" for py, u in mems) + "]")
-    w("def save(k, t):")
-    w('    """The results at a saved time: the fields (a VTU file each), the scalars."""')
+    w("def save(k, t, fields=True):")
+    w('    """The results at a saved time: the fields (a VTU file each, if fields), the scalars."""')
     if post:
         w("    kept = [(md, name, md.variable(name)) for md, name, _ in AT_SAVE]")
         w("    for md, name, value in AT_SAVE:")
@@ -2072,17 +2074,27 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     for c in cs:
         name = c.md["name"]
         stem = Path(c.md["vtu"]).stem if c.md.get("vtu") else None
-        vtu = f"f'{stem}_{{k:05d}}.vtu'" if stem else "None"
+        vtu = f"f'{stem}_{{k:05d}}.vtu' if fields else None" if stem else "None"
         w(f"    post_{ident(name)}({vtu})")
         if c.md.get("plots"):     # (a time listed: the nearest saved one, within half the saving interval)
-            w(f"    plot_{ident(name)}(t, k == N_STEPS, {0.5 * every * (t1 - t0) / n!r})")
+            w(f"    plot_{ident(name)}(t, k == N_STEPS, {0.5 * every * (t1 - t0) / n!r}, fields)")
         w(f"    R, S = results['models'][{name!r}], SERIES[{name!r}]")
         w("    S['t'].append(t)")
         if stem:
-            w("    S['vtu'].append(R['vtu'])")
+            w("    if fields:")
+            w("        S['vtu'].append(R['vtu'])")
+            if often != every:
+                w("        S['t_vtu'].append(t)")
         w("    for key, value in list(R.items()) + [(q, v) for q, v in R.get('quantities', {}).items()]:")
         w("        if isinstance(value, float) and key not in ('time_s', 'relative_residual'):")
         w("            S.setdefault(key, []).append(value)")
+        w("        elif isinstance(value, dict) and key != 'quantities':   # (by selection: forces.cylinder.x)")
+        w("            for sel, v in value.items():")
+        w("                if isinstance(v, float):")
+        w("                    S.setdefault(f'{key}.{sel}', []).append(v)")
+        w("                elif isinstance(v, list) and all(isinstance(x, float) for x in v):")
+        w("                    for axis, x in zip('xyz', v):")
+        w("                        S.setdefault(f'{key}.{sel}.{axis}', []).append(x)")
     if post:
         w("    for md, name, value in kept:")
         w("        md.set_variable(name, value)")
@@ -2145,8 +2157,12 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
         w("if not results['solver']['converged']:")
         w("    results['warnings'][-1] += f' (at t = {t:g})'")
     w("shift(k)")
-    w(f"if k % {every} == 0 or k == N_STEPS:")
-    w("    save(k, t)")
+    if often != every:
+        w(f"if k % {every} == 0 or k % {often} == 0 or k == N_STEPS:")
+        w(f"    save(k, t, k % {every} == 0 or k == N_STEPS)")
+    else:
+        w(f"if k % {every} == 0 or k == N_STEPS:")
+        w("    save(k, t)")
     w.indent = ""
     w(f"results['solver'] = {{'name': {solver['name']!r}, 'type': 'transient', 'steps': N_STEPS, "
       f"'start': T_START, 'end': T_END}}")
@@ -2223,11 +2239,12 @@ def _initial_accelerations(c: Ctx, by: dict, w: ScriptWriter) -> None:
 
 
 def _plots(c: Ctx, w: ScriptWriter) -> None:
-    """plot_<model>(t, last, tol): the curves of its plots at a saved time
-    t (None: a stationary solver), in results['models'][name]['plots']
+    """plot_<model>(t, last, tol, fields): the curves of its plots at a saved
+    time t (None: a stationary solver), in results['models'][name]['plots']
     ({plot: {'type', 'title', 'xlabel', 'curves': [{'label', 'x', 'y'}]}}):
     along a segment (the distance from its start; None outside the domain)
-    at the times asked ("last", "all", a list: within tol), or a value at a
+    at the times asked ("last", "all", a list: within tol) among those of
+    the fields (fields: the fields saved at t), or a value at a
     point, an integral or an average on a selection, appended at each
     saved time."""
     plots = c.md.get("plots") or []
@@ -2235,7 +2252,7 @@ def _plots(c: Ctx, w: ScriptWriter) -> None:
         return
     md, name = c.py, c.md["name"]
     vals, _ = P.values(c.model)
-    w(f"def plot_{ident(name)}(t, last, tol):")
+    w(f"def plot_{ident(name)}(t, last, tol, fields=True):")
     w.indent = "    "
     w(f"P = results['models'][{name!r}].setdefault('plots', {{}})")
     for p in plots:
@@ -2251,8 +2268,8 @@ def _plots(c: Ctx, w: ScriptWriter) -> None:
                 a = [P.scalar(x, vals) for x in cv["from"]]
                 b = [P.scalar(x, vals) for x in cv["to"]]
                 times = cv.get("times", "last")
-                when = {"last": "last", "all": "True"}.get(times) if not isinstance(times, list) else \
-                    f"t is None or any(abs(t - s) <= tol for s in {[float(x) for x in times]!r})"
+                when = {"last": "last", "all": "fields"}.get(times) if not isinstance(times, list) else \
+                    f"t is None or (fields and any(abs(t - s) <= tol for s in {[float(x) for x in times]!r}))"
                 many = times == "all" or isinstance(times, list)
                 w(f"if {when}:       # curve {j + 1}: {expr} from {a} to {b}")
                 w(f"    Q['curves'].append(line_curve({md}, {c.m}, {expr!r}, {a!r}, {b!r}, "

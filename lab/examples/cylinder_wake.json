@@ -1,0 +1,76 @@
+{
+  "format_version": 3,
+  "name": "Von Kármán vortex street behind a cylinder at Re = 100 (Navier-Stokes in time, the benchmark 2D-2 of Schäfer and Turek: the drag and lift coefficients 2 F/(rho U² D) at most 3.23 and 1.0, the Strouhal number 0.30)",
+  "parameters": [
+    {"name": "L", "value": 2.2, "description": "length of the channel (m)"},
+    {"name": "H", "value": 0.41, "description": "height of the channel (m)"},
+    {"name": "D", "value": 0.1, "description": "diameter of the cylinder (m)"},
+    {"name": "Um", "value": 1.5, "description": "maximum velocity of the inflow (m/s): Re = 100"},
+    {"name": "U", "value": "2*Um/3", "description": "mean velocity of the inflow (m/s)"},
+    {"name": "mu0", "value": 0.001, "description": "dynamic viscosity of the fluid (Pa·s; its density: 1 kg/m³)"},
+    {"name": "h", "value": 0.04, "description": "element size away from the cylinder and its wake (m)"}
+  ],
+  "materials": [],
+  "geometries": [
+    {
+      "name": "channel",
+      "source": {
+        "type": "csg", "dim": 2,
+        "shape": {"type": "difference", "of": [
+          {"type": "rectangle", "min": [0, 0], "max": ["L", "H"]},
+          {"type": "ball", "center": [0.2, 0.2], "radius": "D/2"}]}
+      },
+      "selections": {
+        "inlet": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, 0], "normal": [1, 0]}},
+        "outlet": {"kind": "boundary", "criteria": {"type": "plane", "point": ["L", 0], "normal": [1, 0]}},
+        "bottom": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, 0], "normal": [0, 1]}},
+        "top": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, "H"], "normal": [0, 1]}},
+        "walls": {"kind": "boundary", "criteria": {"type": "union", "of": ["bottom", "top"]}},
+        "cylinder": {"kind": "boundary", "criteria": {"type": "edges", "edges": [{"shape": [1], "side": "circle"}]}},
+        "wake": {"kind": "domain", "criteria": {"type": "in_box", "min": [0.0, 0.05], "max": [1.2, 0.36]}}
+      }
+    }
+  ],
+  "meshes": [
+    {"name": "mesh", "geometry": "channel", "mesher": "getfem", "h": "h", "order": 2,
+     "sizes": [{"selection": "cylinder", "size": "h/8"}, {"selection": "wake", "size": "h/2.5"}], "growth": 1.2}
+  ],
+  "fields": [],
+  "models": [
+    {
+      "name": "flow",
+      "variables": [
+        {"name": "u", "mesh": "mesh", "fem": "lagrange", "degree": 2, "components": "dim"},
+        {"name": "p", "mesh": "mesh", "fem": "lagrange", "degree": 1}
+      ],
+      "modules": [
+        {
+          "type": "incompressible_flow", "variable": "u", "pressure": "p", "convection": "navier_stokes",
+          "properties": {"rho": [{"selection": "all", "value": 1.0}],
+                         "mu": [{"selection": "all", "value": "mu0"}]},
+          "sources": [],
+          "conditions": [
+            {"type": "velocity", "selection": "inlet", "value": ["4*Um*y*(H-y)/sqr(H)", 0]},
+            {"type": "wall", "selection": "walls"},
+            {"type": "wall", "selection": "cylinder"},
+            {"type": "pressure", "selection": "outlet", "value": 0.0}
+          ]
+        }
+      ],
+      "terms": [],
+      "conditions": [],
+      "solver": {"type": "auto"},
+      "outputs": [],
+      "graphics": [
+        {"name": "vorticity", "field": "vorticity", "cmap": "coolwarm", "range": [-30, 30]}
+      ],
+      "vtu": "wake.vtu"
+    }
+  ],
+  "solvers": [
+    {"name": "main", "type": "transient", "steps": ["flow"], "time": {"start": 0.0, "end": 6.0, "step": 0.01},
+     "save": {"every": 5, "series": 1}, "schemes": {"flow/u": {"type": "bdf2"}}}
+  ],
+  "outputs": [],
+  "graphics": []
+}
