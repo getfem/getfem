@@ -35,6 +35,13 @@
 
 namespace getfem {
 
+  // Vectorized matrix product (getfem_generic_assembly_gemm.cc)
+  bool ga_gemm_native_available();
+  void ga_gemm_native(bool transb, size_type M, size_type N, size_type K,
+                      const scalar_type *A, size_type lda,
+                      const scalar_type *B, size_type ldb,
+                      scalar_type *C, size_type ldc, bool acc);
+
   // Most time consuming loops of the assembly, written so that the
   // compiler can vectorize them (contiguous inner loops).
   namespace {
@@ -87,15 +94,44 @@ namespace getfem {
       }
     }
 
-    // The same, with BLAS (if available) for the large products, for which
-    // an optimized dgemm is much faster. For the small ones, the call of
-    // dgemm costs more than the product.
+    // Product used for the large products: BLAS if available, otherwise
+    // the vectorized kernel of getfem_generic_assembly_gemm.cc if
+    // available, otherwise the loop above. Can be chosen with the
+    // environment variable GETFEM_GEMM (blas, native or loop) for tests.
+    enum ga_gemm_choice { GA_GEMM_LOOP, GA_GEMM_NATIVE, GA_GEMM_BLAS };
+
+    ga_gemm_choice ga_gemm_select() {
+      ga_gemm_choice c = GA_GEMM_LOOP;
+      if (ga_gemm_native_available()) c = GA_GEMM_NATIVE;
+#     if defined(GMM_USES_BLAS)
+      c = GA_GEMM_BLAS;
+#     endif
+      if (const char *e = getenv("GETFEM_GEMM")) {
+        std::string s(e);
+        if (s == "loop") c = GA_GEMM_LOOP;
+        else if (s == "native" && ga_gemm_native_available())
+          c = GA_GEMM_NATIVE;
+#       if defined(GMM_USES_BLAS)
+        else if (s == "blas") c = GA_GEMM_BLAS;
+#       endif
+      }
+      return c;
+    }
+
+    const ga_gemm_choice ga_gemm_used = ga_gemm_select();
+
+    // The same, with the product above for the large products. For the
+    // small ones, the call of dgemm costs more than the product.
     inline void ga_gemm(bool transb, size_type M, size_type N, size_type K,
                         const scalar_type *A, size_type lda,
                         const scalar_type *B, size_type ldb,
                         scalar_type *C, size_type ldc, bool acc = false) {
+      if (M*N*K >= 512 && ga_gemm_used == GA_GEMM_NATIVE) {
+        ga_gemm_native(transb, M, N, K, A, lda, B, ldb, C, ldc, acc);
+        return;
+      }
 #     if defined(GMM_USES_BLAS)
-      if (M*N*K >= 512) {
+      if (M*N*K >= 512 && ga_gemm_used == GA_GEMM_BLAS) {
         const BLAS_INT M_ = BLAS_INT(M), N_ = BLAS_INT(N), K_ = BLAS_INT(K),
           lda_ = BLAS_INT(lda), ldb_ = BLAS_INT(ldb), ldc_ = BLAS_INT(ldc);
         const char notrans = 'N', trans = transb ? 'T' : 'N';
@@ -2986,8 +3022,7 @@ namespace getfem {
       const size_type MI = tc1.size() / J,    M = MI / I,
                       NJ = tc2.size() / K,    N = NJ / J;
       GA_DEBUG_ASSERT(t.size() == M*N*I*K, "Wrong sizes");
-#     if defined(GMM_USES_BLAS)
-      if (M > 1 && M*N*J >= 512) {
+      if (ga_gemm_used != GA_GEMM_LOOP && M > 1 && M*N*J >= 512) {
         size_type MN = M*N;
         auto it = t.begin();
         for (size_type k = 0; k < K; ++k)
@@ -2996,7 +3031,6 @@ namespace getfem {
                     &(*it), M);
         return 0;
       }
-#     endif
       ga_kernel_mult_spec(t.data(), tc1.data(), tc2.data(), M, N, I, J, K);
       return 0;
     }

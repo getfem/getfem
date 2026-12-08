@@ -284,6 +284,7 @@ set(SOURCES
     src/getfem_fem_level_set.cc
     src/getfem_fourth_order.cc
     src/getfem_generic_assembly_compile_and_exec.cc
+    src/getfem_generic_assembly_gemm.cc
     src/getfem_generic_assembly_functions_and_operators.cc
     src/getfem_generic_assembly_interpolation.cc
     src/getfem_generic_assembly_semantic.cc

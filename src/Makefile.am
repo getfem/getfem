@@ -218,6 +218,7 @@ SRC =                                                      \
   getfem_generic_assembly_semantic.cc                      \
   getfem_generic_assembly_workspace.cc                     \
   getfem_generic_assembly_compile_and_exec.cc              \
+  getfem_generic_assembly_gemm.cc                          \
   getfem_generic_assembly_interpolation.cc                 \
   getfem_mesher.cc                                         \
   getfem_fourth_order.cc                                   \
