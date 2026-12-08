@@ -786,6 +786,38 @@ def test_stop_a_computation():
         close(win)
 
 
+def test_progress_in_time():
+    """A computation in time: the lines @step and @saved of the script read
+    (not shown), the step in the status and the progress bar, each saved
+    state shown while computing (if asked)."""
+    from getfem_lab.app.jobs import JobRunner
+    jobs, seen, shown = JobRunner(), [], []
+    jobs.progress.connect(seen.append)
+    jobs.output.connect(lambda text, err: shown.append(text))
+    jobs._take('Model flow: 10 unknowns\n@step {"solver": "main", "k": 1, "n": 4, "t": 0.')
+    jobs._take('25}\nsolved\n')
+    assert seen == [{"solver": "main", "k": 1, "n": 4, "t": 0.25, "kind": "step"}]
+    assert "".join(shown) == "Model flow: 10 unknowns\nsolved\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        win = window("cylinder_wake.json", tmp)
+        next(p for p in win.model["parameters"] if p["name"] == "h")["value"] = 0.12
+        win.model["solvers"][0]["time"]["end"] = 0.1
+        win.a_live.setChecked(True)
+        infos, states = [], []
+        win.jobs.progress.connect(infos.append)
+        win.jobs.progress.connect(lambda info: states.append(win.state.text()))
+        views = []
+        win.jobs.progress.connect(lambda info: views.append(win.viewer.status.text()))
+        win.compute()
+        assert wait(lambda: win.results is not None and not win.jobs.running, 300)
+        assert [i["k"] for i in infos if i["kind"] == "step"] == list(range(1, 11))
+        assert [i["k"] for i in infos if i["kind"] == "saved"] == [0, 5, 10]
+        assert "Computing... main: step 10/10, t = 0.1" in states
+        assert "@step" not in win.log.toPlainText()
+        assert not win.viewer.available or "Computing flow: vorticity, t = 0.05" in views
+        close(win)
+
+
 def test_export_python_script():
     with tempfile.TemporaryDirectory() as tmp:
         win = window()

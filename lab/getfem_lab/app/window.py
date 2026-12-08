@@ -64,6 +64,7 @@ class MainWindow(QMainWindow):
         self.jobs.meshFinished.connect(self._mesh_finished)
         self.jobs.solveFinished.connect(self._solve_finished)
         self.jobs.runningChanged.connect(self._running_changed)
+        self.jobs.progress.connect(self._job_progress)
         self._tmpdir = None
         self._discard_job = False
         # GWFL check in the background, a moment after the last change
@@ -220,6 +221,10 @@ class MainWindow(QMainWindow):
         self.a_stop = self._action("S&top", self.jobs.stop, None, SP.SP_MediaStop,
                                    "Interrupt the running computation")
         self.a_stop.setEnabled(False)
+        self.a_live = self._action("Show the solution &while computing", self._live_toggled, None, None,
+                                   "In time: each saved state shown as soon as it is computed")
+        self.a_live.setCheckable(True)
+        self.a_live.setChecked(QSettings().value("live", False, type=bool))
         self.a_script = self._action("Show the solve &script", self.show_script)
         self.a_folder = self._action("Show the &working folder", self.show_workdir)
 
@@ -242,6 +247,7 @@ class MainWindow(QMainWindow):
         m = bar.addMenu("&Compute")
         for a in (self.a_mesh, self.a_compute, self.a_stop):
             m.addAction(a)
+        m.addAction(self.a_live)
         m.addSeparator()
         m.addAction(self.a_script)
         m.addAction(self.a_folder)
@@ -1749,7 +1755,57 @@ class MainWindow(QMainWindow):
         self.a_mesh.setEnabled(not running)
         self.a_compute.setEnabled(not running)
         if running:
+            self.progress.setRange(0, 0)            # (busy, until the steps are known)
             self.state.setText("Computing...")
+
+    def _job_progress(self, info: dict):
+        """A line of the solve script: a time step done (the progress bar, the
+        status), the fields saved (shown, if asked: a_live)."""
+        if info["kind"] == "step":
+            self.progress.setRange(0, int(info["n"]))
+            self.progress.setValue(int(info["k"]))
+            self.state.setText(f"Computing... {info['solver']}: step {info['k']}/{info['n']}, t = {info['t']:.6g}")
+        elif info["kind"] == "saved" and self.a_live.isChecked():
+            for mname, file in info.get("vtu", {}).items():
+                if self._show_live(mname, Path(file), info["t"]):
+                    break
+
+    def _live_toggled(self, on: bool):
+        QSettings().setValue("live", bool(on))
+
+    def _live_field(self, mname: str):
+        """The field shown while computing: that of the result node or graphic
+        selected, of that model; otherwise its first graphic, its first
+        variable."""
+        md = M.model_by_name(self.model, mname) or {}
+        path = self.current_path() or ()
+        if path[:2] == (E.RESULTS, mname) and len(path) >= 3:
+            return path[2]
+        if len(path) == 4 and path[0] == "models" and path[2] == "graphics" and \
+                E.get_at(self.model, path[:2], {}).get("name") == mname:
+            return (E.get_at(self.model, path, {}) or {}).get("field")
+        for g in md.get("graphics", []):
+            if g.get("field"):
+                return g["field"]
+        return next((v.get("name") for v in md.get("variables", [])), None)
+
+    def _show_live(self, mname: str, file: Path, t: float) -> bool:
+        """A state saved by the running computation, in the view."""
+        name = self._live_field(mname)
+        if name is None or not file.exists() or not self.viewer.available:
+            return False
+        md = M.model_by_name(self.model, mname) or {}
+        gi = E.find_graphic(md, name)
+        s = E.graphic_settings(md["graphics"][gi] if gi is not None else None)
+        view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False), "cmap": s.get("cmap"),
+                "clim": s.get("range"), "arrows": s.get("arrows"), "cut": s.get("cut"),
+                "edges": bool(s.get("edges", False)), "layers": s.get("layers") or []}
+        try:
+            self.viewer.show_field(file, name, s.get("component"), None, 1.0,
+                                   status=f"Computing {mname}: {name}, t = {t:.6g}", view=view)
+        except Exception:  # noqa: BLE001 (a field not in the file)
+            return False
+        return True
 
     def _check_gwfl(self) -> bool:
         if self.gwfl_errors:

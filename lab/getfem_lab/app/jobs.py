@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import atexit
 import copy
+import json
 import weakref
 from pathlib import Path
 
@@ -56,6 +57,7 @@ class JobRunner(QObject):
     meshFinished = Signal(object)       # mesher.MeshResult
     solveFinished = Signal(object)      # runner.RunResult
     runningChanged = Signal(bool)
+    progress = Signal(object)           # {"kind": "step" | "saved", ...}: a time step done, fields saved
 
     def __init__(self, python: str | None = None, parent=None):
         super().__init__(parent)
@@ -64,6 +66,7 @@ class JobRunner(QObject):
         self._job = None
         self._stdout: list[str] = []
         self._stderr: list[str] = []
+        self._line = ""                 # the start of a line of the output, not ended yet
         self._then_solve = False
         self._meshes: dict = {}
         self._pending: list[str] = []
@@ -146,11 +149,12 @@ class JobRunner(QObject):
 
     def _launch(self, job, cwd):
         self._job = job
-        self._stdout, self._stderr = [], []
+        self._stdout, self._stderr, self._line = [], [], ""
         self._stopped = False
         proc = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
+        env.insert("GETFEM_LAB_PROGRESS", "1")         # (the lines @step, @saved of the solve script)
         proc.setProcessEnvironment(env)
         proc.setWorkingDirectory(str(cwd))
         proc.readyReadStandardOutput.connect(self._read_stdout)
@@ -162,9 +166,34 @@ class JobRunner(QObject):
         start(proc, job.command[0], job.command[1:])
 
     def _read_stdout(self):
-        text = bytes(self._proc.readAllStandardOutput()).decode("utf-8", "replace")
+        self._take(bytes(self._proc.readAllStandardOutput()).decode("utf-8", "replace"))
+
+    def _take(self, text: str) -> None:
+        """Output of the process: shown, but the lines @kind {json} (progress)."""
         self._stdout.append(text)
-        self.output.emit(text, False)
+        shown = []
+        for line in (self._line + text).splitlines(keepends=True):
+            if not line.endswith("\n"):
+                self._line = line
+                break
+            self._line = ""
+            if line.startswith("@"):
+                self._progress(line)
+            else:
+                shown.append(line)
+        if shown:
+            self.output.emit("".join(shown), False)
+
+    def _progress(self, line: str) -> None:
+        """A line @kind {json} of the solve script, not shown."""
+        kind, _, data = line[1:].partition(" ")
+        try:
+            info = json.loads(data)
+        except ValueError:
+            self.output.emit(line, False)
+            return
+        info["kind"] = kind
+        self.progress.emit(info)
 
     def _read_stderr(self):
         text = bytes(self._proc.readAllStandardError()).decode("utf-8", "replace")
@@ -182,6 +211,9 @@ class JobRunner(QObject):
         proc, job = self._proc, self._job
         self._proc = None
         proc.deleteLater()
+        if self._line:                          # (a last line without its end)
+            self.output.emit(self._line, False)
+            self._line = ""
         stderr = "".join(self._stderr)
         if self._stopped:
             stderr += "\nInterrupted: stopped by the user"

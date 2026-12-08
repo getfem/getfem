@@ -1679,6 +1679,13 @@ def setup_model(c: Ctx, w: ScriptWriter) -> None:
 
 
 HELPERS = '''
+def progress(kind, **data):
+    """A line for the window of the Lab (GETFEM_LAB_PROGRESS set): a time
+    step done, the fields saved."""
+    if os.environ.get('GETFEM_LAB_PROGRESS'):
+        print(f'@{kind} ' + json.dumps(data), flush=True)
+
+
 def on_region(mf, rg):
     """Degrees of freedom of mf on a region (-1: all)."""
     return np.arange(mf.nbdof()) if rg < 0 else mf.basic_dof_on_region(rg)
@@ -2243,6 +2250,10 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
         w("                elif isinstance(v, list) and all(isinstance(x, float) for x in v):")
         w("                    for axis, x in zip('xyz', v):")
         w("                        S.setdefault(f'{key}.{sel}.{axis}', []).append(x)")
+    w("    if fields:")
+    stepped = [c.md["name"] for c in cs if c.md.get("vtu")]
+    w(f"        progress('saved', solver={solver['name']!r}, k=k, t=t, "
+      f"vtu={{name: os.path.abspath(results['models'][name]['vtu']) for name in {stepped!r}}})")
     if post:
         w("    for md, name, value in kept:")
         w("        md.set_variable(name, value)")
@@ -2305,6 +2316,7 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
         w("if not results['solver']['converged']:")
         w("    results['warnings'][-1] += f' (at t = {t:g})'")
     w("shift(k)")
+    w(f"progress('step', solver={solver['name']!r}, k=k, n=N_STEPS, t=t)")
     if often != every:
         w(f"if k % {every} == 0 or k % {often} == 0 or k == N_STEPS:")
         w(f"    save(k, t, k % {every} == 0 or k == N_STEPS)")
@@ -2503,8 +2515,8 @@ def generate(model: dict, meshes: dict[str, tuple[str | Path | None, dict]] | No
         w(f"# Global solvers: {', '.join(names)}, run in this order; one of them only (after those it")
         w("# starts from): python this_script.py --solver NAME. Each one writes its files in its folder.")
     w("import json")
+    w("import os")
     if several:
-        w("import os")
         w("import sys")
     w("import time")
     w("")
