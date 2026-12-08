@@ -959,6 +959,15 @@ def test_action_buttons_wrapped():
         win.close()
 
 
+def test_broken_pyside():
+    """PySide6 6.12.0 before Python 3.12: refused (None released at each call
+    of a Qt method without result)."""
+    from getfem_lab.app import broken_pyside
+    assert "deallocating None" in broken_pyside("6.12.0", (3, 10))
+    assert broken_pyside("6.12.0", (3, 12)) is None and broken_pyside("6.12.1", (3, 10)) is None
+    assert broken_pyside("6.11.1", (3, 11)) is None
+
+
 def test_platform_under_wayland():
     """Under Wayland, Qt's X11 platform (XWayland) when it works: the 3D
     view (VTK's widget, an X window) inside the window; Qt's choice

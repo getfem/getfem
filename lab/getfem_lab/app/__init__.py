@@ -61,6 +61,20 @@ def choose_platform(env=None, probe=_xcb_works) -> str | None:
     return "xcb"
 
 
+def broken_pyside(version: str, python=None) -> str | None:
+    """Why a version of PySide6 cannot run the window (None: it can).
+    PySide6 6.12.0 releases a reference of None at each call of a Qt method
+    without result (setPen, drawLine, lineTo...): before Python 3.12, where
+    None is counted, its count reaches zero after some thousands of calls,
+    and Python aborts ("none_dealloc: deallocating None"; 6.12.1 is right)."""
+    python = sys.version_info if python is None else python
+    if version.split("+")[0] == "6.12.0" and tuple(python[:2]) < (3, 12):
+        return (f"PySide6 {version} has a reference count bug with Python {python[0]}.{python[1]}: the "
+                "window would abort after a while (\"deallocating None\"). Install another version: "
+                f"{sys.executable} -m pip install -U pyside6")
+    return None
+
+
 def main(argv: list[str] | None = None, python: str | None = None, splash: bool = True) -> int:
     argv = sys.argv[1:] if argv is None else argv
     try:
@@ -74,6 +88,11 @@ def main(argv: list[str] | None = None, python: str | None = None, splash: bool 
               f"    {type(exc).__name__}: {exc}\n"
               f"Install it for this interpreter: {sys.executable} -m pip install pyside6 pyvista",
               file=sys.stderr)
+        return 1
+    import PySide6
+    why = broken_pyside(PySide6.__version__)
+    if why:
+        print(f"error: {why}", file=sys.stderr)
         return 1
     from .viewer import prepare_opengl
 

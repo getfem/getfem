@@ -40,7 +40,9 @@ Requirements
   (``pip install pyside6 pyvista``; on Debian, the packages
   ``python3-pyside6.*`` and ``python3-pyvista``). The 3D view is the Qt
   widget of VTK itself (pyvistaqt is not needed). The command line does
-  not need them;
+  not need them. PySide6 6.12.0 is refused before Python 3.12: it releases
+  a reference of ``None`` at each call of a Qt method without result, and
+  Python aborts after a while ("deallocating None"); 6.12.1 is right;
 * optional: |gmsh| (``pip install gmsh``), the default mesher of the
   constructive and CAD geometries, also used to read CAD files and to export
   geometries as STEP, IGES or BREP; Netgen (``pip install netgen-mesher``).
