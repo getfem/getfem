@@ -324,6 +324,70 @@ def test_boussinesq():
     assert abs(q["Nu_hot"] - 2.243) < 0.02 and abs(q["Nu_hot"] - q["Nu_cold"]) < 1e-8
 
 
+def turbulent(m):
+    """The k-epsilon model in the flow of a model (with the stabilization)."""
+    path = ("models", 0, "modules", 0)
+    for opt, value in (("stabilization", "supg_pspg"), ("turbulence", "k_epsilon")):
+        E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == opt), value)
+
+
+def test_turbulence_editing():
+    m = pipe()
+    path = ("models", 0, "modules", 0)
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "turbulence"), "k_epsilon")
+    md = m["models"][0]
+    mod = md["modules"][0]
+    assert [(v["name"], v["degree"]) for v in md["variables"][2:]] == [("lnk", 1), ("lneps", 1)]
+    assert (mod["log_k"], mod["log_epsilon"], mod["intensity"], mod["U_ref"]) == ("lnk", "lneps", 0.05, 1.0)
+    assert any("needs the stabilization" in e for e in M.validate(m))
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "stabilization"), "supg_pspg")
+    assert M.validate(m) == []
+    assert "μ<sub>t</sub> = ρ C<sub>μ</sub> k²/ε" in equations.equation(m, md, mod)
+    m["solvers"] = [{"name": "main", "type": "transient", "steps": ["flow"], "time": {"end": 1, "step": 0.1},
+                     "schemes": {}}]
+    assert M.timeable_variables(md) == ["u", "lnk", "lneps"]
+    f = next(x for x in E.fields(m, ("solvers", 0)) if x.key[-1] == "type" and "flow/lnk" in x.key)
+    assert [k for k, _ in f.choices] == ["stationary", "theta", "bdf2"]
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "turbulence"), "none")
+    assert [v["name"] for v in md["variables"]] == ["u", "p"] and "log_k" not in mod and "intensity" not in mod
+
+
+def test_turbulent_channel():
+    """A turbulent flow in a plane channel (k-epsilon, wall functions), U =
+    1 m/s, water: Re = 1e5 on its height. Solved in time to the steady
+    state; the mass conserved (the wall functions: u.n = 0 by Nitsche's
+    method); the mean friction coefficient on the walls, 0.0032 on this
+    coarse mesh (the developed flow, on longer channels: 0.0036 to 0.0038,
+    the correlation of Dean 0.073 Re^(-1/4) = 0.0041; the documentation)."""
+    if not _getfem():
+        return
+    m = channel([{"type": "wall", "selection": "ymin"}, {"type": "wall", "selection": "ymax"},
+                 {"type": "velocity", "selection": "xmin", "value": [1.0, 0.0]},
+                 {"type": "pressure", "selection": "xmax", "value": 0.0}], mu=1e-3, size=(0.8, 0.1),
+                divisions=(64, 8))
+    md = m["models"][0]
+    md["modules"][0]["properties"]["rho"] = [{"selection": "all", "value": 1000.0}]
+    turbulent(m)
+    md["solver"] = {"type": "newton", "max_res": 1e-8}
+    m["solvers"] = [{"name": "main", "type": "transient", "steps": ["flow"], "time": {"end": 4.0, "step": 0.5},
+                     "save": {"every": 100}, "schemes": {}}]
+    r = run(m)
+    assert abs(r["flow_rates"]["xmin"] + r["flow_rates"]["xmax"]) < 1e-4
+    cf = (r["forces"]["ymin"][0] + r["forces"]["ymax"][0]) / (2 * 0.8) / (0.5 * 1000)
+    assert abs(cf - 0.0032) < 2e-4 and 0.1 < r["max_mu_t"] < 1 and 1e-3 < r["max_k"] < 1e-2, cf
+
+
+def test_backward_step():
+    """The backward-facing step (its first steps, on a coarse mesh)."""
+    if not _getfem():
+        return
+    m = M.load(EXAMPLES / "backward_step.json")
+    next(p for p in m["parameters"] if p["name"] == "hm")["value"] = 0.8
+    m["solvers"][0]["time"].update(end=2.0)
+    r = run(m)
+    assert abs(r["flow_rates"]["inlet"] + r["flow_rates"]["outlet"]) < 1e-2 * r["flow_rates"]["outlet"]
+
+
 def test_cylinder_wake():
     """The von Kármán vortex street (its first steps only): the force on the
     cylinder at each step, the fields every 5 steps."""

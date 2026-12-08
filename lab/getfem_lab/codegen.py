@@ -106,6 +106,7 @@ class Ctx:
     timed: list = field(default_factory=list)    # data depending on t: (name, mf, GWFL expression)
     dirichlet: dict = field(default_factory=dict)  # variable -> its Dirichlet conditions by simplification:
                                                    # [(region, data name or None: zero)]
+    guesses: dict = field(default_factory=dict)    # variable -> its initial value if not given (k-epsilon)
 
     @property
     def explicit(self) -> dict:
@@ -636,16 +637,24 @@ def _flow_forces_of(c: Ctx, mod: dict) -> list[tuple[str, str | None]]:
     return out
 
 
+def _turbulent(mod: dict) -> bool:
+    return mod.get("turbulence", "none") == "k_epsilon"
+
+
 def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     u, p, md = mod["variable"], mod["pressure"], c.py
     w(f"{md}.add_macro('strain_rate', 'Sym(Grad_{u})')")
-    w(f"{md}.add_macro('sigma_f', '-{p}*Id(meshdim) + 2*mu*strain_rate')  # the stress of the fluid")
+    if _turbulent(mod):
+        _turbulence_declare(c, mod, w)
+    else:
+        w(f"{md}.add_macro('mu_eff', 'mu')")
+    w(f"{md}.add_macro('sigma_f', '-{p}*Id(meshdim) + 2*mu_eff*strain_rate')  # the stress of the fluid")
     if c.dim == 3:
         w(f"{md}.add_macro('vorticity', '[Grad_{u}(3,2)-Grad_{u}(2,3), Grad_{u}(1,3)-Grad_{u}(3,1), "
           f"Grad_{u}(2,1)-Grad_{u}(1,2)]')  # curl {u}")
     else:
         w(f"{md}.add_macro('vorticity', 'Grad_{u}(2,1)-Grad_{u}(1,2)')  # curl {u} (along z)")
-    if any(bc["type"] == "slip" for bc in mod["conditions"]):
+    if any(bc["type"] == "slip" for bc in mod["conditions"]) and not _turbulent(mod):
         w("# Slip conditions use Nitsche's method (GetFEM's penalty: 1/(gamma0*h))")
         w(f"{md}.add_initialized_data('nitsche_gamma0_f', "
           f"[1e-2 / np.max(np.abs({md}.interpolation('mu', {c.mf_data})))])")
@@ -661,14 +670,14 @@ def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     w(f"# h the size of the element{'' if st['k'] == 1 else ' over the degree'}; res_flow the residual of the "
       "momentum equation (f apart)")
     if rates:
-        tau = f"1/sqrt(sqr(rho)*({' + '.join(rates)}) + 9*sqr(4*mu/sqr({h})))"
+        tau = f"1/sqrt(sqr(rho)*({' + '.join(rates)}) + 9*sqr(4*mu_eff/sqr({h})))"
     else:
-        tau = f"sqr({h})/(12*mu)"
+        tau = f"sqr({h})/(12*mu_eff)"
     w(f"{md}.add_macro('tau_flow', {tau!r})")
     res = (["rho*Dot_" + u] if st["timed"] else []) + ([] if st["stokes"] else [f"rho*(Grad_{u}*{u})"]) \
         + [f"Grad_{p}"]
     if st["k"] >= 2:                         # (div 2 mu D(u), mu constant on the element)
-        res.append(f"-mu*(Contract(Hess_{u}, 2, 3) + Contract(Hess_{u}, 1, 2))")
+        res.append(f"-mu_eff*(Contract(Hess_{u}, 2, 3) + Contract(Hess_{u}, 1, 2))")
     w(f"{md}.add_macro('res_flow', {' + '.join(res).replace('+ -', '- ')!r})")
 
 
@@ -676,7 +685,7 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     u, p, md, dim = mod["variable"], mod["pressure"], c.py, c.dim
     stokes = mod.get("convection") == "stokes"
     w(f"# -div sigma_f{'' if stokes else f' + rho (grad {u}) {u}'} = f, div {u} = 0")
-    _term(c, w, f"2*mu*strain_rate:Grad_Test_{u} - {p}*Div_Test_{u} - Div_{u}*Test_{p}")
+    _term(c, w, f"2*mu_eff*strain_rate:Grad_Test_{u} - {p}*Div_Test_{u} - Div_{u}*Test_{p}")
     if not stokes:
         _term(c, w, f"rho*(Grad_{u}*{u}).Test_{u}")
     forces = _flow_forces_of(c, mod)
@@ -698,10 +707,14 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     heat = _flow_heat(c, mod)
     if heat is not None:
         _flow_heat_setup(c, mod, heat, st, w)
+    if _turbulent(mod):
+        _turbulence_setup(c, mod, w)
     for j, bc in enumerate(mod["conditions"], start=1):
         rg = c.rg(bc["selection"])
         w("")
-        if bc["type"] == "wall":
+        if bc["type"] == "wall" and _turbulent(mod):
+            _wall_function(c, mod, bc, w)
+        elif bc["type"] == "wall":
             w(f"# Wall on {bc['selection']}: {u} = 0 (no-slip)")
             w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg})")
             c.dirichlet.setdefault(u, []).append((rg, None))
@@ -711,14 +724,19 @@ def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
             c.fem_data(w, data, c.mfs[u], gwfl_vec(bc["value"], dim))
             w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg}, {data!r})")
             c.dirichlet.setdefault(u, []).append((rg, data))
+            if _turbulent(mod):
+                _turbulent_inlet(c, mod, i, j, bc, w)
         elif bc["type"] == "slip":
             w(f"# Slip on {bc['selection']}: {u}.n = 0, no tangential stress")
-            w(f"{md}.add_normal_Dirichlet_condition_with_Nitsche_method({c.mim}, {u!r}, 'sigma_f*Normal', "
-              f"'nitsche_gamma0_f', {rg}, 1.0)")
+            if _turbulent(mod):
+                _normal_nitsche(c, mod, rg, w)
+            else:
+                w(f"{md}.add_normal_Dirichlet_condition_with_Nitsche_method({c.mim}, {u!r}, 'sigma_f*Normal', "
+                  f"'nitsche_gamma0_f', {rg}, 1.0)")
         elif bc["type"] == "pressure":
             w(f"# Pressure on {bc['selection']}: mu grad {u} n - {p} n = -p0 n (an outlet, the developed flow "
               "leaving freely)")
-            _term(c, w, f"-mu*(Grad_{u}'*Normal).Test_{u}", rg)
+            _term(c, w, f"-mu_eff*(Grad_{u}'*Normal).Test_{u}", rg)
             _source(c, w, "-" + gwfl(bc["value"]) + "*(Normal.Test_" + u + ")", rg)
         elif bc["type"] == "traction":
             w(f"# Traction on {bc['selection']}: sigma_f.n = g")
@@ -743,12 +761,15 @@ def _flow_heat_setup(c: Ctx, mod: dict, heat: dict, st: dict | None, w: ScriptWr
     w("")
     w(f"# The heat convected by the flow: rho cp {u}.grad {T}")
     _term(c, w, f"rho*cp*({u}.Grad_{T})*Test_{T}")
+    if _turbulent(mod):
+        w("# The turbulent conductivity cp mu_t/Pr_t")
+        _term(c, w, f"cp*mu_t/Pr_t*Grad_{T}.Grad_Test_{T}")
     if st is None:
         return
     k = int(c.var(T).get("degree", 1))
     h = "element_size" if k == 1 else f"(element_size/{k})"
     aniso = heat.get("conductivity") == "anisotropic"
-    kappa = f"{'Trace(k)/meshdim' if aniso else 'k'}/(rho*cp)"
+    kappa = f"({'Trace(k)/meshdim' if aniso else 'k'}{' + cp*mu_t/Pr_t' if _turbulent(mod) else ''})/(rho*cp)"
     timed = c.transient and M.in_time(c.model, c.md, heat)
     rates = (["4/sqr(timestep)"] if timed else []) + [f"4*Norm_sqr({u})/sqr({h})"]
     w(f"# SUPG of the heat: tau_heat ({u}.grad w) (residual), tau_heat = ((2/dt)^2 + (2|u|/h)^2 "
@@ -762,6 +783,124 @@ def _flow_heat_setup(c: Ctx, mod: dict, heat: dict, st: dict | None, w: ScriptWr
     _term(c, w, f"{weight}*({' '.join(res)})")
     for src in heat["sources"]:
         _source(c, w, f"{weight}*({gwfl(src['value'])})", c.rg(src["selection"]))
+
+
+def _turbulence_declare(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The k-epsilon model: its constants, k = exp(ln k), epsilon = exp(ln
+    epsilon), the turbulent viscosity mu_t = rho C_mu k^2/epsilon, the
+    friction velocity of the wall functions u_tau = C_mu^(1/4) k^(1/2);
+    the initial values of ln k and ln epsilon (if not given): k = 3/2 (I
+    U_ref)^2, epsilon = C_mu^(3/4) k^(3/2)/l (the turbulence intensity I,
+    the reference velocity U_ref, the length scale l)."""
+    md, K, E = c.py, mod["log_k"], mod["log_epsilon"]
+    w("# k-epsilon (standard): its constants; the wall functions at y+ = yplus_w; Pr_t for the heat")
+    for name, value in M.K_EPSILON.items():
+        w(f"{md}.add_initialized_data({name!r}, [{value!r}])")
+    w(f"{md}.add_macro('k_turb', 'exp({K})')")
+    w(f"{md}.add_macro('eps_turb', 'exp({E})')")
+    w(f"{md}.add_macro('mu_t', 'rho*C_mu*exp(2*{K} - {E})')  # the turbulent viscosity rho C_mu k^2/epsilon")
+    w(f"{md}.add_macro('u_tau', 'pow(C_mu, 0.25)*exp({K}/2)')  # the friction velocity C_mu^(1/4) k^(1/2)")
+    walls = list(dict.fromkeys(bc["selection"] for bc in mod["conditions"] if bc["type"] == "wall"))
+    w("# The wall functions: the computational wall at delta_w from the wall, half the height h_wall of its")
+    w("# elements (d vol/face for a simplex, vol/face otherwise) and at least yplus_w viscous lengths; u+ there")
+    w("# by the log law")
+    w(f"mf_hwall = gf.MeshFem({c.m}, 1)")
+    w("mf_hwall.set_classical_discontinuous_fem(0)")
+    w("zero = np.zeros(mf_hwall.nbdof())")
+    w(f"hw_vol = gf.asm_generic({c.mim}, 1, 'Test_v', -1, 'v', 1, mf_hwall, zero)")
+    w(f"hw_face = sum((gf.asm_generic({c.mim}, 1, 'Test_v', RG_{ident(c.mesh)}[sel], 'v', 1, mf_hwall, zero) "
+      f"for sel in {walls!r}), zero)")
+    w(f"gts = {c.m}.geotrans()[0]")
+    w("simplex = all(gt.char().startswith('GT_PK(') for gt in (gts if isinstance(gts, (list, tuple)) else [gts]))")
+    w(f"h_wall = np.where(hw_face > 0, ({c.dim} if simplex else 1) * hw_vol / np.maximum(hw_face, 1e-300), 0.0)")
+    w(f"{md}.add_initialized_fem_data('h_wall', mf_hwall, h_wall)")
+    w(f"{md}.add_macro('delta_w', 'max(h_wall/2, yplus_w*mu/(rho*u_tau))')")
+    w(f"{md}.add_macro('uplus_w', 'log(rho*u_tau*delta_w/mu)/kappa_vk + B_w')")
+    w(f"{md}.add_macro('mu_eff', 'mu + mu_t')")
+    vals = M.parameter_values(c.model, c.md)[0]
+    i, l, ref = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale", "U_ref"))
+    k0 = 1.5 * (i * ref) ** 2
+    e0 = M.K_EPSILON["C_mu"] ** 0.75 * k0 ** 1.5 / l
+    for v, x in ((K, k0), (E, e0)):
+        c.guesses[v] = repr(math.log(x))
+        w(f"{md}.set_variable({v!r}, np.full({c.mfs[v]}.nbdof(), {math.log(x)!r}))  # (a first guess)")
+
+
+def _turbulence_setup(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The equations of k and epsilon for their logarithms K and E (k =
+    e^K: div(a grad k)/k = div(a grad K) + a |grad K|^2):
+    rho (dK/dt + u.grad K) - div(a_k grad K) - a_k |grad K|^2 = P/k - rho epsilon/k,
+    rho (dE/dt + u.grad E) - div(a_e grad E) - a_e |grad E|^2 = C1 P/k - C2 rho epsilon/k,
+    a_k = mu + mu_t/sigma_k, a_e = mu + mu_t/sigma_eps, P = mu_t 2 D(u):D(u) the
+    production (P/k = rho C_mu e^(K-E) 2 D:D, epsilon/k = e^(E-K)); their SUPG
+    terms (tau (u.grad w) times the residual)."""
+    u, K, E, md = mod["variable"], mod["log_k"], mod["log_epsilon"], c.py
+    w("")
+    w(f"# k-epsilon, for {K} = ln k and {E} = ln epsilon: rho (d/dt + {u}.grad) - div(a grad) - a |grad|^2 "
+      "= sources")
+    prod = "rho*C_mu*exp({K}-{E})*2*Norm_sqr(strain_rate)".format(K=K, E=E)
+    sink = f"rho*exp({E}-{K})"
+    for v, a, src in ((K, "(mu + mu_t/sigma_k)", f"{prod} - {sink}"),
+                      (E, "(mu + mu_t/sigma_eps)", f"C1_eps*{prod} - C2_eps*{sink}")):
+        _term(c, w, f"rho*({u}.Grad_{v})*Test_{v} + {a}*(Grad_{v}.Grad_Test_{v} - Norm_sqr(Grad_{v})*Test_{v}) "
+                    f"- ({src})*Test_{v}")
+        deg = int(c.var(v).get("degree", 1))
+        h = "element_size" if deg == 1 else f"(element_size/{deg})"
+        timed = c.transient and M.scheme_of(c.model, c.md, v) is not None
+        rates = (["4/sqr(timestep)"] if timed else []) + [f"4*Norm_sqr({u})/sqr({h})"]
+        tau = f"1/sqrt({' + '.join(rates)} + 9*sqr(4*{a}/(rho*sqr({h}))))"
+        res = f"rho*({('Dot_' + v + ' + ') if timed else ''}{u}.Grad_{v}) - {a}*Norm_sqr(Grad_{v}) - ({src})"
+        if deg >= 2:
+            res += f" - {a}*Trace(Hess_{v})"
+        w(f"# SUPG of {v}: tau ({u}.grad w) (residual), tau = ((2/dt)^2 + (2|u|/h)^2 + 9 (4 a/(rho h^2))^2)^(-1/2)")
+        _term(c, w, f"{tau}*({u}.Grad_Test_{v})*({res})")
+
+
+def _wall_function(c: Ctx, mod: dict, bc: dict, w: ScriptWriter) -> None:
+    """A wall with the k-epsilon model: the wall functions, the boundary
+    of the domain taken at delta_w from the wall (half the size of the
+    elements there, at least yplus_w = 11.06 viscous lengths, where the log
+    law meets u+ = y+): u.n = 0 (Nitsche), the friction rho u_tau u/u+,
+    u+ = ln(rho u_tau delta_w/mu)/kappa + B, grad k.n = 0 (natural),
+    epsilon = C_mu^(3/4) k^(3/2)/(kappa delta_w) (a penalty, on E = ln
+    epsilon)."""
+    u, E, K, md = mod["variable"], mod["log_epsilon"], mod["log_k"], c.py
+    rg = c.rg(bc["selection"])
+    w(f"# Wall functions on {bc['selection']}: {u}.n = 0 (Nitsche), the friction rho u_tau {u}/u+, "
+      "epsilon = C_mu^(3/4) k^(3/2)/(kappa delta_w)")
+    _normal_nitsche(c, mod, rg, w)
+    _term(c, w, f"rho*u_tau/uplus_w*({u} - ({u}.Normal)*Normal).Test_{u}", rg)
+    _term(c, w, f"1e3*((mu + mu_t/sigma_eps)/element_size + rho*u_tau)*"
+                f"({E} - 1.5*{K} - log(pow(C_mu, 0.75)/(kappa_vk*delta_w)))*Test_{E}", rg)
+
+
+def _normal_nitsche(c: Ctx, mod: dict, rg: str, w: ScriptWriter) -> None:
+    """u.n = 0 with the k-epsilon model, by Nitsche's method written here
+    (GetFEM's brick needs a flux linear in u: mu_t is not), its
+    nonsymmetric variant without the adjoint term (theta = 0): the normal
+    stress -(sigma_f n.n)(v.n), consistent (no leak under the pressure),
+    and the penalty gamma (u.n)(v.n), gamma = 100 (mu_eff/h + rho u_tau)."""
+    u = mod["variable"]
+    _term(c, w, f"-((sigma_f*Normal).Normal)*(Test_{u}.Normal) + "
+                f"100*(mu_eff/element_size + rho*u_tau)*({u}.Normal)*(Test_{u}.Normal)", rg)
+
+
+def _turbulent_inlet(c: Ctx, mod: dict, i: int, j: int, bc: dict, w: ScriptWriter) -> None:
+    """An imposed velocity with the k-epsilon model: k = 3/2 (I U)^2,
+    epsilon = C_mu^(3/4) k^(3/2)/l, U the mean of |u| on the inlet (U_ref
+    if zero), I the turbulence intensity, l its length scale."""
+    u, K, E, md = mod["variable"], mod["log_k"], mod["log_epsilon"], c.py
+    rg, data = c.rg(bc["selection"]), f"{u}_D{i}_{j}"
+    vals = M.parameter_values(c.model, c.md)[0]
+    i_t, l, ref = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale", "U_ref"))
+    w(f"# k and epsilon on {bc['selection']}: k = 3/2 (I U)^2, epsilon = C_mu^(3/4) k^(3/2)/l, U the mean of "
+      f"|{u}| there")
+    w(f"U = gf.asm_generic({c.mim}, 0, 'Norm({data})', {rg}, {md}) / gf.asm_generic({c.mim}, 0, '1', {rg}, {md})")
+    w(f"k_in = 1.5 * ({i_t!r} * (U if U > 0 else {ref!r}))**2")
+    w(f"eps_in = {M.K_EPSILON['C_mu']!r}**0.75 * k_in**1.5 / {l!r}")
+    for v, x in ((K, "k_in"), (E, "eps_in")):
+        w(f"{md}.add_initialized_data('{v}_D{i}_{j}', [np.log({x})])")
+        w(f"{md}.add_Dirichlet_condition_with_simplification({v!r}, {rg}, '{v}_D{i}_{j}')")
 
 
 def _closed(mod: dict) -> bool:
@@ -793,7 +932,16 @@ def _flow_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
     w(f"mf_vort = gf.MeshFem({c.m}, {1 if dim == 2 else dim})")
     w(f"mf_vort.set_classical_discontinuous_fem({deg})")
     w(f"vorticity = {md}.interpolation('vorticity', mf_vort)")
-    return ["mf_vort", "vorticity", "'vorticity'"]
+    out = ["mf_vort", "vorticity", "'vorticity'"]
+    if _turbulent(mod):
+        mfk = c.mfs[mod["log_k"]]
+        w(f"k_turb = {md}.interpolation('k_turb', {mfk})")
+        w(f"eps_turb = {md}.interpolation('eps_turb', {mfk})")
+        w(f"mu_t = {md}.interpolation('mu_t', {mfk})")
+        w("R['max_k'] = float(k_turb.max())")
+        w("R['max_mu_t'] = float(mu_t.max())")
+        out += [mfk, "k_turb", "'k_turb'", mfk, "eps_turb", "'eps_turb'", mfk, "mu_t", "'mu_t'"]
+    return out
 
 
 def _flow_forces(c: Ctx, mod: dict, w: ScriptWriter, walls: list[str]) -> None:
@@ -819,7 +967,7 @@ def _flow_forces(c: Ctx, mod: dict, w: ScriptWriter, walls: list[str]) -> None:
     expr = " + ".join(parts)
     for bc in mod["conditions"]:              # (the natural conditions, at the nodes shared with them)
         if bc["type"] == "pressure":
-            loads.append((f"mu*(Grad_{u}'*Normal).phi__f - ({gwfl(bc['value'])})*Normal.phi__f",
+            loads.append((f"mu_eff*(Grad_{u}'*Normal).phi__f - ({gwfl(bc['value'])})*Normal.phi__f",
                           c.rg(bc["selection"])))
         elif bc["type"] == "traction":
             loads.append((gwfl_vec(bc["value"], c.dim) + ".phi__f", c.rg(bc["selection"])))
@@ -1510,9 +1658,9 @@ def setup_model(c: Ctx, w: ScriptWriter) -> None:
     for i, mod in enumerate(c.md["modules"], start=1):
         w("")
         MODULES[mod["type"]][1](c, mod, i, w)
-        inertia = M.spec_of(mod).get("inertia")
-        if inertia and c.transient and M.in_time(c.model, c.md, mod):
-            u = mod[inertia["variable"]]
+        for u, inertia in M.inertias(mod):
+            if not (c.transient and M.scheme_of(c.model, c.md, u) is not None):
+                continue
             expr = inertia["expr"].replace("{u}", u)
             if u in c.runge_kutta and inertia["order"] == 1:
                 w(f"# Time derivative: {expr}, its mass system solved apart (Runge-Kutta)")
@@ -2108,7 +2256,7 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
             u, mf = v["name"], c.mfs[v["name"]]
             kind = M.variable_kind(v)
             zero = [0.0] * c.dim if kind == M.VECTOR else 0.0
-            init = c.value(v.get("initial", zero), kind)
+            init = c.guesses[u] if u in c.guesses and "initial" not in v else c.value(v.get("initial", zero), kind)
             if previous:
                 w(f"{c.py}.set_variable({u!r}, state[{c.md['name']!r}][{u!r}])")
             else:

@@ -15,6 +15,11 @@
      - box
      - structured
      - heat_conduction
+   * - :ref:`backward_step.json <lab-example-backward_step>`
+     - Turbulent flow over a backward-facing step (k-epsilon, wall functions; the experiment of Driver and Seegmiller at Re = 36000 based on the step height: reattachment at 6.26 step heights, the k-epsilon model known to find it shorter)
+     - csg 2D
+     - getfem
+     - incompressible_flow
    * - :ref:`beam_vibration.json <lab-example-beam_vibration>`
      - Beam vibration: a steel cantilever struck at its tip by a short force pulse (elastodynamics, generalized-alpha)
      - box

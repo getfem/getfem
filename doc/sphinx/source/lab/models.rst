@@ -325,6 +325,74 @@ cylinder), 5.5795 and 0.0106, within :math:`10^{-3}` on the mesh of the
 example. ``examples/cylinder_wake.json``, the benchmark 2D-2, is the
 same flow at :math:`Re = 100`, in time: the von Kármán vortex street.
 
+Turbulence: the k-epsilon model
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+With ``"turbulence": "k_epsilon"`` (and the stabilization), the flow is
+turbulent, described by its mean (Reynolds averaged) velocity and pressure
+and by the standard k-epsilon model of Launder and Spalding: the turbulent
+kinetic energy :math:`k` (m²/s²) and its dissipation rate
+:math:`\varepsilon` (m²/s³) give a turbulent viscosity
+:math:`\mu_t = \rho C_\mu k^2/\varepsilon` (the macro ``mu_t``), added to
+:math:`\mu` in :math:`\sigma` (``mu_eff``; the pressure includes
+:math:`2\rho k/3`), and
+
+.. math::
+
+   \rho\left(\frac{\partial k}{\partial t} + u\cdot\nabla k\right)
+   - \mathrm{div}\left(\left(\mu + \frac{\mu_t}{\sigma_k}\right)\nabla k\right)
+   = P - \rho\varepsilon, \qquad
+   \rho\left(\frac{\partial \varepsilon}{\partial t} + u\cdot\nabla \varepsilon\right)
+   - \mathrm{div}\left(\left(\mu + \frac{\mu_t}{\sigma_\varepsilon}\right)\nabla \varepsilon\right)
+   = \left(C_1 P - C_2\rho\varepsilon\right)\frac{\varepsilon}{k},
+
+:math:`P = 2\mu_t D(u):D(u)` the production, :math:`C_\mu` = 0.09,
+:math:`C_1` = 1.44, :math:`C_2` = 1.92, :math:`\sigma_k` = 1,
+:math:`\sigma_\varepsilon` = 1.3 (data of the model: ``C_mu``,
+``C1_eps``, ``C2_eps``, ``sigma_k``, ``sigma_eps``). The module creates
+two more variables, of degree 1, the logarithms ``lnk`` and ``lneps`` of
+:math:`k` and :math:`\varepsilon`: positive by construction, whatever
+Newton's iterations do (dividing each equation by its unknown,
+:math:`\mathrm{div}(a\nabla k)/k = \mathrm{div}(a\nabla \ln k) +
+a|\nabla \ln k|^2`); :math:`k`, :math:`\varepsilon` and :math:`\mu_t`
+are exported (``k_turb``, ``eps_turb``, ``mu_t``). Both equations get
+their SUPG term, as the heat (:math:`\tau` with the diffusivity
+:math:`(\mu + \mu_t/\sigma)/\rho`).
+
+The walls (``wall``) are treated by wall functions, as in most codes: the
+mesh does not resolve the viscous sublayer; its boundary is taken at the
+distance :math:`\delta_w` from the wall, half the height of the elements
+there, at least 11.06 viscous lengths (``delta_w``), where the velocity
+follows the log law :math:`u^+ = \ln(\delta_w^+)/\kappa + B`
+(:math:`\kappa` = 0.41, :math:`B` = 5.2): :math:`u\cdot n = 0` (by
+Nitsche's method), the friction :math:`\rho u_\tau u/u^+` with
+:math:`u_\tau = C_\mu^{1/4}k^{1/2}`, :math:`\nabla k\cdot n = 0`,
+:math:`\varepsilon = C_\mu^{3/4}k^{3/2}/(\kappa\delta_w)`. The mesh
+there should then not be too fine (the first nodes at :math:`y^+` of 30
+to some hundreds). At an imposed velocity (an inlet), :math:`k =
+\frac{3}{2}(IU)^2` and :math:`\varepsilon = C_\mu^{3/4}k^{3/2}/l`,
+:math:`U` the mean of :math:`|u|` there, :math:`I` the turbulence
+intensity (``intensity``, 0.05 by default) and :math:`l` its length scale
+(``length_scale``, about 7 % of the hydraulic diameter); the reference
+velocity ``U_ref`` gives the first values of :math:`k` and
+:math:`\varepsilon` everywhere. Outlets, slip conditions: zero normal
+gradients. With the heat convected, its conductivity gets the turbulent
+part :math:`c_p\mu_t/Pr_t`, :math:`Pr_t` = 0.85.
+
+The steady state is reached in time: Newton's method alone does not
+converge from the first values. A transient solver (implicit Euler, steps
+of about the time the flow takes to cross some elements), the inflow
+ramped up in time (``min(1, t/10)*...``), runs until nothing changes; set
+the residual tolerance of the model (``"solver": {"type": "newton",
+"max_res": 1e-8}``, say): the default one, :math:`10^{-10}`, is absolute,
+out of reach at some time steps. Like any k-epsilon model, it is fair for
+attached flows, less so for separated ones: on a plane channel at
+:math:`Re = 10^5` (on its height), the developed flow has a friction
+coefficient of 0.0036 with 10 elements across (0.0038 with 20, 20 to 30 heights
+from the inlet, nearly developed), for 0.0041 by the correlation of Dean; ``examples/backward_step.json`` finds the
+reattachment behind a backward-facing step at 5.3 step heights, the
+experiment at 6.26 (the k-epsilon models are known to find it too short).
+
 .. _lab-models-pde:
 
 PDE module

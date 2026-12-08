@@ -335,7 +335,7 @@ Requires a ``linear_elasticity`` module (on its displacement).
 incompressible_flow: Incompressible flow
 ----------------------------------------
 
-See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); ``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = -p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With ``"heat": "boussinesq"``, the property ``beta`` (1/K) and the values ``gravity`` (a vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default).
+See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); ``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = -p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With ``"heat": "boussinesq"``, the property ``beta`` (1/K) and the values ``gravity`` (a vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default). With ``"turbulence": "k_epsilon"``: two more variables ``log_k`` and ``log_epsilon`` (``lnk``, ``lneps``), the values ``intensity``, ``length_scale``, ``U_ref``; walls by wall functions.
 
 .. list-table::
    :header-rows: 1
@@ -380,6 +380,8 @@ Option ``stabilization``: ``none``, ``supg_pspg``.
 
 Option ``heat``: ``none``, ``convection``, ``boussinesq``.
 
+Option ``turbulence``: ``none``, ``k_epsilon``.
+
 Sources: vector values per domain selection.
 
 Conditions:
@@ -406,7 +408,7 @@ Conditions:
      - ``value`` (vector)
      -
 
-Macros: ``strain_rate``, ``sigma_f``, ``vorticity``, ``nitsche_gamma0_f``, ``tau_flow``, ``res_flow``, ``tau_heat``.
+Macros: ``strain_rate``, ``sigma_f``, ``vorticity``, ``nitsche_gamma0_f``, ``tau_flow``, ``res_flow``, ``tau_heat``, ``mu_eff``.
 
 Exported fields: ``vorticity`` (scalar).
 

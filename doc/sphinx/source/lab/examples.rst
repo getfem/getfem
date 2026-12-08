@@ -367,6 +367,32 @@ the lift coefficient between −0.985 and 0.955 (its maximum: 0.99 to 1.01),
 at a frequency :math:`f` giving the Strouhal number :math:`St = fD/U` =
 0.297 (0.295 to 0.305), the drag at twice that frequency.
 
+.. _lab-example-backward_step:
+
+Turbulent flow over a backward-facing step (``backward_step.json``)
+-------------------------------------------------------------------
+
+.. image:: images/backward_step.png
+   :width: 100%
+   :alt: The velocity behind the step: the recirculation under the shear layer
+
+The experiment of Driver and Seegmiller, a classical test of the turbulence
+models: a channel of height 8 :math:`h` widening suddenly to 9 :math:`h`
+by a step of height :math:`h`, at a Reynolds number :math:`Uh/\nu` =
+36000. Dimensionless here (:math:`h` = 1, :math:`U` = 1, :math:`\rho` =
+1), from 4 :math:`h` upstream of the step (the inflow: boundary layers of
+thickness 1.5 :math:`h`, a 1/7 power law, ramped up during the first 10
+time units) to 30 :math:`h` downstream. The ``incompressible_flow``
+module has the k-epsilon model (``"turbulence": "k_epsilon"``, the
+stabilization, wall functions on the walls), solved in time to the steady
+state (implicit Euler, 60 steps, about 10 minutes here). The plot of the
+velocity along the floor (at the wall functions) changes sign at the
+reattachment of the flow: 5.3 step heights behind the step, the
+experiment at 6.26 :math:`\pm` 0.1. That the k-epsilon models find it too
+short is well known (they overestimate the turbulent mixing in the shear
+layer: here :math:`k` peaks there, at the corner of the step). Its
+graphics: the velocity, the turbulent viscosity.
+
 .. _lab-example-natural_convection:
 
 Natural convection in a cavity (``natural_convection.json``)

@@ -144,9 +144,19 @@ def _flow(model: dict, md: dict, mod: dict) -> str:
         inertia.append(f"({NABLA}{u}) {u}")
     rate = inertia[0] if len(inertia) == 1 else f"({' + '.join(inertia)})"
     lhs = (f"ρ {rate} − " if inertia else "−") + f"{DIV} σ<sub>f</sub>"
+    turbulent = mod.get("turbulence", "none") == "k_epsilon"
+    mu = "(μ + μ<sub>t</sub>)" if turbulent else "μ"
     lines = [f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
-             f"σ<sub>f</sub> = −{p} I + 2μ D({u}) (sigma_f), &nbsp; D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 "
-             "(strain_rate)"]
+             f"σ<sub>f</sub> = −{p} I + 2{mu} D({u}) (sigma_f), &nbsp; "
+             f"D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 (strain_rate)"]
+    if turbulent:
+        K, E = html.escape(mod.get("log_k", "lnk")), html.escape(mod.get("log_epsilon", "lneps"))
+        dt = "∂/∂t + " if M.in_time(model, md, mod) else ""
+        lines += [f"k-ε: ρ ({dt}{u}·{NABLA}) k − {DIV}((μ + μ<sub>t</sub>/σ<sub>k</sub>) {NABLA}k) = P − ρ ε, "
+                  f"&nbsp; ρ ({dt}{u}·{NABLA}) ε − {DIV}((μ + μ<sub>t</sub>/σ<sub>ε</sub>) {NABLA}ε) = "
+                  "(C<sub>1</sub> P − C<sub>2</sub> ρ ε) ε/k",
+                  "μ<sub>t</sub> = ρ C<sub>μ</sub> k²/ε (mu_t), &nbsp; P = 2 μ<sub>t</sub> D:D; "
+                  f"solved for {K} = ln k, {E} = ln ε; walls: wall functions"]
     heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
     if mod.get("heat", "none") != "none" and heat is not None:
         T = html.escape(heat.get("variable", "T"))

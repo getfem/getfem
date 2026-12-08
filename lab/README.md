@@ -321,7 +321,7 @@ itself (`app/qtplotter.py`) needs a real display.
 | `tests/test_elasticity.py` | 11 linear elasticity cases |
 | `tests/test_electrostatics.py` | the electrostatics: plates, charges, floating conductor, coaxial cable |
 | `tests/test_electric_currents.py` | the electric currents: strip, terminal, Joule heating (exact parabola, conductivity depending on the temperature), busbar |
-| `tests/test_flow.py` | the incompressible flow: Poiseuille (exact), volume force, stabilization, heat convected, Boussinesq, cavity, 3D with slip, in time (the forces as curves, saved more often than the fields), the flow around a cylinder |
+| `tests/test_flow.py` | the incompressible flow: Poiseuille (exact), volume force, stabilization, heat convected, Boussinesq, turbulence (k-epsilon: channel, backward step), cavity, 3D with slip, in time (the forces as curves, saved more often than the fields), the flow around a cylinder |
 | `tests/test_modal.py` | the modal solver: decay rates of the heat, membrane, cantilever (Euler-Bernoulli, effective masses), free beam, after a static solver, tuning fork |
 | `tests/test_gwfl.py` | GWFL check: errors located on the right field, explained |
 | `tests/test_geometry2d.py` | boundary pieces, `edges` selections on the mesh, evaluation of selections |
@@ -347,7 +347,7 @@ itself (`app/qtplotter.py`) needs a real display.
 | `tests/test_polygon.py` | polygons: geometry, format, table, handles, drawing, mesh, solve |
 | `tests/test_geometry3d.py` | extrusion and revolution: format, editing, preview, mesh |
 | `tests/test_splines.py` | curved sides of polygons: geometry, format, meshers, 3D profiles, export, editing, table |
-| `examples/` | heated plate (box), plate with a heated hole (CSG, two meshes), plate with a hole in tension (elasticity, symmetry), plate with a conductive inclusion (two materials on regions), heated plate that expands (two models in sequence), L-shaped bracket (polygon), 3D block with a hole, extruded heat sink, pulley (revolution), convection-diffusion (PDE module, SUPG), membrane waves (PDE module of order 2 in time), coaxial cable (electrostatics), copper busbar (electric currents heating a heat conduction module), flow around a cylinder (Navier-Stokes), von Kármán vortex street (in time), natural convection in a cavity (Boussinesq), tuning fork (modal analysis) |
+| `examples/` | heated plate (box), plate with a heated hole (CSG, two meshes), plate with a hole in tension (elasticity, symmetry), plate with a conductive inclusion (two materials on regions), heated plate that expands (two models in sequence), L-shaped bracket (polygon), 3D block with a hole, extruded heat sink, pulley (revolution), convection-diffusion (PDE module, SUPG), membrane waves (PDE module of order 2 in time), coaxial cable (electrostatics), copper busbar (electric currents heating a heat conduction module), flow around a cylinder (Navier-Stokes), von Kármán vortex street (in time), backward-facing step (turbulent, k-epsilon), natural convection in a cavity (Boussinesq), tuning fork (modal analysis) |
 
 ## Geometry, selections, meshes
 
@@ -447,7 +447,7 @@ predefined physics acting on them:
 | `thermal_expansion` | `alpha` (value `T_ref`) | | adds `- beta alpha (T - T_ref) I` to `sigma` |
 | `electrostatics` | `eps_r` (option `permittivity`: anisotropic); source: the charge density | `potential`, `ground`, `surface_charge`, `floating` | `E_field`, `D_field`, `eps0`; the charges of the conductors, the energy |
 | `electric_currents` | `sigma_e` (option `conductivity`: anisotropic; option `joule_heating`: a source of the heat conduction module); source: a current source | `potential`, `ground`, `current_density`, `terminal` | `E_field`, `J_field`, `Q_joule`; the currents of the electrodes, the Joule power |
-| `incompressible_flow` | `rho`, `mu` (option `convection`: Navier-Stokes or Stokes; option `stabilization`: SUPG/PSPG/grad-div, equal degrees; option `heat`: the heat conduction module convected, the buoyancy `beta`, `gravity`, `T_ref`); source: a volume force | `wall`, `velocity`, `slip`, `pressure`, `traction` | `strain_rate`, `sigma_f`, `vorticity`, `tau_flow`, `res_flow`, `tau_heat`; the flow rates, the forces on the walls |
+| `incompressible_flow` | `rho`, `mu` (option `convection`: Navier-Stokes or Stokes; option `stabilization`: SUPG/PSPG/grad-div, equal degrees; option `heat`: the heat conduction module convected, the buoyancy `beta`, `gravity`, `T_ref`; option `turbulence`: k-epsilon, wall functions, `intensity`, `length_scale`, `U_ref`); source: a volume force | `wall`, `velocity`, `slip`, `pressure`, `traction` | `strain_rate`, `sigma_f`, `vorticity`, `tau_flow`, `res_flow`, `tau_heat`, `mu_eff`, `mu_t`; the flow rates, the forces on the walls |
 | `pde` | coefficient form `K`, `b`, `j`, `v`, `r`, or general form `F`; `d`, `m` in time (options `form`, `unknown`, `time_order`, `diffusion`, `stabilization`: SUPG) | `imposed_value`, `flux`, `robin` | `F_u` (the flux); the coefficients named `K_u`... after the unknown |
 
 Properties are given per domain selection, by a value (number or GWFL

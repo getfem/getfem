@@ -1141,6 +1141,10 @@ _OPTION_HELP = {"joule_heating": "the Joule heat J.E = sigma_e |grad V|^2, a sou
                 "heat": "convection: the term rho cp u.grad T added to the heat conduction module of the model "
                         "(and, stabilized, its SUPG term); boussinesq: also the buoyancy -rho beta (T - T_ref) g, "
                         "a volume force (the pressure then without the hydrostatic part rho g.x)",
+                "turbulence": "k-epsilon: the standard model (Launder-Spalding constants) for ln k and ln epsilon "
+                              "(positive), the walls by wall functions (log law), the inlets k = 3/2 (I U)^2, epsilon "
+                              "= C_mu^(3/4) k^(3/2)/l; solved in time to the steady state (a transient solver), with "
+                              "the stabilization",
                 "stabilization": "SUPG, PSPG and grad-div: tau times the residual of the momentum equation tested "
                                  "by rho (grad v) u + grad q, and a grad-div term; stable with equal degrees (P1/P1) "
                                  "and at higher Reynolds numbers"}
@@ -1172,6 +1176,18 @@ def flow_option(model: dict, md: dict, mod: dict, dim: int) -> None:
     for p in spec["properties"]:
         if not props.get(p):
             props[p] = [{"selection": M.ALL, "value": M.default_property(mod, p, dim)}]
+    velocity = M.by_name(md.get("variables", []), mod.get("variable", "u")) or {}
+    for role, v in M.TURBULENCE_VARIABLES.items():           # (k-epsilon: ln k and ln epsilon)
+        name = mod.get(role)
+        if role in spec["variables"] and name is None:
+            name = unique_name(v["name"], _names_in(model, md))
+            md.setdefault("variables", []).append(M.new_variable(name, velocity.get("mesh", ""), v["kind"],
+                                                                 v["degree"]))
+            mod[role] = name
+        elif role not in spec["variables"] and name is not None:
+            del mod[role]
+            if not any(name in (m.get(r) for r in M.spec_of(m)["variables"]) for m in md.get("modules", [])):
+                md["variables"] = [x for x in md.get("variables", []) if x.get("name") != name]
     for key in list(mod):
         if key in M.MODULE_SPECS["incompressible_flow"]["options"] or key in spec["variables"] \
                 or key in ("type", "properties", "sources", "conditions"):
@@ -1269,7 +1285,9 @@ def _value_field(key, label, kind, dim, op=None) -> Field:
 
 _LABELS = {"value": "Value", "h": "Exchange coefficient h", "q": "Coefficient q", "T_ext": "External temperature",
            "T_ref": "Reference temperature", "charge": "Total charge Q (C)",
-           "current": "Total current I (A, entering)", "gravity": "Gravity g (m/s²)"}
+           "current": "Total current I (A, entering)", "gravity": "Gravity g (m/s²)",
+           "intensity": "Turbulence intensity I (inlets)", "length_scale": "Turbulence length scale l (m, inlets)",
+           "U_ref": "Reference velocity (m/s, first guess)"}
 
 
 def _model_fields(model, path) -> list[Field]:

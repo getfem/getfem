@@ -395,7 +395,7 @@ def variable_schemes(md: dict, u: str) -> list[str]:
     the implicit ones only for a module with a constraint (the pressure of
     an incompressible flow)."""
     offered = schemes_for(variable_order(md, u))
-    if any(spec_of(m).get("implicit") and inertia_variable(m) == u for m in md.get("modules", [])):
+    if any(spec_of(m).get("implicit") and u in dict(inertias(m)) for m in md.get("modules", [])):
         offered = [s for s in offered if not is_explicit({"type": s})]
     return offered
 
@@ -586,7 +586,8 @@ MODULE_SPECS = {
     # rho (du/dt + (grad u) u) - div sigma_f = f, div u = 0, sigma_f = -p I + 2 mu D(u); Taylor-Hood
     # elements (the velocity one degree above the pressure). Walls (no-slip), imposed velocity (an
     # inlet), slip (u.n = 0: a symmetry), pressure (mu grad u n - p n = -p0 n: an outlet), traction.
-    # Its option heat: the heat conduction of the model convected, and the buoyancy (Boussinesq).
+    # Its option heat: the heat conduction of the model convected, and the buoyancy (Boussinesq); its
+    # option turbulence: the k-epsilon model (flow_spec).
     "incompressible_flow": {
         "label": "Incompressible flow",
         "doc": "See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); "
@@ -595,7 +596,9 @@ MODULE_SPECS = {
                "in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the "
                "momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With "
                "``\"heat\": \"boussinesq\"``, the property ``beta`` (1/K) and the values ``gravity`` (a "
-               "vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default).",
+               "vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default). With ``\"turbulence\": "
+               "\"k_epsilon\"``: two more variables ``log_k`` and ``log_epsilon`` (``lnk``, ``lneps``), the values "
+               "``intensity``, ``length_scale``, ``U_ref``; walls by wall functions.",
         "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "velocity"},
                       "pressure": {"name": "p", "kind": SCALAR, "degree": 1, "label": "pressure",
                                    "own": True}},
@@ -605,14 +608,16 @@ MODULE_SPECS = {
         "implicit": True,          # (the pressure has no time derivative: no explicit scheme)
         "modes": False,            # (no eigenmodes)
         "options": {"convection": ("navier_stokes", "stokes"), "stabilization": ("none", "supg_pspg"),
-                    "heat": ("none", "convection", "boussinesq")},
+                    "heat": ("none", "convection", "boussinesq"), "turbulence": ("none", "k_epsilon")},
         "option_labels": {"convection": {"navier_stokes": "Navier-Stokes: rho (grad u) u",
                                          "stokes": "none: Stokes (creeping) flow"},
                           "stabilization": {"none": "none (Taylor-Hood elements)",
                                             "supg_pspg": "SUPG, PSPG, grad-div (equal degrees allowed)"},
                           "heat": {"none": "none",
                                    "convection": "the heat conduction of the model convected (forced convection)",
-                                   "boussinesq": "convected, and the buoyancy (natural convection, Boussinesq)"}},
+                                   "boussinesq": "convected, and the buoyancy (natural convection, Boussinesq)"},
+                          "turbulence": {"none": "none (laminar)",
+                                         "k_epsilon": "k-epsilon (standard, wall functions)"}},
         "values": {},
         "source": VECTOR,
         "source_label": "f (volume force, N/m³)",
@@ -627,7 +632,7 @@ MODULE_SPECS = {
         "anchoring_message": "without a wall, an imposed velocity or a slip condition, rigid body motions "
                              "of the fluid are not prevented",
         "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f", "tau_flow", "res_flow",
-                   "tau_heat"),
+                   "tau_heat", "mu_eff"),
         "exports": {"vorticity": ("vorticity", SCALAR)},
     },
     # A partial differential equation of a scalar unknown or of a vector one (dim components),
@@ -741,11 +746,39 @@ def flow_spec(mod: dict) -> dict:
     spec = dict(MODULE_SPECS["incompressible_flow"])
     if mod.get("convection") == "stokes":
         spec["transient_properties"] = ("rho",)
+    values, defaults = {}, {}
     if mod.get("heat") == "boussinesq":
         spec["properties"] = dict(spec["properties"], beta="volumetric thermal expansion coefficient")
-        spec["values"] = {"gravity": VECTOR, "T_ref": SCALAR}
-        spec["value_defaults"] = {"T_ref": 0.0}
+        values.update(gravity=VECTOR, T_ref=SCALAR)
+        defaults["T_ref"] = 0.0
+    if mod.get("turbulence") == "k_epsilon":
+        spec["variables"] = dict(spec["variables"], **TURBULENCE_VARIABLES)
+        spec["more_inertia"] = [{"order": 1, "variable": role, "expr": "rho*Dot_{u}*Test_{u}"}
+                                for role in TURBULENCE_VARIABLES]
+        spec["macros"] = spec["macros"] + TURBULENCE_MACROS
+        spec["exports"] = dict(spec["exports"], k_turb=("turbulent kinetic energy k", SCALAR),
+                               eps_turb=("its dissipation rate epsilon", SCALAR),
+                               mu_t=("turbulent viscosity", SCALAR))
+        values.update(intensity=SCALAR, length_scale=SCALAR, U_ref=SCALAR)
+        defaults.update(intensity=0.05, length_scale=0.01, U_ref=1.0)
+    spec["values"], spec["value_defaults"] = values, defaults
     return spec
+
+
+# The constants of the standard k-epsilon model (Launder and Spalding), of its wall functions (the log
+# law u+ = ln(y+)/kappa + B; the computational wall at y+ >= 11.06, where it meets u+ = y+), the
+# turbulent Prandtl number of the heat
+K_EPSILON = {"C_mu": 0.09, "C1_eps": 1.44, "C2_eps": 1.92, "sigma_k": 1.0, "sigma_eps": 1.3,
+             "kappa_vk": 0.41, "B_w": 5.2, "yplus_w": 11.06, "Pr_t": 0.85}
+TURBULENCE_MACROS = tuple(K_EPSILON) + ("k_turb", "eps_turb", "mu_t", "u_tau", "h_wall", "delta_w", "uplus_w")
+
+# The unknowns of the k-epsilon model: the logarithms of k and epsilon (positive by construction)
+TURBULENCE_VARIABLES = {
+    "log_k": {"name": "lnk", "kind": SCALAR, "degree": 1, "own": True,
+              "label": "ln k (k: the turbulent kinetic energy, m²/s²)"},
+    "log_epsilon": {"name": "lneps", "kind": SCALAR, "degree": 1, "own": True,
+                    "label": "ln epsilon (epsilon: its dissipation rate, m²/s³)"},
+}
 
 
 def default_value(mod: dict, key: str, dim: int = 2):
@@ -1216,7 +1249,7 @@ def scheme_key(md_name: str, u: str) -> str:
 
 def inertia_variable(mod: dict) -> str | None:
     """The variable of a module which may have a time derivative (None:
-    the module has none)."""
+    the module has none); its main one, if several (inertias)."""
     spec = spec_of(mod)
     inertia = spec.get("inertia")
     if not inertia:
@@ -1224,11 +1257,23 @@ def inertia_variable(mod: dict) -> str | None:
     return mod.get(inertia["variable"], spec["variables"][inertia["variable"]]["name"])
 
 
+def inertias(mod: dict) -> list[tuple[str, dict]]:
+    """The variables of a module which may have a time derivative, with
+    their inertia: its main one, and the others (more_inertia: k and epsilon
+    of the k-epsilon model)."""
+    spec = spec_of(mod)
+    out = [(inertia_variable(mod), spec["inertia"])] if spec.get("inertia") else []
+    for inertia in spec.get("more_inertia", []):
+        out.append((mod.get(inertia["variable"], spec["variables"][inertia["variable"]]["name"]), inertia))
+    return out
+
+
 def variable_order(md: dict, u: str) -> int:
     """The order of the time derivative of a variable (0: none)."""
     for mod in md.get("modules", []):
-        if inertia_variable(mod) == u:
-            return int(spec_of(mod)["inertia"].get("order", 1))
+        for v, inertia in inertias(mod):
+            if v == u:
+                return int(inertia.get("order", 1))
     return 0
 
 
@@ -1237,9 +1282,9 @@ def timeable_variables(md: dict) -> list[str]:
     the modules with one), whatever their scheme."""
     out = []
     for mod in md.get("modules", []):
-        u = inertia_variable(mod)
-        if u is not None and u not in out:
-            out.append(u)
+        for u, _ in inertias(mod):
+            if u not in out:
+                out.append(u)
     return out
 
 
@@ -3169,6 +3214,15 @@ def _validate_flow(md, mod, w, dim, errors) -> None:
         elif int(u.get("degree", 1)) < int(p.get("degree", 1)):
             errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should not be below that of "
                           f"the pressure {p['name']!r}")
+    if mod.get("turbulence", "none") == "k_epsilon":
+        if mod.get("convection") == "stokes":
+            errors.append(f"{w}.turbulence: a turbulent flow with the convection (Navier-Stokes)")
+        if mod.get("stabilization", "none") == "none":
+            errors.append(f"{w}.turbulence: the k-epsilon model needs the stabilization (supg_pspg)")
+        for key in ("intensity", "length_scale", "U_ref"):
+            v = mod.get(key)
+            if isinstance(v, (int, float)) and v <= 0:
+                errors.append(f"{w}.{key}: positive expected")
 
 
 def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, errors, anchored) -> None:

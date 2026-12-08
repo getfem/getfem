@@ -210,6 +210,15 @@ def anisotropic(win):
     win.select((E.RESULTS, "heat", "T"))
 
 
+def backward_step(win):
+    """The turbulent flow over a backward-facing step: the velocity at the
+    steady state (a computation of some minutes)."""
+    win.compute()
+    _wait(lambda: win.results is not None and not win.jobs.running, timeout=3600.0)
+    win.log.clear()
+    win.select((E.RESULTS, "flow", "u"))
+
+
 def cylinder_wake(win):
     """The von Kármán vortex street: the vorticity at the last time (a
     computation of some minutes)."""
@@ -310,6 +319,7 @@ SHOTS = {
     "results.png": ("plate_hole_tension.json", results),
     "anisotropic.png": ("anisotropic_plate.json", anisotropic),
     "cylinder_wake.png": ("cylinder_wake.json", cylinder_wake),
+    "backward_step.png": ("backward_step.json", backward_step),
 }
 
 
