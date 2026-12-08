@@ -215,6 +215,29 @@ def test_panel():
     assert lines[0] == "curve,distance from A,value" and lines[2] == '"a",1,' and lines[4] == '"b",0,0'
 
 
+
+def test_decimate():
+    """The curves drawn: their runs between gaps; a long one reduced to the
+    first, lowest, highest and last points of each column of pixels, in
+    their order (the extrema kept)."""
+    try:
+        import numpy as np
+        from getfem_lab.app.plot import decimate, runs
+    except ImportError:
+        return
+    assert runs(np.array([1.0, np.nan, 2.0, 3.0, np.nan])) == [(0, 1), (2, 4)]
+    px = np.linspace(0, 99.9, 10000)
+    py = np.sin(px)
+    qx, qy = decimate(px, py)
+    assert len(qx) <= 400 and np.all(np.diff(qx) > 0) and (qx[0], qx[-1]) == (px[0], px[-1])
+    for c in (0, 31, 99):
+        inside = np.floor(px) == c
+        kept = np.floor(qx) == c
+        assert qy[kept].min() == py[inside].min() and qy[kept].max() == py[inside].max()
+    qx, qy = decimate(px[::400], py[::400])                 # (fewer points than columns: all kept)
+    assert len(qx) == 25
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
