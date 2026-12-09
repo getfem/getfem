@@ -100,10 +100,15 @@ int main(int argc, char *argv[]) {
   getfem::add_linear_term(md1, mim, "(u-0.001*X(1)*[1;0]).dirmult", 102);
   getfem::add_linear_term(md2, mim, "(u-0.001*X(1)*[1;0]).dirmult", 102);
 
-  gmm::iteration iter(1E-9, 1, 100);
-  getfem::standard_solve(md1, iter);
-  iter.init();
-  getfem::standard_solve(md2, iter);
+  // Newton's method with a scaled residual norm
+  getfem::scaled_newton_options opt;
+  opt.rtol = 1E-9;
+  opt.max_iter = 100;
+  opt.noisy = 1;
+  bool converged = getfem::scaled_newton_solve
+    (md1, getfem::rselect_linear_solver(md1, "auto"), opt).converged;
+  converged = converged && getfem::scaled_newton_solve
+    (md2, getfem::rselect_linear_solver(md2, "auto"), opt).converged;
 
   for (const scalar_type &val : md1.real_variable("u"))
   std::cout<<val<<std::endl;
@@ -121,8 +126,8 @@ int main(int argc, char *argv[]) {
   md3.add_im_variable("p", mimd_filtered);
 
   getfem::add_nonlinear_term(md3, mim, "(p-exp(p+2)+10)*Test_p", 201);
-  iter.init();
-  getfem::standard_solve(md3, iter);
+  converged = converged && getfem::scaled_newton_solve
+    (md3, getfem::rselect_linear_solver(md3, "auto"), opt).converged;
 
   if (!DIFFICULTY) {
     getfem::model md4;
@@ -134,5 +139,5 @@ int main(int argc, char *argv[]) {
 
   GETFEM_MPI_FINALIZE;
   
-  return gmm::vect_dist2(md1.real_variable("u"), md2.real_variable("u")) < 1e-9 ? 0 : 1;
+  return converged && gmm::vect_dist2(md1.real_variable("u"), md2.real_variable("u")) < 1e-9 ? 0 : 1;
 }

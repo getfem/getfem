@@ -99,7 +99,7 @@ md.add_Dirichlet_condition_with_multipliers(mim, 'u', mfu, DIRICHLET_BOUNDARY)
 
 
 # Assembly of the linear system and solve.
-md.solve('max_res', 1e-8, 'max_iter', 100, 'noisy')
+md.solve('rtol', 1e-8, 'max_iter', 100, 'noisy')
 
 # Main unknown
 U = md.variable('u')

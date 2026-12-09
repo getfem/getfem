@@ -153,8 +153,12 @@ bool state_problem::cont(plain_vector &U) {
     lambda = PARAM.real_value("LAMBDA0", "lambda0");
     model.set_real_variable("lambda")[0] = lambda;   
     if (noisy > 0) cout << "Starting computing an initial point" << endl;
-    gmm::iteration iter(maxres_solve, noisy - 1, 40000);
-    getfem::standard_solve(model, iter);
+    getfem::scaled_newton_options opt; // (Newton's method, scaled residual)
+    opt.rtol = maxres_solve;
+    opt.noisy = noisy - 1;
+    getfem::scaled_newton_report rep = getfem::scaled_newton_solve
+      (model, getfem::rselect_linear_solver(model, "auto"), opt);
+    GMM_ASSERT1(rep.converged, "no convergence: " << rep.message);
     gmm::copy(model.real_variable("u"), U);
     T_lambda = direction;
 

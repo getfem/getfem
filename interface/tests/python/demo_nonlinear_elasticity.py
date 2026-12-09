@@ -199,8 +199,7 @@ for step in range(1,nbstep+1):
     md.set_variable('DirichletData', R)
 
     # Nonlinear solve
-    md.solve('very noisy', 'max_iter', 50, 'max_res', 1e-7, 'lsearch',
-             'simplest')
+    md.solve('very noisy', 'max_iter', 50, 'rtol', 1e-7)
 
     print("Iteration %d done" % step)
 

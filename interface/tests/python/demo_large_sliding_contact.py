@@ -315,7 +315,7 @@ for nit in range(load_steps):
       md.set_variable(w2_str, md.variable("u2"))
 
    print("SOLVING LOAD STEP %i" % nit)
-   md.solve("noisy", "max_iter", max_iter, "max_res", max_res) # , "lsearch", "simplest")
+   md.solve("noisy", "max_iter", max_iter, "rtol", max_res)
 
    U1 = md.variable("u1")
    if nonlinear_elasticity:

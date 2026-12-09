@@ -177,16 +177,14 @@ with open("%s/demo_phase_field_forces.dat" % resultspath, "w") as f:
 
       iters = 20
       try:
-        nit = \
-        md.solve("noisy", "lsolver", "mumps", "max_iter", iters, "max_res", 1e-7, #)[0]
-                 "lsearch", "simplest", "alpha max ratio", 1.5, "alpha min", 0.4, "alpha mult", 0.6,
-                  "alpha threshold res", 2)[0]
+        nit, converged, _ = \
+        md.solve("noisy", "lsolver", "mumps", "max_iter", iters, "rtol", 1e-7)
       except (KeyboardInterrupt, SystemExit):
         raise
       except:
-        nit = iters
+        nit, converged = iters, False
 
-      if nit >= iters:
+      if not converged:
         if step == 0:
           break
         md.to_variables(X)

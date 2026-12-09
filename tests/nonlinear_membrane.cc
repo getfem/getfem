@@ -387,7 +387,7 @@ bool membrane_problem::solve  (plain_vector &U,getfem::base_vector &VM) {
   
   
   // Generic solver.
-  gmm::iteration iter(residual, 1, PARAM.int_value("MAXITER"));
+  bool converged = true;
   
 
 
@@ -417,11 +417,15 @@ bool membrane_problem::solve  (plain_vector &U,getfem::base_vector &VM) {
     gmm::copy(DFrhs, md.set_real_variable("DirichletData"));
     
     cout << "step " << step << endl;
-    iter = gmm::iteration(residual, int(PARAM.int_value("NOISY")),
-                          PARAM.int_value("MAXITER"));
-    
-    /* let the default non-linear solve (Newton) do its job */
-    getfem::standard_solve(md, iter);
+    /* Newton's method with a scaled residual norm */
+    getfem::scaled_newton_options opt;
+    opt.rtol = residual;
+    opt.noisy = int(PARAM.int_value("NOISY"));
+    opt.max_iter = PARAM.int_value("MAXITER");
+    getfem::scaled_newton_report rep = getfem::scaled_newton_solve
+      (md, getfem::rselect_linear_solver(md, "auto"), opt);
+    converged = converged && rep.converged;
+    if (!rep.converged) cout << rep.message << endl;
     
     
     
@@ -463,7 +467,7 @@ bool membrane_problem::solve  (plain_vector &U,getfem::base_vector &VM) {
   cout << "export done, you can view the data file with (for example)\n"
     "mayavi2 -d " << datafilename << ".vtk -f WarpVector -m Surface -m Outline\n";
   
-  return (iter.converged());
+  return converged;
 }
 
 /**************************************************************************/

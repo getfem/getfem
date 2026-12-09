@@ -230,24 +230,24 @@ md.add_nonlinear_term(mim, '-t/rho * Norm_sqr(Grad(V))*Test_T')
 if (solve_in_two_steps >= 1):
   md.disable_variable('u')
   print('First problem with', md.nbdof(), ' dofs')
-  md.solve('max_res', 1E-9, 'max_iter', 100, 'noisy')
+  md.solve('rtol', 1E-9, 'max_iter', 100, 'noisy')
   md.enable_variable('u')
   md.disable_variable('T')
   md.disable_variable('V')
   print('Second problem with ', md.nbdof(), ' dofs')
-  md.solve('max_res', 1E-9, 'max_iter', 100, 'noisy')
+  md.solve('rtol', 1E-9, 'max_iter', 100, 'noisy')
   md.enable_variable('T')
   md.enable_variable('V')
   U1 = md.variable('u')
 
 if (solve_in_two_steps == 0):
   print('Global problem with ', md.nbdof(), ' dofs')
-  md.solve('max_res', 1E-9, 'max_iter', 100, 'noisy')
+  md.solve('rtol', 1E-9, 'max_iter', 100, 'noisy')
 
 if (solve_in_two_steps == 2):
   print('Global problem with ', md.nbdof(), ' dofs')
   md.set_variable('u', md.variable('u')*0.);
-  md.solve('max_res', 1E-9, 'max_iter', 100, 'noisy')
+  md.solve('rtol', 1E-9, 'max_iter', 100, 'noisy')
   U2 = md.variable('u')
   print (np.linalg.norm(U2-U1));
   if (np.linalg.norm(U2-U1) > 1E-10):

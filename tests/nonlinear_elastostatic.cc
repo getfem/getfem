@@ -240,7 +240,7 @@ bool elastostatic_problem::solve(plain_vector &U) {
       (model, mim, "u", 1E15, DIRICHLET_BOUNDARY_NUM, "DirichletData");
 
 
-  gmm::iteration iter;
+  bool converged = true;
   gmm::set_traces_level(1); // To avoid some trace messages 
 
 
@@ -290,11 +290,15 @@ bool elastostatic_problem::solve(plain_vector &U) {
 
     cout << "step " << step << ", number of variables : "
 	 << model.nb_dof() << endl;
-    iter = gmm::iteration(residual, int(PARAM.int_value("NOISY")),
-                          maxit ? maxit : 40000);
-
-    /* let the non-linear solve (Newton) do its job */
-    getfem::standard_solve(model, iter);
+    /* Newton's method with a scaled residual norm */
+    getfem::scaled_newton_options opt;
+    opt.rtol = residual;
+    opt.noisy = int(PARAM.int_value("NOISY"));
+    if (maxit) opt.max_iter = maxit;
+    getfem::scaled_newton_report rep = getfem::scaled_newton_solve
+      (model, getfem::rselect_linear_solver(model, "auto"), opt);
+    converged = converged && rep.converged;
+    if (!rep.converged) cout << rep.message << endl;
 
     gmm::copy(model.real_variable("u"), U);
     //char s[100]; snprintf(s, 100, "step%d", step+1);
@@ -307,7 +311,7 @@ bool elastostatic_problem::solve(plain_vector &U) {
   // Solution extraction
   gmm::copy(model.real_variable("u"), U);
   
-  return (iter.converged());
+  return converged;
 }
   
 /**************************************************************************/

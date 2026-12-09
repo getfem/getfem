@@ -323,15 +323,19 @@ bool elastoplasticity_problem::solve(plain_vector &U) {
     cout << "Number of variables : "
 	 << model.nb_dof() << endl;
 
-    getfem::newton_search_with_step_control ls;
-    // getfem::simplest_newton_line_search ls;
-    gmm::iteration iter(residual, 2, 40000);
-    getfem::standard_solve(model, iter,
+    // Newton's method with a scaled residual norm
+    getfem::scaled_newton_options opt;
+    opt.rtol = residual;
+    opt.noisy = 1;
+    getfem::scaled_newton_report rep = getfem::scaled_newton_solve
+      (model,
 #if defined(GMM_USES_MUMPS)
-			   getfem::rselect_linear_solver(model, "mumps"), ls);
+       getfem::rselect_linear_solver(model, "mumps"),
 #else
-			   getfem::rselect_linear_solver(model, "superlu"), ls);
+       getfem::rselect_linear_solver(model, "superlu"),
 #endif
+       opt);
+    GMM_ASSERT1(rep.converged, "no convergence: " << rep.message);
 
     getfem::small_strain_elastoplasticity_next_iter
       (model, mim, "Prandtl Reuss", getfem::DISPLACEMENT_ONLY,
