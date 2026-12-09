@@ -998,6 +998,7 @@ def test_broken_pyside():
     assert "deallocating None" in broken_pyside("6.12.0", (3, 10))
     assert broken_pyside("6.12.0", (3, 12)) is None and broken_pyside("6.12.1", (3, 10)) is None
     assert broken_pyside("6.11.1", (3, 11)) is None
+    assert broken_pyside("", (3, 10)) is None                   # (no __version__: some packagings)
 
 
 def test_platform_under_wayland():

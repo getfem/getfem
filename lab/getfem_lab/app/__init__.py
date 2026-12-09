@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None, python: str | None = None, splash: bool 
               file=sys.stderr)
         return 1
     import PySide6
-    why = broken_pyside(PySide6.__version__)
+    why = broken_pyside(getattr(PySide6, "__version__", ""))     # (some packagings have none)
     if why:
         print(f"error: {why}", file=sys.stderr)
         return 1
