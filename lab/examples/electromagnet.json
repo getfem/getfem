@@ -1,0 +1,359 @@
+{
+  "format_version": 3,
+  "name": "Electromagnet: the force on its armature across two air gaps (magnetostatics, 2D)",
+  "parameters": [
+    {
+      "name": "W",
+      "value": 0.1,
+      "description": "width of the U-shaped core (m)"
+    },
+    {
+      "name": "H",
+      "value": 0.08,
+      "description": "height of the core (m)"
+    },
+    {
+      "name": "w",
+      "value": 0.02,
+      "description": "width of the legs, the yoke and the armature (m)"
+    },
+    {
+      "name": "g",
+      "value": 0.002,
+      "description": "air gap (m)"
+    },
+    {
+      "name": "c",
+      "value": 0.02,
+      "description": "half width of a side of the coil (m)"
+    },
+    {
+      "name": "tc",
+      "value": 0.02,
+      "description": "thickness of a side of the coil (m)"
+    },
+    {
+      "name": "s",
+      "value": 0.005,
+      "description": "distance from the coil to the yoke (m)"
+    },
+    {
+      "name": "L",
+      "value": 0.1,
+      "description": "air around the magnet (m)"
+    },
+    {
+      "name": "J0",
+      "value": 1000000.0,
+      "description": "current density in the coil (A/m², 800 ampere-turns)"
+    },
+    {
+      "name": "mu_iron",
+      "value": 1000.0,
+      "description": "relative permeability of the iron"
+    },
+    {
+      "name": "h",
+      "value": 0.02,
+      "description": "element size (m)"
+    }
+  ],
+  "materials": [],
+  "geometries": [
+    {
+      "name": "magnet",
+      "source": {
+        "type": "csg",
+        "dim": 2,
+        "shape": {
+          "type": "union",
+          "of": [
+            {
+              "type": "rectangle",
+              "min": [
+                "-L",
+                "-L"
+              ],
+              "max": [
+                "W + L",
+                "H + L"
+              ]
+            },
+            {
+              "type": "difference",
+              "of": [
+                {
+                  "type": "rectangle",
+                  "min": [
+                    0,
+                    0
+                  ],
+                  "max": [
+                    "W",
+                    "H"
+                  ]
+                },
+                {
+                  "type": "rectangle",
+                  "min": [
+                    "w",
+                    "w"
+                  ],
+                  "max": [
+                    "W - w",
+                    "H + g/2"
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rectangle",
+              "min": [
+                "W/2 - c",
+                "w + s"
+              ],
+              "max": [
+                "W/2 + c",
+                "w + s + tc"
+              ]
+            },
+            {
+              "type": "rectangle",
+              "min": [
+                "W/2 - c",
+                "-s - tc"
+              ],
+              "max": [
+                "W/2 + c",
+                "-s"
+              ]
+            },
+            {
+              "type": "rectangle",
+              "min": [
+                0,
+                "H + g"
+              ],
+              "max": [
+                "W",
+                "H + g + w"
+              ]
+            }
+          ]
+        }
+      },
+      "selections": {
+        "core": {
+          "kind": "domain",
+          "criteria": {
+            "type": "regions",
+            "regions": [
+              [
+                [
+                  0
+                ],
+                [
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        "coil_in": {
+          "kind": "domain",
+          "criteria": {
+            "type": "regions",
+            "regions": [
+              [
+                [
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2
+                ]
+              ]
+            ]
+          }
+        },
+        "coil_out": {
+          "kind": "domain",
+          "criteria": {
+            "type": "regions",
+            "regions": [
+              [
+                [
+                  0
+                ],
+                [
+                  3
+                ]
+              ]
+            ]
+          }
+        },
+        "armature": {
+          "kind": "domain",
+          "criteria": {
+            "type": "regions",
+            "regions": [
+              [
+                [
+                  0
+                ],
+                [
+                  4
+                ]
+              ]
+            ]
+          }
+        },
+        "outer": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "edges",
+            "edges": [
+              {
+                "shape": [
+                  0
+                ],
+                "side": "xmin"
+              },
+              {
+                "shape": [
+                  0
+                ],
+                "side": "xmax"
+              },
+              {
+                "shape": [
+                  0
+                ],
+                "side": "ymin"
+              },
+              {
+                "shape": [
+                  0
+                ],
+                "side": "ymax"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "mesh",
+      "geometry": "magnet",
+      "mesher": "getfem",
+      "h": "h",
+      "order": 1,
+      "sizes": [
+        {
+          "selection": "armature",
+          "size": "g/2"
+        },
+        {
+          "selection": "core",
+          "size": "g"
+        }
+      ],
+      "growth": 1.3
+    }
+  ],
+  "fields": [],
+  "models": [
+    {
+      "name": "magnet",
+      "variables": [
+        {
+          "name": "A",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 2
+        }
+      ],
+      "modules": [
+        {
+          "type": "magnetostatics",
+          "variable": "A",
+          "properties": {
+            "mu_r": [
+              {
+                "selection": "all",
+                "value": 1.0
+              },
+              {
+                "selection": "core",
+                "value": "mu_iron"
+              },
+              {
+                "selection": "armature",
+                "value": "mu_iron"
+              }
+            ],
+            "B_r": [
+              {
+                "selection": "all",
+                "value": [
+                  0.0,
+                  0.0
+                ]
+              }
+            ]
+          },
+          "sources": [
+            {
+              "selection": "coil_in",
+              "value": "J0"
+            },
+            {
+              "selection": "coil_out",
+              "value": "-J0"
+            }
+          ],
+          "conditions": [
+            {
+              "type": "flux_line",
+              "selection": "outer"
+            }
+          ]
+        }
+      ],
+      "terms": [],
+      "conditions": [],
+      "solver": {
+        "type": "auto"
+      },
+      "outputs": [],
+      "graphics": [
+        {
+          "name": "magnetic_flux_density",
+          "field": "magnetic_flux_density",
+          "layers": [
+            {
+              "type": "isolines",
+              "field": "A",
+              "count": 12,
+              "color": "white"
+            }
+          ]
+        }
+      ],
+      "vtu": "electromagnet.vtu"
+    }
+  ],
+  "solvers": [],
+  "outputs": [],
+  "graphics": []
+}

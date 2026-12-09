@@ -52,6 +52,11 @@ A module is a predefined physics acting on variables
    :math:`-\mathrm{div}(\sigma \nabla V) = Q_j`, of electrical
    conductivity ``sigma_e``; its option ``joule_heating`` heats a heat
    conduction module of the model (see below).
+``magnetostatics``
+   the potential ``A`` (2D), :math:`-\mathrm{div}((\nabla A -
+   B_r^\perp)/(\mu_0\mu_r)) = J_z`, of relative permeability ``mu_r``
+   (possibly of :math:`|B|`) and remanent flux density ``B_r`` (magnets);
+   the forces on the parts (see below).
 ``incompressible_flow``
    the velocity ``u`` and the pressure ``p`` of an incompressible
    Newtonian fluid (Navier-Stokes, or Stokes), of density ``rho`` and
@@ -205,6 +210,73 @@ temperature is then a variable of the model: the conductivity may depend on
 it, ``sigma0/(1 + alpha_R*(T - T0))`` for instance (the resistivity of a
 metal increasing linearly), the problem being then solved by Newton's
 method. ``examples/busbar_joule.json`` heats a copper bar.
+
+.. _lab-models-magnetostatics:
+
+Magnetostatics module
+---------------------
+
+The ``magnetostatics`` module computes the magnetic field of steady
+currents and of permanent magnets in 2D, in a plane section (the fields
+independent of :math:`z`). The vector potential is :math:`A\,e_z`, its
+component :math:`A` the variable of the module (Wb/m), and
+
+.. math::
+
+   B = \mathrm{curl}(A\,e_z) = \left(\frac{\partial A}{\partial y},
+   -\frac{\partial A}{\partial x}\right), \qquad
+   H = \frac{B - B_r}{\mu_0\mu_r}, \qquad \mathrm{curl}\,H = J_z, \qquad
+   \text{that is} \quad
+   -\mathrm{div}\left(\frac{\nabla A - B_r^\perp}{\mu_0\mu_r}\right) = J_z,
+
+:math:`B_r^\perp = (-B_{r,y}, B_{r,x})`, in SI units:
+:math:`\mu_0 = 1.25663706212\,10^{-6}` H/m (the data ``mu_0`` of the
+model), the relative permeability ``mu_r`` (a property), the remanent flux
+density ``B_r`` (a vector property, T, zero but in the permanent magnets,
+whose ``mu_r`` is then their recoil permeability, close to 1), the current
+density :math:`J_z` (its source, A/m², positive out of the plane). The
+permeability of an iron may depend on :math:`|B|`, the macro ``B_norm``:
+``1 + 999/(1 + pow(B_norm/1.5, 6))`` saturates above 1.5 T, for instance
+(the problem is then solved by Newton's method; :math:`H = B/(\mu_0\mu_r)`
+should increase with :math:`B`). The macros ``B_field`` and ``H_field``
+are exported as ``magnetic_flux_density`` and ``magnetic_field``. The
+isolines of :math:`A` are the flux lines (:math:`B` is tangent to them),
+and the flux between two points, per unit length, is the difference of the
+values of :math:`A`. Its conditions:
+
+- ``flux_line``: :math:`A = 0`, the boundary is a flux line (:math:`B`
+  tangent): the far boundary of the air around a device, a plane of
+  antisymmetry;
+- ``potential``: :math:`A = A_0` (:math:`A = -B_0 x`: a uniform field
+  :math:`B_0` along :math:`y`);
+- ``surface_current``: a current density on the boundary,
+  :math:`-n\times H = K_z` (A/m), with no field outside; a boundary
+  without condition has :math:`n\times H = 0`, :math:`B` normal to it (a
+  plane of symmetry, the face of an iron of infinite permeability).
+
+At least one ``flux_line`` or ``potential`` condition fixes the potential.
+The results give the energy :math:`W = \frac12\int H\cdot B`
+(``magnetic_energy``, for linear materials without magnets), the mean of
+:math:`A` on each domain of a source (``mean_A``: the flux linking a turn
+of a coil is the difference of the means on its two sides; with :math:`N`
+turns and a current :math:`I`, :math:`J_z = NI/S`, its inductance is
+:math:`N(\bar A_+ - \bar A_-)/I`), and the force and the torque about the
+origin (``forces``, ``torques``, by selection) on each part: the domain
+selections of its properties and sources but ``all``. They come from the
+Maxwell stress tensor of the air, :math:`T = (B\otimes B - \frac12|B|^2
+I)/\mu_0`, as :math:`F = -\int T\nabla\varphi` and :math:`\tau = -\int
+x\times T\nabla\varphi`, :math:`\varphi` equal to 1 on the nodes of the
+part and 0 elsewhere: the integral of :math:`T n` around the part, on the
+layer of elements that surrounds it, as accurate as the energy (the virtual
+work). A part should then be surrounded by air (no current, :math:`\mu_r`
+= 1), not touch another one. Two wires of opposite currents repel each other
+by :math:`\mu_0 I^2/(2\pi d)` per unit length, and the torque on a
+magnet in a uniform field is :math:`m B_0`: both found within
+:math:`4\,10^{-4}` (``tests/test_magnetostatics.py``). The equation
+is written multiplied by :math:`\mu_0` in the script (its matrix of order
+1), so are the sources. The quantities are per unit length along :math:`z`.
+``examples/electromagnet.json`` computes the force of an electromagnet on
+its armature.
 
 .. _lab-models-flow:
 

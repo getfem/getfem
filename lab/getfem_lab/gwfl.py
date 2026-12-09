@@ -206,6 +206,8 @@ def check_script(model: dict, items: list[dict]) -> str:
         w(f"{c.mf_data} = gf.MeshFem(m, 1)")
         w(f"{c.mf_data}.set_classical_discontinuous_fem(0)")
         for i, mod in enumerate(md["modules"], start=1):
+            if mod["type"] in codegen.FIRST:
+                codegen.FIRST[mod["type"]](c, mod, w)
             codegen.MODULES[mod["type"]][0](c, mod, i, w)
         w(f"CONTEXTS[{k}] = (m, mim, md, {dim})")
     w(f"ITEMS = {json.dumps(items)}")

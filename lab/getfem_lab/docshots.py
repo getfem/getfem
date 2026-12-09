@@ -228,6 +228,17 @@ def cylinder_wake(win):
     win.select((E.RESULTS, "flow", "vorticity"))
 
 
+def electromagnet(win):
+    """The flux density of the electromagnet, with its flux lines."""
+    win.compute()
+    _wait(lambda: win.results is not None and not win.jobs.running, timeout=600.0)
+    win.log.clear()
+    win.select((E.RESULTS, "magnet", "magnetic_flux_density"))
+    _settle()
+    win.viewer.plotter.camera.zoom(2.2)         # (the magnet, not the air around it)
+    win.viewer.plotter.render()
+
+
 def work_plane(win):
     """A boss put on the top face of the block: its profile drawn on the
     section of the block."""
@@ -320,6 +331,7 @@ SHOTS = {
     "anisotropic.png": ("anisotropic_plate.json", anisotropic),
     "cylinder_wake.png": ("cylinder_wake.json", cylinder_wake),
     "backward_step.png": ("backward_step.json", backward_step),
+    "electromagnet.png": ("electromagnet.json", electromagnet),
 }
 
 

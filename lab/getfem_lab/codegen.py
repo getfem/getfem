@@ -515,6 +515,99 @@ def _currents_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
             "mf_Q", "Q_joule", "'joule_heat'"]
 
 
+MU0 = 1.25663706212e-6     # the permeability of vacuum (H/m, CODATA 2018)
+ROT = "[0, 1; -1, 0]"      # curl(a e_z) = ROT grad a
+
+
+def _magneto_first(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """Before the properties: mu_r may depend on |B|."""
+    u, md = mod["variable"], c.py
+    w(f"{md}.add_initialized_data('mu_0', [{MU0!r}])  # the permeability of vacuum (H/m)")
+    w(f"{md}.add_macro('B_field', '{ROT}*Grad_{u}')  # B = curl({u} e_z) = (d{u}/dy, -d{u}/dx)")
+    w(f"{md}.add_macro('B_norm', 'sqrt(Norm_sqr(B_field) + 1e-24)')  # |B| (derivable at 0)")
+
+
+def _magneto_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    md = c.py
+    w(f"{md}.add_macro('H_field', '(B_field - B_r)/(mu_0*mu_r)')  # the magnetic field")
+    w(f"{md}.add_macro('T_maxwell', '((B_field@B_field) - 0.5*Norm_sqr(B_field)*Id(meshdim))/mu_0')"
+      "  # the Maxwell stress (in the air)")
+
+
+def _magneto_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    u, md = mod["variable"], c.py
+    w(f"# curl H = J_z: -div((grad {u} - B_r^perp)/mu_r) = mu_0 J_z (divided by 1/mu_0: a matrix of order 1)")
+    _term(c, w, f"(Grad_{u}/mu_r).Grad_Test_{u}")
+    if not _is_zero(mod["properties"].get("B_r", [])):
+        w("# the permanent magnets, H = (B - B_r)/(mu_0 mu_r)")
+        _source(c, w, f"(B_r/mu_r).({ROT}*Grad_Test_{u})")
+    for src in mod["sources"]:
+        _source(c, w, f"mu_0*{gwfl(src['value'])}*Test_{u}", c.rg(src["selection"]))
+    for j, bc in enumerate(mod["conditions"], start=1):
+        rg = c.rg(bc["selection"])
+        w("")
+        if bc["type"] == "potential":
+            data = f"{u}_D{i}_{j}"
+            w(f"# Imposed potential on {bc['selection']}")
+            c.fem_data(w, data, c.mfs[u], gwfl(bc["value"]))
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg}, {data!r})")
+            c.dirichlet.setdefault(u, []).append((rg, data))
+        elif bc["type"] == "flux_line":
+            w(f"# Flux line on {bc['selection']}: {u} = 0 (B tangent)")
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg})")
+            c.dirichlet.setdefault(u, []).append((rg, None))
+        elif bc["type"] == "surface_current":
+            w(f"# Surface current on {bc['selection']}: -n x H = K_z (no field outside)")
+            _source(c, w, f"mu_0*{gwfl(bc['value'])}*Test_{u}", rg)
+
+
+def _magneto_parts(mod: dict) -> list[str]:
+    """The domain selections of the properties and sources of a module (but all)."""
+    sels = [pc["selection"] for pcs in mod["properties"].values() for pc in pcs]
+    sels += [src["selection"] for src in mod["sources"]]
+    return [s for k, s in enumerate(sels) if s != M.ALL and s not in sels[:k]]
+
+
+def _magneto_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    u, md, mf = mod["variable"], c.py, c.mfs[mod["variable"]]
+    w(f"R['min_{u}'] = float({md}.variable({u!r}).min())")
+    w(f"R['max_{u}'] = float({md}.variable({u!r}).max())")
+    w(f"R['magnetic_energy'] = float(gf.asm_generic({c.mim}, 0, '0.5*H_field.B_field', -1, {md}))")
+    rg = f"RG_{ident(c.mesh)}[sel]"
+    coils = [s for k, s in enumerate(src["selection"] for src in mod["sources"])
+             if s not in [x["selection"] for x in mod["sources"][:k]]]
+    if coils:
+        w(f"R['mean_{u}'] = {{}}  # the mean of {u} on each source domain (the flux between two of them)")
+        w(f"for sel in {coils!r}:")
+        w(f"    R['mean_{u}'][sel] = float(gf.asm_generic({c.mim}, 0, '{u}', {rg}, {md}) / "
+          f"gf.asm_generic({c.mim}, 0, '1', {rg}, {md}))")
+    parts = _magneto_parts(mod)
+    if parts:
+        phi = f"{u}__phi"
+        w("# The force and the torque (about the origin) on each part, by the Maxwell stress of the air on")
+        w("# the layer of elements around it: F = -int T_maxwell grad phi, phi 1 on the nodes of the part")
+        w("# and 0 elsewhere (the part surrounded by air)")
+        w("try:      # (in time: added at the first saved time)")
+        w(f"    {md}.variable({phi!r})")
+        w("except RuntimeError:")
+        w(f"    {md}.add_initialized_fem_data({phi!r}, {mf}, np.zeros({mf}.nbdof()))")
+        w("R['forces'], R['torques'] = {}, {}")
+        w(f"for sel in {parts!r}:")
+        w(f"    phi = np.zeros({mf}.nbdof())")
+        w(f"    phi[{mf}.basic_dof_on_region({rg})] = 1.0")
+        w(f"    {md}.set_variable({phi!r}, phi)")
+        w(f"    R['forces'][sel] = [-float(gf.asm_generic({c.mim}, 0, f'(T_maxwell*Grad_{phi})({{k}})', -1, "
+          f"{md})) for k in (1, 2)]")
+        w(f"    R['torques'][sel] = -float(gf.asm_generic({c.mim}, 0, 'X(1)*(T_maxwell*Grad_{phi})(2) "
+          f"- X(2)*(T_maxwell*Grad_{phi})(1)', -1, {md}))")
+    deg = max(int(c.var(u).get("degree", 1)) - 1, 0)
+    w(f"mf_B = gf.MeshFem({c.m}, {c.m}.dim())")
+    w(f"mf_B.set_classical_discontinuous_fem({deg})")
+    w(f"B_field = {md}.interpolation('B_field', mf_B)")
+    w(f"H_field = {md}.interpolation('H_field', mf_B)")
+    return ["mf_B", "B_field", "'magnetic_flux_density'", "mf_B", "H_field", "'magnetic_field'"]
+
+
 def _expansion_of(c: Ctx, u: str) -> dict | None:
     return next((m for m in c.md["modules"] if m["type"] == "thermal_expansion"
                  and m["displacement"] == u), None)
@@ -1229,11 +1322,15 @@ MODULES = {
     "heat_conduction": (_heat_declare, _heat_setup, _heat_post),
     "electrostatics": (_electrostatics_declare, _electrostatics_setup, _electrostatics_post),
     "electric_currents": (_currents_declare, _currents_setup, _currents_post),
+    "magnetostatics": (_magneto_declare, _magneto_setup, _magneto_post),
     "linear_elasticity": (_elasticity_declare, _elasticity_setup, _elasticity_post),
     "thermal_expansion": (_nothing, _nothing, _nothing),   # written by the elasticity module
     "incompressible_flow": (_flow_declare, _flow_setup, _flow_post),
     "pde":(_pde_declare, _pde_setup, _pde_post),
 }
+
+# Macros written before the fields and the properties, which may use them
+FIRST = {"magnetostatics": _magneto_first}
 
 
 # ---------------------------------------------------------------- terms and generic conditions
@@ -1751,6 +1848,10 @@ def declare_model(c: Ctx, w: ScriptWriter) -> None:
     if any(cd["type"] == "normal_dirichlet" for cd in c.md["conditions"]):
         w(f"mf_data_scalar_{ident(c.md['name'])} = gf.MeshFem({c.m}, 1)")
         w(f"mf_data_scalar_{ident(c.md['name'])}.set_classical_fem({deg})")
+    for mod in c.md["modules"]:
+        if mod["type"] in FIRST:
+            w("")
+            FIRST[mod["type"]](c, mod, w)
     _fields(c, w)
     _properties(c, w)
     for i, mod in enumerate(c.md["modules"], start=1):

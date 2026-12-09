@@ -426,6 +426,8 @@ PROPERTIES = {
     "cp": ("specific heat capacity", "J/(kg·K)"),
     "eps_r": ("relative permittivity", "1"),
     "sigma_e": ("electrical conductivity", "S/m"),
+    "mu_r": ("relative permeability", "1"),
+    "B_r": ("remanent flux density", "T"),
     "mu": ("dynamic viscosity", "Pa·s"),
     "beta": ("volumetric thermal expansion coefficient", "1/K"),
 }
@@ -533,6 +535,32 @@ MODULE_SPECS = {
                              "to a constant",
         "macros": ("E_field", "J_field", "Q_joule"),
         "exports": {"electric_field": ("E_field", VECTOR), "current_density": ("J_field", VECTOR)},
+    },
+    # The magnetostatics in 2D (plane): the potential A (the component A_z of the vector potential),
+    # B = curl(A e_z) = (dA/dy, -dA/dx), H = (B - B_r)/(mu_0 mu_r), curl H = J: -div((grad A - B_r^perp)/
+    # (mu_0 mu_r)) = J_z; mu_r may depend on |B| (B_norm: a saturation), B_r a permanent magnet.
+    "magnetostatics": {
+        "label": "Magnetostatics",
+        "dims": (2,),              # (only in 2D)
+        "variables": {"variable": {"name": "A", "kind": SCALAR, "degree": 2,
+                                   "label": "magnetic vector potential"}},
+        "properties": {"mu_r": "relative permeability", "B_r": "remanent flux density"},
+        "property_defaults": {"mu_r": 1.0, "B_r": 0.0},
+        "property_kinds": {"mu_r": SCALAR, "B_r": VECTOR},
+        "options": {},
+        "values": {},
+        "source": SCALAR,
+        "source_label": "J_z (current density, A/m²)",
+        "conditions": {
+            "flux_line": {},
+            "potential": {"value": SCALAR},
+            "surface_current": {"value": SCALAR},
+        },
+        "anchoring": ("flux_line", "potential"),
+        "anchoring_message": "without a flux line or an imposed potential, the potential is only defined up "
+                             "to a constant",
+        "macros": ("B_field", "H_field", "B_norm", "T_maxwell", "mu_0"),
+        "exports": {"magnetic_flux_density": ("B_field", VECTOR), "magnetic_field": ("H_field", VECTOR)},
     },
     "linear_elasticity": {
         "label": "Linear elasticity",
@@ -3270,6 +3298,9 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
         if c not in (1, "dim") and c != dim:
             errors.append(f"{w}.variable: a vector unknown of a PDE has the dimension of the space as "
                           f"number of components (\"dim\"), {c!r} given")
+    if dim is not None and dim not in base.get("dims", (dim,)):
+        errors.append(f"{w}: the {base['label'].lower()} module is only in "
+                      + " or ".join(f"{d}D" for d in base["dims"]))
     if mtype == "incompressible_flow":
         _validate_flow(md, mod, w, dim, errors)
         if mod.get("heat", "none") != "none":

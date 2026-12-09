@@ -55,6 +55,11 @@
      - csg 2D
      - getfem
      - incompressible_flow
+   * - :ref:`electromagnet.json <lab-example-electromagnet>`
+     - Electromagnet: the force on its armature across two air gaps (magnetostatics, 2D)
+     - csg 2D
+     - getfem
+     - magnetostatics
    * - :ref:`flange_2d.json <lab-example-flange_2d>`
      - Flange: a circular array of bolt holes (2D)
      - csg 2D

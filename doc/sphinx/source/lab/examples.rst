@@ -319,6 +319,29 @@ the hole, concentrated at its rim. Its graphic ``T`` shows the temperature
 with two layers: the arrows of the current density, going round the hole, and
 the equipotentials (isolines of ``V``) bent by it.
 
+.. _lab-example-electromagnet:
+
+Electromagnet (``electromagnet.json``)
+--------------------------------------
+
+.. image:: images/electromagnet.png
+   :width: 100%
+   :alt: The flux density of the electromagnet and its flux lines
+
+A U-shaped iron core (``W`` = 10 cm wide, ``H`` = 8 cm high, legs, yoke
+and armature ``w`` = 2 cm wide, :math:`\mu_r` = 1000) and its armature,
+across two air gaps of ``g`` = 2 mm, in a box of air whose boundary is a
+flux line. A coil around the yoke, 800 ampere-turns (``J0`` = 1 A/mm² in
+its two sides, of opposite signs). The ``magnetostatics`` module finds an
+attraction of the armature of 909 N per metre of depth (``forces``; 898
+with a mesh twice as fine), the opposite one on the core. The magnetic
+circuit, :math:`B = \mu_0 NI/(2g + l/\mu_r)` in the gaps (:math:`l` the
+mean path in the iron) and the force :math:`B^2 w/\mu_0`, gives 868 N/m:
+the fringing field around the gaps widens them, some 4 % more. Its graphic shows
+the flux density with the flux lines (isolines of ``A``), nearly all in
+the iron. Replacing ``mu_iron`` by a function of ``B_norm`` saturates the
+iron.
+
 .. _lab-example-cylinder_flow:
 
 Flow around a cylinder (``cylinder_flow.json``)

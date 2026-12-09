@@ -245,7 +245,8 @@ def _source_fields(mod: dict, spec: dict, mpath: Path, domains, dim: int) -> lis
     for j, sc in enumerate(srcs):
         path = mpath + ("sources", j)
         if several:
-            out.append(Field(path + ("selection",), f"{label} on" if j == 0 else "f on", "choice", domains,
+            name = label if j == 0 else label.split()[0]
+            out.append(Field(path + ("selection",), f"{name} on", "choice", domains,
                              help="The domain of this source (the sources add up)", remove=path))
         out.append(_value_field(path + ("value",), "" if several else label, kind, dim))
     return out
@@ -3288,8 +3289,9 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out += [("add_parameter", "Add a parameter"), ("add_material", "Add a material"),
                 ("add_geometry", "Add a geometry"), ("add_field", "Add a field")]
         if model.get("meshes"):          # (a model: on a mesh; a mesh: of a geometry)
+            dim = M.geometry_dim(model, model["geometries"][0]) if model.get("geometries") else None
             out += [(f"add_model:{t}", f"Add a model: {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
-                    if "requires" not in s]
+                    if "requires" not in s and (dim or 2) in s.get("dims", (dim or 2,))]
             out.append(("add_model:", "Add an empty model"))
         out.append(("add_solver", "Add a global solver"))
     elif path == ("parameters",):
@@ -3391,8 +3393,9 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out.append(("remove", "Remove"))
     elif path == ("models",):
         if model.get("meshes"):
+            dim = M.geometry_dim(model, model["geometries"][0]) if model.get("geometries") else None
             out += [(f"add_model:{t}", f"Add a model: {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
-                    if "requires" not in s]
+                    if "requires" not in s and (dim or 2) in s.get("dims", (dim or 2,))]
             out.append(("add_model:", "Add an empty model"))
     elif path == ("solvers",):
         out.append(("add_solver", "Add a global solver"))
@@ -3418,11 +3421,12 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         present = {m.get("type") for m in md.get("modules", [])}
         macros = {x for m in md.get("modules", []) for x in M.spec_of(m).get("macros", ())}
         modal = M.is_modal(model, md)
+        dim = M.model_dim(model, md) or 2
         out += [(f"add_module:{t}", f"Add {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
                 if (t not in present or s.get("several")) and not macros & set(s["macros"])
-                and not (modal and s.get("modes") is False)]
+                and not (modal and s.get("modes") is False) and dim in s.get("dims", (dim,))]
         # (one module of each type per model, PDE: several; nor two of the same macros: electrostatics
-        # and electric currents, E_field; nor a flow in a model of eigenmodes)
+        # and electric currents, E_field; nor a flow in a model of eigenmodes; nor a 2D module in 3D)
     elif rest == ("terms",):
         out.append(("add_term", "Add a term"))
     elif rest == ("conditions",):
@@ -3805,7 +3809,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         models = model.setdefault("models", [])
         base = {"heat_conduction": "heat", "linear_elasticity": "mechanics",
                 "electrostatics": "electrostatics", "electric_currents": "currents",
-                "incompressible_flow": "flow"}.get(mtype, "model")
+                "magnetostatics": "magnetic", "incompressible_flow": "flow"}.get(mtype, "model")
         mname = unique_name(name or base, [m.get("name") for m in models])
         if not model.get("meshes"):
             raise ValueError("a model is on a mesh: add a geometry and a mesh first")

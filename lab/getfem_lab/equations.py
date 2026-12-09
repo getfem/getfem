@@ -42,8 +42,8 @@ def _v(value) -> str:
 def equation(model: dict, md: dict, mod: dict) -> str:
     """The equation solved by a module and its data, as HTML."""
     fn = {"heat_conduction": _heat, "linear_elasticity": _elasticity, "electrostatics": _electrostatics,
-          "electric_currents": _currents, "incompressible_flow": _flow,
-          "thermal_expansion": _expansion, "pde": _pde}.get(mod.get("type"))
+          "electric_currents": _currents, "magnetostatics": _magnetostatics,
+          "incompressible_flow": _flow, "thermal_expansion": _expansion, "pde": _pde}.get(mod.get("type"))
     return fn(model, md, mod) if fn else ""
 
 
@@ -108,6 +108,16 @@ def _currents(model: dict, md: dict, mod: dict) -> str:
         T = html.escape(heat.get("variable", "T")) if heat else "T"
         lines.append(f"the Joule heat, a source of the heat conduction ({T})")
     return _block(lines)
+
+
+def _magnetostatics(model: dict, md: dict, mod: dict) -> str:
+    A = html.escape(mod.get("variable", "A"))
+    return _block([f"−{DIV}((∇{A} − <b>B</b><sub>r</sub><sup>⊥</sup>)/(μ<sub>0</sub> μ<sub>r</sub>)) "
+                   "= J<sub>z</sub> &nbsp; in Ω (2D, plane)",
+                   f"<b>B</b> = curl({A} <b>e</b><sub>z</sub>) = (∂{A}/∂y, −∂{A}/∂x) (B_field), &nbsp; "
+                   "<b>H</b> = (<b>B</b> − <b>B</b><sub>r</sub>)/(μ<sub>0</sub> μ<sub>r</sub>) (H_field)",
+                   "μ<sub>r</sub> may depend on |<b>B</b>| (B_norm), <b>B</b><sub>r</sub>: the remanent flux "
+                   "density of a magnet, &nbsp; μ<sub>0</sub> = 1.2566 10<sup>−6</sup> H/m (mu_0)"])
 
 
 def _elasticity(model: dict, md: dict, mod: dict) -> str:

@@ -207,6 +207,67 @@ Macros: ``E_field``, ``J_field``, ``Q_joule``.
 
 Exported fields: ``electric_field`` (vector), ``current_density`` (vector).
 
+.. _lab-ref-module-magnetostatics:
+
+magnetostatics: Magnetostatics
+------------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Variable
+     - Kind
+     - Default name
+     - May be imported
+   * - ``variable``
+     - magnetic vector potential
+     - scalar
+     - ``A``
+     -
+
+Properties:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Meaning
+     - Unit (SI)
+     - Default
+   * - ``mu_r``
+     - relative permeability
+     - 1
+     - ``1.0``
+   * - ``B_r``
+     - remanent flux density
+     - T
+     - ``0.0``
+
+Sources: scalar values per domain selection.
+
+Conditions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Values
+     - Fixes the solution
+   * - ``flux_line``
+     - none
+     - yes
+   * - ``potential``
+     - ``value`` (scalar)
+     - yes
+   * - ``surface_current``
+     - ``value`` (scalar)
+     -
+
+Macros: ``B_field``, ``H_field``, ``B_norm``, ``T_maxwell``, ``mu_0``.
+
+Exported fields: ``magnetic_flux_density`` (vector), ``magnetic_field`` (vector).
+
 .. _lab-ref-module-linear_elasticity:
 
 linear_elasticity: Linear elasticity
