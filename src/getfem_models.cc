@@ -2571,6 +2571,10 @@ namespace getfem {
                        gmm::scaled(dof_pr_values, scalar_type(-1)),
                        gmm::sub_vector(rrhs, SI));
             }
+            // the same rows of the rhs with the internal dofs
+            if ((version & BUILD_WITH_INTERNAL) && gmm::vect_size(full_rrhs))
+              gmm::copy(gmm::sub_vector(rrhs, SI),
+                        gmm::sub_vector(full_rrhs, SI));
           }
           if (version & BUILD_MATRIX) {
             // Rows (and columns) set to zero, the structure being kept
