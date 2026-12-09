@@ -2,78 +2,341 @@
   "format_version": 3,
   "name": "Turbulent flow over a backward-facing step (k-omega SST, wall functions; the experiment of Driver and Seegmiller at Re = 36000 based on the step height: reattachment at 6.26 step heights)",
   "parameters": [
-    {"name": "h", "value": 1.0, "description": "height of the step (dimensionless: the unit of length)"},
-    {"name": "Re", "value": 36000.0, "description": "Reynolds number U h/nu (U = 1, rho = 1)"},
-    {"name": "delta", "value": 1.5, "description": "thickness of the boundary layers of the inflow (a 1/7 power law)"},
-    {"name": "hm", "value": 0.3, "description": "element size"}
+    {
+      "name": "h",
+      "value": 1.0,
+      "description": "height of the step (dimensionless: the unit of length)"
+    },
+    {
+      "name": "Re",
+      "value": 36000.0,
+      "description": "Reynolds number U h/nu (U = 1, rho = 1)"
+    },
+    {
+      "name": "delta",
+      "value": 1.5,
+      "description": "thickness of the boundary layers of the inflow (a 1/7 power law)"
+    },
+    {
+      "name": "hm",
+      "value": 0.3,
+      "description": "element size"
+    }
   ],
   "materials": [],
   "geometries": [
     {
       "name": "channel",
       "source": {
-        "type": "csg", "dim": 2,
-        "shape": {"type": "polygon", "points": [["-4*h", "h"], [0, "h"], [0, 0], ["30*h", 0], ["30*h", "9*h"], ["-4*h", "9*h"]]}
+        "type": "csg",
+        "dim": 2,
+        "shape": {
+          "type": "polygon",
+          "points": [
+            [
+              "-4*h",
+              "h"
+            ],
+            [
+              0,
+              "h"
+            ],
+            [
+              0,
+              0
+            ],
+            [
+              "30*h",
+              0
+            ],
+            [
+              "30*h",
+              "9*h"
+            ],
+            [
+              "-4*h",
+              "9*h"
+            ]
+          ]
+        }
       },
       "selections": {
-        "inlet": {"kind": "boundary", "criteria": {"type": "plane", "point": ["-4*h", 0], "normal": [1, 0]}},
-        "outlet": {"kind": "boundary", "criteria": {"type": "plane", "point": ["30*h", 0], "normal": [1, 0]}},
-        "upstream": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, "h"], "normal": [0, 1]}},
-        "step": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, 0], "normal": [1, 0]}},
-        "floor": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, 0], "normal": [0, 1]}},
-        "top": {"kind": "boundary", "criteria": {"type": "plane", "point": [0, "9*h"], "normal": [0, 1]}},
-        "walls": {"kind": "boundary", "criteria": {"type": "union", "of": ["upstream", "step", "floor", "top"]}}
+        "inlet": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              "-4*h",
+              0
+            ],
+            "normal": [
+              1,
+              0
+            ]
+          }
+        },
+        "outlet": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              "30*h",
+              0
+            ],
+            "normal": [
+              1,
+              0
+            ]
+          }
+        },
+        "upstream": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0,
+              "h"
+            ],
+            "normal": [
+              0,
+              1
+            ]
+          }
+        },
+        "step": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0,
+              0
+            ],
+            "normal": [
+              1,
+              0
+            ]
+          }
+        },
+        "floor": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0,
+              0
+            ],
+            "normal": [
+              0,
+              1
+            ]
+          }
+        },
+        "top": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "plane",
+            "point": [
+              0,
+              "9*h"
+            ],
+            "normal": [
+              0,
+              1
+            ]
+          }
+        },
+        "walls": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "union",
+            "of": [
+              "upstream",
+              "step",
+              "floor",
+              "top"
+            ]
+          }
+        }
       }
     }
   ],
   "meshes": [
-    {"name": "mesh", "geometry": "channel", "mesher": "getfem", "h": "hm", "order": 1}
+    {
+      "name": "mesh",
+      "geometry": "channel",
+      "mesher": "getfem",
+      "h": "hm",
+      "order": 1
+    }
   ],
   "fields": [],
   "models": [
     {
       "name": "flow",
       "variables": [
-        {"name": "u", "mesh": "mesh", "fem": "lagrange", "degree": 2, "components": "dim"},
-        {"name": "p", "mesh": "mesh", "fem": "lagrange", "degree": 1},
-        {"name": "lnk", "mesh": "mesh", "fem": "lagrange", "degree": 1},
-        {"name": "lnomega", "mesh": "mesh", "fem": "lagrange", "degree": 1}
+        {
+          "name": "u",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 2,
+          "components": "dim"
+        },
+        {
+          "name": "p",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 1
+        },
+        {
+          "name": "lnk",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 1
+        },
+        {
+          "name": "lnomega",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 1
+        }
       ],
       "modules": [
         {
-          "type": "incompressible_flow", "variable": "u", "pressure": "p", "convection": "navier_stokes",
-          "stabilization": "supg_pspg", "heat": "none", "turbulence": "k_omega_sst", "log_k": "lnk", "log_omega": "lnomega",
-          "intensity": 0.02, "length_scale": "0.1*h", "U_ref": 1.0,
-          "properties": {"rho": [{"selection": "all", "value": 1.0}], "mu": [{"selection": "all", "value": "h/Re"}]},
+          "type": "incompressible_flow",
+          "variable": "u",
+          "pressure": "p",
+          "convection": "navier_stokes",
+          "stabilization": "supg_pspg",
+          "heat": "none",
+          "turbulence": "k_omega_sst",
+          "log_k": "lnk",
+          "log_omega": "lnomega",
+          "intensity": 0.02,
+          "length_scale": "0.1*h",
+          "U_ref": 1.0,
+          "properties": {
+            "rho": [
+              {
+                "selection": "all",
+                "value": 1.0
+              }
+            ],
+            "mu": [
+              {
+                "selection": "all",
+                "value": "h/Re"
+              }
+            ]
+          },
           "sources": [],
           "conditions": [
-            {"type": "velocity", "selection": "inlet",
-             "value": ["min(1, t/10)*min(1, pow(max((y - h)/delta, 0.01), 1/7))*min(1, pow(max((9*h - y)/delta, 0.01), 1/7))", 0]},
-            {"type": "wall", "selection": "walls"},
-            {"type": "pressure", "selection": "outlet", "value": 0.0}
+            {
+              "type": "velocity",
+              "selection": "inlet",
+              "value": [
+                "min(1, t/10)*min(1, pow(max((y - h)/delta, 0.01), 1/7))*min(1, pow(max((9*h - y)/delta, 0.01), 1/7))",
+                0
+              ]
+            },
+            {
+              "type": "wall",
+              "selection": "walls"
+            },
+            {
+              "type": "pressure",
+              "selection": "outlet",
+              "value": 0.0
+            }
           ]
         }
       ],
       "terms": [],
       "conditions": [],
-      "solver": {"type": "newton", "max_res": 1e-8},
+      "solver": {
+        "type": "newton",
+        "max_res": 1e-08
+      },
       "outputs": [],
       "plots": [
-        {"name": "floor", "type": "line", "title": "Velocity along the floor (its sign: the recirculation)",
-         "curves": [{"label": "u (at the wall functions)", "expr": "u(1)", "from": [0, 0], "to": ["30*h", 0], "points": 301}]}
+        {
+          "name": "floor",
+          "type": "line",
+          "title": "Velocity along the floor (its sign: the recirculation)",
+          "curves": [
+            {
+              "label": "u (at the wall functions)",
+              "expr": "u(1)",
+              "from": [
+                0,
+                0
+              ],
+              "to": [
+                "30*h",
+                0
+              ],
+              "points": 301
+            }
+          ]
+        }
       ],
+      "vtu": "step.vtu",
       "graphics": [
-        {"name": "u", "field": "u", "component": 0, "cmap": "coolwarm", "range": [-0.3, 1.0],
-         "layers": [{"type": "arrows", "field": "u", "count": 40, "scale": 1.0, "color": "black"}]},
-        {"name": "mu_t", "field": "mu_t"}
-      ],
-      "vtu": "step.vtu"
+        {
+          "name": "u",
+          "field": "u",
+          "component": 0,
+          "cmap": "coolwarm",
+          "range": [
+            -0.3,
+            1.0
+          ],
+          "layers": [
+            {
+              "type": "arrows",
+              "field": "u",
+              "count": 40,
+              "scale": 1.0,
+              "color": "black"
+            }
+          ]
+        },
+        {
+          "name": "mu_t",
+          "field": "mu_t"
+        }
+      ]
     }
   ],
   "solvers": [
-    {"name": "main", "type": "transient", "steps": ["flow"], "time": {"start": 0.0, "end": 60.0, "step": 1.0},
-     "save": {"every": 60}, "schemes": {"flow/u": {"type": "theta", "theta": 1.0}, "flow/lnk": {"type": "theta", "theta": 1.0},
-                                         "flow/lnomega": {"type": "theta", "theta": 1.0}}}
+    {
+      "name": "main",
+      "type": "transient",
+      "steps": [
+        "flow"
+      ],
+      "time": {
+        "start": 0.0,
+        "end": 60.0,
+        "step": 1.0
+      },
+      "save": {
+        "every": 1
+      },
+      "schemes": {
+        "flow/u": {
+          "type": "theta",
+          "theta": 1.0
+        },
+        "flow/lnk": {
+          "type": "theta",
+          "theta": 1.0
+        },
+        "flow/lnomega": {
+          "type": "theta",
+          "theta": 1.0
+        }
+      }
+    }
   ],
   "outputs": [],
   "graphics": []
