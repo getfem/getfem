@@ -249,7 +249,13 @@ def _source_fields(mod: dict, spec: dict, mpath: Path, domains, dim: int) -> lis
             out.append(Field(path + ("selection",), f"{name} on", "choice", domains,
                              help="The domain of this source (the sources add up)", remove=path))
         out.append(_value_field(path + ("value",), "" if several else label, kind, dim))
+        if spec.get("source_phase"):
+            out.append(_value_field(path + ("phase",), "Phase (degrees)", M.SCALAR, dim))
     return out
+
+
+def _new_source(spec: dict, selection: str, value) -> dict:
+    return {"selection": selection, "value": value, **({"phase": 0.0} if spec.get("source_phase") else {})}
 
 
 _SCHEME_HELP = {
@@ -1419,8 +1425,11 @@ def _model_fields(model, path) -> list[Field]:
             if n == 3:
                 return [Field(path, "", "info", help="Volume sources (right-hand side).")]
             kind = spec.get("source", M.SCALAR)
-            return [Field(path + ("selection",), "Domain", "choice", domains),
-                    _value_field(path + ("value",), "Value", kind, dim)]
+            out = [Field(path + ("selection",), "Domain", "choice", domains),
+                   _value_field(path + ("value",), "Value", kind, dim)]
+            if spec.get("source_phase"):
+                out.append(_value_field(path + ("phase",), "Phase (degrees)", M.SCALAR, dim))
+            return out
         if rest[2] == "conditions":
             if n == 3:
                 return [Field(path, "", "info", help="Boundaries without condition are free "
@@ -2793,7 +2802,8 @@ def _apply(model: dict, f: Field, value) -> Path | None:
                 src.update(origin=[0.0, 0.0, 0.0], axes=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], height=0.0)
         return None
     if f.op == "first_source":               # the first source of a module: on the whole domain
-        get_at(model, key[:-1])["sources"] = [{"selection": M.ALL, "value": value}]
+        mod = get_at(model, key[:-1])
+        mod["sources"] = [_new_source(M.spec_of(mod), M.ALL, value)]
         return None
     if f.op == "scheme_type":                # the scheme of a variable: its parameters, rho... if in time
         sc = get_at(model, key[:-2]).setdefault(key[-2], {})
@@ -3907,7 +3917,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         mod = get_at(model, mpath)
         spec = M.spec_of(mod)
         srcs = mod.setdefault("sources", [])
-        srcs.append({"selection": M.ALL, "value": _zero(spec.get("source", M.SCALAR), dim)})
+        srcs.append(_new_source(spec, M.ALL, _zero(spec.get("source", M.SCALAR), dim)))
         return mpath                                # (edited in the form of the module)
     if action == "add_bc":
         mpath = path[:4]

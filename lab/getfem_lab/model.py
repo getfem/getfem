@@ -581,6 +581,7 @@ MODULE_SPECS = {
         "value_defaults": {"frequency": 50.0},
         "source": SCALAR,
         "source_label": "J_z (current density amplitude, A/m²)",
+        "source_phase": True,           # (the sources have a phase, in degrees)
         "conditions": {
             "flux_line": {},
             "potential": {"value": SCALAR},
@@ -3413,6 +3414,11 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
     for i, src in enumerate(mod.get("sources", [])):
         _check_selection(table, src.get("selection", ALL), DOMAIN, f"{w}.sources[{i}].selection", errors)
         _check_value(src.get("value"), f"{w}.sources[{i}].value", errors, spec["source"], dim)
+        if "phase" in src:
+            if spec.get("source_phase"):
+                _check_value(src["phase"], f"{w}.sources[{i}].phase", errors, SCALAR, dim)
+            else:
+                errors.append(f"{w}.sources[{i}].phase: the sources of {mtype!r} have no phase")
     bc_specs = spec["conditions"]
     is_anchored = False
     for i, bc in enumerate(mod.get("conditions", [])):

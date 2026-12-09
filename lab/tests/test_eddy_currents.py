@@ -15,7 +15,8 @@
 # along  with  this program. If not, see https://www.gnu.org/licenses/.
 
 """The eddy currents module (2D, time harmonic): -div(grad A/(mu0 mu_r)) =
-J_s + sigma E, E = -i omega A + U, in real and imaginary parts; the skin
+J_s + sigma E, E = -i omega A + U, in real and imaginary parts; the
+phase of a source; the skin
 effect in a plate, the impedance of a round wire (Bessel functions), the
 mean force between two conductors, the Joule heat of a heat conduction;
 editing, validation.
@@ -119,6 +120,29 @@ def test_editing_and_validation():
     new = E.get_at(m, path)
     assert new["name"] == "eddy2" and [v["name"] for v in new["variables"]] == ["Ar", "Ai"]
     assert new["modules"][0]["frequency"] == 50.0
+
+
+def test_source_phase():
+    """A current density J e^(i phase) between two flux lines, no conductor:
+    A = mu0 J y (1 - y)/2 e^(i phase) (exact); a new source has a phase 0,
+    shown in the form of the module."""
+    m = plate(0.0, 50.0, 0.0)
+    mod = m["models"][0]["modules"][0]
+    mod["conditions"] = [{"type": "flux_line", "selection": s} for s in ("ymin", "ymax")]
+    E.do_action(m, ("models", 0, "modules", 0), "add_source")
+    assert mod["sources"] == [{"selection": "all", "value": 0.0, "phase": 0.0}]
+    assert "Phase (degrees)" in [f.label for f in E.fields(m, ("models", 0, "modules", 0))]
+    m2 = M.default_model()
+    m2["models"][0]["modules"][0]["sources"] = [{"selection": "all", "value": 1.0, "phase": 30.0}]
+    assert any("have no phase" in e for e in M.validate(m2))
+    J = 1e5
+    mod["sources"][0].update(value=J, phase=30.0)
+    if not _getfem():
+        return
+    r = run(m)
+    A = MU0 * J / 8
+    assert abs(r["max_Ar"] / (A * math.cos(math.pi / 6)) - 1) < 1e-10
+    assert abs(r["max_Ai"] / (A * math.sin(math.pi / 6)) - 1) < 1e-10
 
 
 def test_skin_effect():

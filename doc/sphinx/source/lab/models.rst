@@ -302,7 +302,8 @@ potential (the variables ``Ar`` and ``Ai``, its real and imaginary parts),
 
 :math:`\sigma_e` the electrical conductivity (a property, 0 in the air and
 the coils), :math:`J_z` the amplitude of the current density in the coils
-(its source, of phase 0), :math:`U` the voltage per unit length of a
+(its source, with its ``phase`` in degrees, :math:`J_z e^{i\varphi}`:
+polyphase coils), :math:`U` the voltage per unit length of a
 conductor (its source along :math:`z`, uniform on it). GWFL is real: the
 script writes the real and imaginary parts of the equation, two coupled
 real equations (``B_re``, ``B_im``, ``E_re``, ``E_im`` the parts of
@@ -318,7 +319,7 @@ and ``conductor``, on a domain: :math:`U` is an unknown of the conductor
 :math:`U = 0`: its net current is free (a conductor short-circuited at its
 ends); an isolated conductor needs one, with a zero current. Without a
 flux line or an imposed potential, the conductivity fixes the potential.
-The results give the mean Joule power (``joule_power``, of the mean Joule
+The results give the extreme values of ``Ar`` and ``Ai``, the mean Joule power (``joule_power``, of the mean Joule
 heat :math:`\frac12\sigma_e|E|^2`, the macro ``Q_joule``), on each
 conductor its voltage per unit length ``U`` (its parts), its losses, and
 with a current its impedance per unit length :math:`Z = U/I`, as its
@@ -336,7 +337,7 @@ to be raised. Exported: the parts of :math:`B` and of the eddy currents
 :math:`\sigma_e E`, their amplitudes, the Joule heat.
 
 ``tests/test_eddy_currents.py`` checks the skin effect in a plate (the
-analytical losses within :math:`2\,10^{-3}`), the impedance of a round wire
+analytical losses within :math:`2\,10^{-3}`), the phase of a source, the impedance of a round wire
 of radius :math:`2\delta` (the Bessel functions: :math:`R_{ac}/R_{dc}` =
 1.265, its resistance and inductance within :math:`5\,10^{-3}`), the mean
 force between two conductors of opposite currents and the induction

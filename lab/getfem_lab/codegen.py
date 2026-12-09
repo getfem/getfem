@@ -672,7 +672,12 @@ def _eddy_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
     _term(c, w, f"(Grad_{ur}/mu_r).Grad_Test_{ur} - mu_0*sigma_e*E_re*Test_{ur}")
     _term(c, w, f"(Grad_{ui}/mu_r).Grad_Test_{ui} - mu_0*sigma_e*E_im*Test_{ui}")
     for src in mod["sources"]:
-        _source(c, w, f"mu_0*{gwfl(src['value'])}*Test_{ur}", c.rg(src["selection"]))
+        rg = c.rg(src["selection"])
+        if _is_zero([{"value": src.get("phase", 0.0)}]):
+            _source(c, w, f"mu_0*{gwfl(src['value'])}*Test_{ur}", rg)
+        else:                            # J_z e^(i phase)
+            phase = f"({gwfl(src['phase'])})*pi/180"
+            _source(c, w, f"mu_0*{gwfl(src['value'])}*(cos({phase})*Test_{ur} + sin({phase})*Test_{ui})", rg)
     if mod.get("joule_heating") == "heat_conduction" and _heat_of(c) is not None:
         w("# the mean Joule heat, a source of the heat conduction")
         _source(c, w, f"Q_joule*Test_{_heat_of(c)['variable']}")
@@ -705,6 +710,9 @@ def _eddy_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
 
 def _eddy_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
     ur, md = mod["variable"], c.py
+    for u in (ur, mod["imaginary"]):
+        w(f"R['min_{u}'] = float({md}.variable({u!r}).min())")
+        w(f"R['max_{u}'] = float({md}.variable({u!r}).max())")
     w(f"R['joule_power'] = float(gf.asm_generic({c.mim}, 0, 'Q_joule', -1, {md}))  # (W/m)")
     conductors = _eddy_conductors(mod)
     if conductors:
