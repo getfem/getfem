@@ -325,8 +325,8 @@ cylinder), 5.5795 and 0.0106, within :math:`10^{-3}` on the mesh of the
 example. ``examples/cylinder_wake.json``, the benchmark 2D-2, is the
 same flow at :math:`Re = 100`, in time: the von Kármán vortex street.
 
-Turbulence: the k-epsilon model
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Turbulence: the k-epsilon and k-omega SST models
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 With ``"turbulence": "k_epsilon"`` (and the stabilization), the flow is
 turbulent, described by its mean (Reynolds averaged) velocity and pressure
@@ -349,7 +349,12 @@ kinetic energy :math:`k` (m²/s²) and its dissipation rate
 :math:`P = 2\mu_t D(u):D(u)` the production, :math:`C_\mu` = 0.09,
 :math:`C_1` = 1.44, :math:`C_2` = 1.92, :math:`\sigma_k` = 1,
 :math:`\sigma_\varepsilon` = 1.3 (data of the model: ``C_mu``,
-``C1_eps``, ``C2_eps``, ``sigma_k``, ``sigma_eps``). The module creates
+``C1_eps``, ``C2_eps``, ``sigma_k``, ``sigma_eps``). With the option
+``"production": "kato_launder"``, :math:`P = \mu_t S\Omega` (the limiter of
+Kato and Launder, :math:`S^2 = 2D(u):D(u)`, :math:`\Omega^2 = 2W(u):W(u)`,
+:math:`W` the rotation rate): no production where the flow is a pure
+strain, as at a stagnation point, where the standard model overproduces
+:math:`k`. The module creates
 two more variables, of degree 1, the logarithms ``lnk`` and ``lneps`` of
 :math:`k` and :math:`\varepsilon`: positive by construction, whatever
 Newton's iterations do (dividing each equation by its unknown,
@@ -388,10 +393,46 @@ the residual tolerance of the model (``"solver": {"type": "newton",
 out of reach at some time steps. Like any k-epsilon model, it is fair for
 attached flows, less so for separated ones: on a plane channel at
 :math:`Re = 10^5` (on its height), the developed flow has a friction
-coefficient of 0.0036 with 10 elements across (0.0038 with 20, 20 to 30 heights
-from the inlet, nearly developed), for 0.0041 by the correlation of Dean; ``examples/backward_step.json`` finds the
-reattachment behind a backward-facing step at 5.3 step heights, the
-experiment at 6.26 (the k-epsilon models are known to find it too short).
+coefficient of 0.0036 with 10 elements across (0.0038 with 20, 20 to 30
+heights from the inlet, nearly developed), for 0.0041 by the correlation
+of Dean; behind a backward-facing step, the reattachment is at 5.3 step
+heights (5.25 with Kato-Launder), the experiment at 6.26 (the k-epsilon
+models are known to find it too short).
+
+With ``"turbulence": "k_omega_sst"``, the model is the k-omega SST of
+Menter (in its 2003 form): :math:`\varepsilon` is replaced by the specific
+dissipation rate :math:`\omega` (1/s, the variable ``lnomega``, its
+logarithm, :math:`\omega` exported as ``omega_turb``),
+
+.. math::
+
+   \rho\left(\frac{\partial k}{\partial t} + u\cdot\nabla k\right)
+   - \mathrm{div}\left(\left(\mu + \sigma_k\mu_t\right)\nabla k\right)
+   = \tilde P - \beta^*\rho\omega k, \qquad
+   \rho\left(\frac{\partial \omega}{\partial t} + u\cdot\nabla \omega\right)
+   - \mathrm{div}\left(\left(\mu + \sigma_\omega\mu_t\right)\nabla \omega\right)
+   = \gamma\rho S^2 - \beta\rho\omega^2
+   + 2(1 - F_1)\rho\sigma_{\omega 2}\frac{\nabla k\cdot\nabla\omega}{\omega},
+
+:math:`\mu_t = \rho a_1 k/\max(a_1\omega, SF_2)`, :math:`\tilde P =
+\min(\mu_t S^2, 10\beta^*\rho\omega k)`; the coefficients
+:math:`\sigma_k`, :math:`\sigma_\omega`, :math:`\beta`, :math:`\gamma`
+blend those of a k-omega model near the walls and those of a k-epsilon
+model away, by the function :math:`F_1` (``F1_sst``), of the distance to
+the walls. That distance (``wall_dist``, exported) is computed first, by a
+Poisson problem: :math:`-\Delta\varphi = 1`, :math:`\varphi = 0` on the
+walls, :math:`y = \sqrt{|\nabla\varphi|^2 + 2\varphi} -
+|\nabla\varphi|` (exact for a plane wall). Constants: :math:`\beta^*` =
+0.09, :math:`a_1` = 0.31, :math:`\sigma_{k1}` = 0.85, :math:`\sigma_{k2}` = 1,
+:math:`\sigma_{\omega 1}` = 0.5, :math:`\sigma_{\omega 2}` = 0.856,
+:math:`\beta_1` = 0.075, :math:`\beta_2` = 0.0828, :math:`\gamma_1` = 5/9,
+:math:`\gamma_2` = 0.44 (``beta_star``, ``a1``, ``sigma_k1``...). The
+wall functions are those above, with :math:`\omega =
+u_\tau/(\sqrt{\beta^*}\kappa\delta_w)` at the walls, :math:`\omega =
+\varepsilon/(\beta^* k)` at the inlets. Its friction on the channel above
+is 0.0038 (10 elements across), and it finds the reattachment behind the
+step at 6.5 step heights (``examples/backward_step.json``): the SST model
+is meant for the separated flows.
 
 .. _lab-models-pde:
 

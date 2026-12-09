@@ -638,7 +638,7 @@ def _flow_forces_of(c: Ctx, mod: dict) -> list[tuple[str, str | None]]:
 
 
 def _turbulent(mod: dict) -> bool:
-    return mod.get("turbulence", "none") == "k_epsilon"
+    return mod.get("turbulence", "none") != "none"
 
 
 def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
@@ -785,21 +785,49 @@ def _flow_heat_setup(c: Ctx, mod: dict, heat: dict, st: dict | None, w: ScriptWr
         _source(c, w, f"{weight}*({gwfl(src['value'])})", c.rg(src["selection"]))
 
 
+def _sst(mod: dict) -> bool:
+    return mod.get("turbulence") == "k_omega_sst"
+
+
 def _turbulence_declare(c: Ctx, mod: dict, w: ScriptWriter) -> None:
-    """The k-epsilon model: its constants, k = exp(ln k), epsilon = exp(ln
-    epsilon), the turbulent viscosity mu_t = rho C_mu k^2/epsilon, the
-    friction velocity of the wall functions u_tau = C_mu^(1/4) k^(1/2);
-    the initial values of ln k and ln epsilon (if not given): k = 3/2 (I
-    U_ref)^2, epsilon = C_mu^(3/4) k^(3/2)/l (the turbulence intensity I,
-    the reference velocity U_ref, the length scale l)."""
-    md, K, E = c.py, mod["log_k"], mod["log_epsilon"]
-    w("# k-epsilon (standard): its constants; the wall functions at y+ = yplus_w; Pr_t for the heat")
-    for name, value in M.K_EPSILON.items():
+    """The turbulence model: its constants, k = exp(ln k), the turbulent
+    viscosity mu_t and the friction velocity of the wall functions u_tau =
+    C_mu^(1/4) k^(1/2) (C_mu = beta* for k-omega); the first values of ln k
+    and ln epsilon or ln omega (if not given): k = 3/2 (I U_ref)^2, epsilon
+    = C_mu^(3/4) k^(3/2)/l, omega = epsilon/(C_mu k) (the turbulence
+    intensity I, the reference velocity U_ref, the length scale l).
+    k-epsilon: mu_t = rho C_mu k^2/epsilon. k-omega SST: mu_t = rho a1 k/
+    max(a1 omega, S F2), the blending functions F1, F2 of the distance to
+    the walls (computed by a Poisson problem), the constants blended by F1."""
+    md, K, u = c.py, mod["log_k"], mod["variable"]
+    sst = _sst(mod)
+    w(f"# {'k-omega SST (Menter 2003)' if sst else 'k-epsilon (standard)'}: its constants; the wall functions "
+      "at y+ = yplus_w; Pr_t for the heat")
+    for name, value in {**M.WALL_FUNCTIONS, **(M.K_OMEGA_SST if sst else M.K_EPSILON)}.items():
         w(f"{md}.add_initialized_data({name!r}, [{value!r}])")
+    c_mu = "beta_star" if sst else "C_mu"
     w(f"{md}.add_macro('k_turb', 'exp({K})')")
-    w(f"{md}.add_macro('eps_turb', 'exp({E})')")
-    w(f"{md}.add_macro('mu_t', 'rho*C_mu*exp(2*{K} - {E})')  # the turbulent viscosity rho C_mu k^2/epsilon")
-    w(f"{md}.add_macro('u_tau', 'pow(C_mu, 0.25)*exp({K}/2)')  # the friction velocity C_mu^(1/4) k^(1/2)")
+    if sst:
+        W = mod["log_omega"]
+        _wall_distance(c, mod, w)
+        w(f"{md}.add_macro('omega_turb', 'exp({W})')")
+        w(f"{md}.add_macro('eps_turb', 'beta_star*exp({K} + {W})')")
+        w(f"{md}.add_macro('S_rate', 'sqrt(2*Norm_sqr(strain_rate) + 1e-30)')  # S (regularized: derivable at rest)")
+        w("# The blending functions (CD_kw: the cross diffusion; F1 = 1 near the walls, 0 away)")
+        w(f"{md}.add_macro('CD_kw', 'max(2*rho*sigma_w2*exp({K})*(Grad_{K}.Grad_{W}), 1e-20)')")
+        arg = f"max(exp({K}/2)/(beta_star*exp({W})*wall_dist), 500*mu/(rho*sqr(wall_dist)*exp({W})))"
+        w(f"{md}.add_macro('F1_sst', 'tanh(pow(min({arg}, 4*rho*sigma_w2*exp({K})/(CD_kw*sqr(wall_dist))), 4))')")
+        w(f"{md}.add_macro('F2_sst', 'tanh(sqr(max(2*exp({K}/2)/(beta_star*exp({W})*wall_dist), "
+          f"500*mu/(rho*sqr(wall_dist)*exp({W})))))')")
+        for name, inner, outer in (("sigma_k", "sigma_k1", "sigma_k2"), ("sigma_w", "sigma_w1", "sigma_w2"),
+                                   ("beta_sst", "beta_1", "beta_2"), ("gamma_sst", "gamma_1", "gamma_2")):
+            w(f"{md}.add_macro({name!r}, 'F1_sst*{inner} + (1 - F1_sst)*{outer}')")
+        w(f"{md}.add_macro('mu_t', 'rho*a1*exp({K})/max(a1*exp({W}), S_rate*F2_sst)')  # rho a1 k/max(a1 omega, S F2)")
+    else:
+        E = mod["log_epsilon"]
+        w(f"{md}.add_macro('eps_turb', 'exp({E})')")
+        w(f"{md}.add_macro('mu_t', 'rho*C_mu*exp(2*{K} - {E})')  # the turbulent viscosity rho C_mu k^2/epsilon")
+    w(f"{md}.add_macro('u_tau', 'pow({c_mu}, 0.25)*exp({K}/2)')  # the friction velocity C_mu^(1/4) k^(1/2)")
     walls = list(dict.fromkeys(bc["selection"] for bc in mod["conditions"] if bc["type"] == "wall"))
     w("# The wall functions: the computational wall at delta_w from the wall, half the height h_wall of its")
     w("# elements (d vol/face for a simplex, vol/face otherwise) and at least yplus_w viscous lengths; u+ there")
@@ -817,31 +845,91 @@ def _turbulence_declare(c: Ctx, mod: dict, w: ScriptWriter) -> None:
     w(f"{md}.add_macro('delta_w', 'max(h_wall/2, yplus_w*mu/(rho*u_tau))')")
     w(f"{md}.add_macro('uplus_w', 'log(rho*u_tau*delta_w/mu)/kappa_vk + B_w')")
     w(f"{md}.add_macro('mu_eff', 'mu + mu_t')")
-    vals = M.parameter_values(c.model, c.md)[0]
-    i, l, ref = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale", "U_ref"))
-    k0 = 1.5 * (i * ref) ** 2
-    e0 = M.K_EPSILON["C_mu"] ** 0.75 * k0 ** 1.5 / l
-    for v, x in ((K, k0), (E, e0)):
+    k0, second = _turbulence_values(c, mod, mod["U_ref"])
+    for v, x in ((K, k0), (mod["log_omega" if sst else "log_epsilon"], second)):
         c.guesses[v] = repr(math.log(x))
         w(f"{md}.set_variable({v!r}, np.full({c.mfs[v]}.nbdof(), {math.log(x)!r}))  # (a first guess)")
 
 
+def _turbulence_values(c: Ctx, mod: dict, velocity) -> tuple[float, float]:
+    """k and epsilon (or omega) for a velocity U (a value of the module, or a
+    float): k = 3/2 (I U)^2, epsilon = C_mu^(3/4) k^(3/2)/l, omega =
+    epsilon/(C_mu k)."""
+    vals = M.parameter_values(c.model, c.md)[0]
+    i, l = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale"))
+    ref = velocity if isinstance(velocity, float) else P.scalar(velocity, vals)
+    c_mu = M.K_OMEGA_SST["beta_star"] if _sst(mod) else M.K_EPSILON["C_mu"]
+    k = 1.5 * (i * ref) ** 2
+    eps = c_mu ** 0.75 * k ** 1.5 / l
+    return k, (eps / (c_mu * k) if _sst(mod) else eps)
+
+
+def _wall_distance(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The distance to the walls, of the k-omega SST model: phi solution of
+    -Laplacian phi = 1, phi = 0 on the walls, its normal derivative zero
+    elsewhere; y = (|grad phi|^2 + 2 phi)^(1/2) - |grad phi| (exact for a
+    plane wall); no wall: far."""
+    md = c.py
+    walls = list(dict.fromkeys(bc["selection"] for bc in mod["conditions"] if bc["type"] == "wall"))
+    w("# The distance to the walls: -Laplacian phi = 1, phi = 0 on them; y = sqrt(|grad phi|^2 + 2 phi) - |grad phi|")
+    w(f"mf_wall = gf.MeshFem({c.m}, 1)")
+    w("mf_wall.set_classical_fem(2)")
+    w("md_wall = gf.Model('real')")
+    w("md_wall.add_fem_variable('phi', mf_wall)")
+    w(f"md_wall.add_linear_term({c.mim}, 'Grad_phi.Grad_Test_phi - Test_phi')")
+    for sel in walls:
+        w(f"md_wall.add_Dirichlet_condition_with_simplification('phi', RG_{ident(c.mesh)}[{sel!r}])")
+    if walls:
+        w("md_wall.solve()")
+        w(f"{md}.add_initialized_fem_data('phi_wall', mf_wall, md_wall.variable('phi'))")
+        w(f"{md}.add_macro('wall_dist', 'max(sqrt(Norm_sqr(Grad_phi_wall) + 2*phi_wall) - Norm(Grad_phi_wall), "
+          "1e-12)')")
+    else:
+        w(f"{md}.add_initialized_fem_data('phi_wall', mf_wall, np.zeros(mf_wall.nbdof()))")
+        w(f"{md}.add_macro('wall_dist', '1e10')")
+
+
 def _turbulence_setup(c: Ctx, mod: dict, w: ScriptWriter) -> None:
-    """The equations of k and epsilon for their logarithms K and E (k =
-    e^K: div(a grad k)/k = div(a grad K) + a |grad K|^2):
+    """The equations of the turbulence model for the logarithms K = ln k and
+    E = ln epsilon or W = ln omega (k = e^K: div(a grad k)/k = div(a grad K)
+    + a |grad K|^2), with their SUPG terms (tau (u.grad w) times the
+    residual).
+    k-epsilon:
     rho (dK/dt + u.grad K) - div(a_k grad K) - a_k |grad K|^2 = P/k - rho epsilon/k,
     rho (dE/dt + u.grad E) - div(a_e grad E) - a_e |grad E|^2 = C1 P/k - C2 rho epsilon/k,
     a_k = mu + mu_t/sigma_k, a_e = mu + mu_t/sigma_eps, P = mu_t 2 D(u):D(u) the
-    production (P/k = rho C_mu e^(K-E) 2 D:D, epsilon/k = e^(E-K)); their SUPG
-    terms (tau (u.grad w) times the residual)."""
-    u, K, E, md = mod["variable"], mod["log_k"], mod["log_epsilon"], c.py
+    production (P/k = rho C_mu e^(K-E) 2 D:D, epsilon/k = e^(E-K); Kato-Launder:
+    mu_t S Omega, S^2 = 2 D:D, Omega^2 = 2 W:W, W the rotation rate).
+    k-omega SST (Menter 2003):
+    rho (dK/dt + u.grad K) - div(a_k grad K) - a_k |grad K|^2 = min(P/k, 10 beta* rho omega) - beta* rho omega,
+    rho (dW/dt + u.grad W) - div(a_w grad W) - a_w |grad W|^2 = gamma rho S^2/omega - beta rho omega
+      + 2 (1 - F1) rho sigma_w2 (k/omega) grad K.grad W,
+    a_k = mu + sigma_k mu_t, a_w = mu + sigma_w mu_t, P = mu_t S^2."""
+    u, K, md = mod["variable"], mod["log_k"], c.py
     w("")
-    w(f"# k-epsilon, for {K} = ln k and {E} = ln epsilon: rho (d/dt + {u}.grad) - div(a grad) - a |grad|^2 "
-      "= sources")
-    prod = "rho*C_mu*exp({K}-{E})*2*Norm_sqr(strain_rate)".format(K=K, E=E)
-    sink = f"rho*exp({E}-{K})"
-    for v, a, src in ((K, "(mu + mu_t/sigma_k)", f"{prod} - {sink}"),
-                      (E, "(mu + mu_t/sigma_eps)", f"C1_eps*{prod} - C2_eps*{sink}")):
+    if _sst(mod):
+        W = mod["log_omega"]
+        w(f"# k-omega SST, for {K} = ln k and {W} = ln omega: rho (d/dt + {u}.grad) - div(a grad) - a |grad|^2 "
+          "= sources")
+        omega = f"exp({W})"
+        equations = ((K, "(mu + sigma_k*mu_t)",
+                      f"min(mu_t*sqr(S_rate)*exp(-{K}), 10*beta_star*rho*{omega}) - beta_star*rho*{omega}"),
+                     (W, "(mu + sigma_w*mu_t)",
+                      f"gamma_sst*rho*sqr(S_rate)/{omega} - beta_sst*rho*{omega} "
+                      f"+ 2*(1 - F1_sst)*rho*sigma_w2*exp({K}-{W})*(Grad_{K}.Grad_{W})"))
+    else:
+        E = mod["log_epsilon"]
+        w(f"# k-epsilon, for {K} = ln k and {E} = ln epsilon: rho (d/dt + {u}.grad) - div(a grad) - a |grad|^2 "
+          "= sources")
+        if mod.get("production") == "kato_launder":          # (S Omega; regularized: derivable at rest)
+            rate = f"sqrt(4*Norm_sqr(strain_rate)*Norm_sqr(Skew(Grad_{u})) + 1e-30)"
+        else:
+            rate = "2*Norm_sqr(strain_rate)"
+        prod = f"rho*C_mu*exp({K}-{E})*{rate}"
+        sink = f"rho*exp({E}-{K})"
+        equations = ((K, "(mu + mu_t/sigma_k)", f"{prod} - {sink}"),
+                     (E, "(mu + mu_t/sigma_eps)", f"C1_eps*{prod} - C2_eps*{sink}"))
+    for v, a, src in equations:
         _term(c, w, f"rho*({u}.Grad_{v})*Test_{v} + {a}*(Grad_{v}.Grad_Test_{v} - Norm_sqr(Grad_{v})*Test_{v}) "
                     f"- ({src})*Test_{v}")
         deg = int(c.var(v).get("degree", 1))
@@ -857,25 +945,33 @@ def _turbulence_setup(c: Ctx, mod: dict, w: ScriptWriter) -> None:
 
 
 def _wall_function(c: Ctx, mod: dict, bc: dict, w: ScriptWriter) -> None:
-    """A wall with the k-epsilon model: the wall functions, the boundary
-    of the domain taken at delta_w from the wall (half the size of the
-    elements there, at least yplus_w = 11.06 viscous lengths, where the log
-    law meets u+ = y+): u.n = 0 (Nitsche), the friction rho u_tau u/u+,
-    u+ = ln(rho u_tau delta_w/mu)/kappa + B, grad k.n = 0 (natural),
-    epsilon = C_mu^(3/4) k^(3/2)/(kappa delta_w) (a penalty, on E = ln
-    epsilon)."""
-    u, E, K, md = mod["variable"], mod["log_epsilon"], mod["log_k"], c.py
+    """A wall with a turbulence model: the wall functions, the boundary of
+    the domain taken at delta_w from the wall (half the size of the elements
+    there, at least yplus_w = 11.06 viscous lengths, where the log law
+    meets u+ = y+): u.n = 0 (Nitsche), the friction rho u_tau u/u+, u+ =
+    ln(rho u_tau delta_w/mu)/kappa + B, grad k.n = 0 (natural), epsilon =
+    C_mu^(3/4) k^(3/2)/(kappa delta_w) or omega = u_tau/(beta*^(1/2) kappa
+    delta_w) (a penalty, on its logarithm)."""
+    u, K, md = mod["variable"], mod["log_k"], c.py
     rg = c.rg(bc["selection"])
-    w(f"# Wall functions on {bc['selection']}: {u}.n = 0 (Nitsche), the friction rho u_tau {u}/u+, "
-      "epsilon = C_mu^(3/4) k^(3/2)/(kappa delta_w)")
     _normal_nitsche(c, mod, rg, w)
     _term(c, w, f"rho*u_tau/uplus_w*({u} - ({u}.Normal)*Normal).Test_{u}", rg)
-    _term(c, w, f"1e3*((mu + mu_t/sigma_eps)/element_size + rho*u_tau)*"
-                f"({E} - 1.5*{K} - log(pow(C_mu, 0.75)/(kappa_vk*delta_w)))*Test_{E}", rg)
+    if _sst(mod):
+        W = mod["log_omega"]
+        w(f"# Wall functions on {bc['selection']}: {u}.n = 0 (Nitsche), the friction rho u_tau {u}/u+ (above), "
+          "omega = u_tau/(beta*^(1/2) kappa delta_w)")
+        _term(c, w, f"1e3*((mu + sigma_w*mu_t)/element_size + rho*u_tau)*"
+                    f"({W} - log(u_tau/(sqrt(beta_star)*kappa_vk*delta_w)))*Test_{W}", rg)
+    else:
+        E = mod["log_epsilon"]
+        w(f"# Wall functions on {bc['selection']}: {u}.n = 0 (Nitsche), the friction rho u_tau {u}/u+ (above), "
+          "epsilon = C_mu^(3/4) k^(3/2)/(kappa delta_w)")
+        _term(c, w, f"1e3*((mu + mu_t/sigma_eps)/element_size + rho*u_tau)*"
+                    f"({E} - 1.5*{K} - log(pow(C_mu, 0.75)/(kappa_vk*delta_w)))*Test_{E}", rg)
 
 
 def _normal_nitsche(c: Ctx, mod: dict, rg: str, w: ScriptWriter) -> None:
-    """u.n = 0 with the k-epsilon model, by Nitsche's method written here
+    """u.n = 0 with a turbulence model, by Nitsche's method written here
     (GetFEM's brick needs a flux linear in u: mu_t is not), its
     nonsymmetric variant without the adjoint term (theta = 0): the normal
     stress -(sigma_f n.n)(v.n), consistent (no leak under the pressure),
@@ -886,19 +982,24 @@ def _normal_nitsche(c: Ctx, mod: dict, rg: str, w: ScriptWriter) -> None:
 
 
 def _turbulent_inlet(c: Ctx, mod: dict, i: int, j: int, bc: dict, w: ScriptWriter) -> None:
-    """An imposed velocity with the k-epsilon model: k = 3/2 (I U)^2,
-    epsilon = C_mu^(3/4) k^(3/2)/l, U the mean of |u| on the inlet (U_ref
-    if zero), I the turbulence intensity, l its length scale."""
-    u, K, E, md = mod["variable"], mod["log_k"], mod["log_epsilon"], c.py
+    """An imposed velocity with a turbulence model: k = 3/2 (I U)^2, epsilon
+    = C_mu^(3/4) k^(3/2)/l (omega = epsilon/(C_mu k)), U the mean of |u| on
+    the inlet (U_ref if zero), I the turbulence intensity, l its length
+    scale."""
+    u, K, md = mod["variable"], mod["log_k"], c.py
+    second = mod["log_omega"] if _sst(mod) else mod["log_epsilon"]
     rg, data = c.rg(bc["selection"]), f"{u}_D{i}_{j}"
     vals = M.parameter_values(c.model, c.md)[0]
     i_t, l, ref = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale", "U_ref"))
-    w(f"# k and epsilon on {bc['selection']}: k = 3/2 (I U)^2, epsilon = C_mu^(3/4) k^(3/2)/l, U the mean of "
-      f"|{u}| there")
+    c_mu = M.K_OMEGA_SST["beta_star"] if _sst(mod) else M.K_EPSILON["C_mu"]
+    w(f"# k and {'omega' if _sst(mod) else 'epsilon'} on {bc['selection']}: k = 3/2 (I U)^2, epsilon = "
+      f"C_mu^(3/4) k^(3/2)/l{', omega = epsilon/(C_mu k)' if _sst(mod) else ''}, U the mean of |{u}| there")
     w(f"U = gf.asm_generic({c.mim}, 0, 'Norm({data})', {rg}, {md}) / gf.asm_generic({c.mim}, 0, '1', {rg}, {md})")
     w(f"k_in = 1.5 * ({i_t!r} * (U if U > 0 else {ref!r}))**2")
-    w(f"eps_in = {M.K_EPSILON['C_mu']!r}**0.75 * k_in**1.5 / {l!r}")
-    for v, x in ((K, "k_in"), (E, "eps_in")):
+    w(f"eps_in = {c_mu!r}**0.75 * k_in**1.5 / {l!r}")
+    if _sst(mod):
+        w(f"omega_in = eps_in / ({c_mu!r} * k_in)")
+    for v, x in ((K, "k_in"), (second, "omega_in" if _sst(mod) else "eps_in")):
         w(f"{md}.add_initialized_data('{v}_D{i}_{j}', [np.log({x})])")
         w(f"{md}.add_Dirichlet_condition_with_simplification({v!r}, {rg}, '{v}_D{i}_{j}')")
 
@@ -941,6 +1042,10 @@ def _flow_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
         w("R['max_k'] = float(k_turb.max())")
         w("R['max_mu_t'] = float(mu_t.max())")
         out += [mfk, "k_turb", "'k_turb'", mfk, "eps_turb", "'eps_turb'", mfk, "mu_t", "'mu_t'"]
+        if _sst(mod):
+            w(f"omega_turb = {md}.interpolation('omega_turb', {mfk})")
+            w(f"wall_dist = {md}.interpolation('wall_dist', {mfk})")
+            out += [mfk, "omega_turb", "'omega_turb'", mfk, "wall_dist", "'wall_dist'"]
     return out
 
 

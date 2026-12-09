@@ -144,19 +144,31 @@ def _flow(model: dict, md: dict, mod: dict) -> str:
         inertia.append(f"({NABLA}{u}) {u}")
     rate = inertia[0] if len(inertia) == 1 else f"({' + '.join(inertia)})"
     lhs = (f"ρ {rate} − " if inertia else "−") + f"{DIV} σ<sub>f</sub>"
-    turbulent = mod.get("turbulence", "none") == "k_epsilon"
-    mu = "(μ + μ<sub>t</sub>)" if turbulent else "μ"
+    turbulence = mod.get("turbulence", "none")
+    mu = "μ" if turbulence == "none" else "(μ + μ<sub>t</sub>)"
     lines = [f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
              f"σ<sub>f</sub> = −{p} I + 2{mu} D({u}) (sigma_f), &nbsp; "
              f"D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 (strain_rate)"]
-    if turbulent:
-        K, E = html.escape(mod.get("log_k", "lnk")), html.escape(mod.get("log_epsilon", "lneps"))
-        dt = "∂/∂t + " if M.in_time(model, md, mod) else ""
+    dt = "∂/∂t + " if M.in_time(model, md, mod) else ""
+    K = html.escape(mod.get("log_k", "lnk"))
+    if turbulence == "k_epsilon":
+        E = html.escape(mod.get("log_epsilon", "lneps"))
         lines += [f"k-ε: ρ ({dt}{u}·{NABLA}) k − {DIV}((μ + μ<sub>t</sub>/σ<sub>k</sub>) {NABLA}k) = P − ρ ε, "
                   f"&nbsp; ρ ({dt}{u}·{NABLA}) ε − {DIV}((μ + μ<sub>t</sub>/σ<sub>ε</sub>) {NABLA}ε) = "
                   "(C<sub>1</sub> P − C<sub>2</sub> ρ ε) ε/k",
-                  "μ<sub>t</sub> = ρ C<sub>μ</sub> k²/ε (mu_t), &nbsp; P = 2 μ<sub>t</sub> D:D; "
+                  "μ<sub>t</sub> = ρ C<sub>μ</sub> k²/ε (mu_t), &nbsp; "
+                  + ("P = μ<sub>t</sub> S Ω (Kato-Launder); " if mod.get("production") == "kato_launder"
+                     else "P = 2 μ<sub>t</sub> D:D; ") +
                   f"solved for {K} = ln k, {E} = ln ε; walls: wall functions"]
+    elif turbulence == "k_omega_sst":
+        W = html.escape(mod.get("log_omega", "lnomega"))
+        lines += [f"k-ω SST: ρ ({dt}{u}·{NABLA}) k − {DIV}((μ + σ<sub>k</sub> μ<sub>t</sub>) {NABLA}k) = "
+                  "min(P, 10 β* ρ k ω) − β* ρ k ω, &nbsp; "
+                  f"ρ ({dt}{u}·{NABLA}) ω − {DIV}((μ + σ<sub>ω</sub> μ<sub>t</sub>) {NABLA}ω) = γ ρ S² − β ρ ω² "
+                  f"+ 2 (1 − F<sub>1</sub>) ρ σ<sub>ω2</sub> {NABLA}k·{NABLA}ω/ω",
+                  "μ<sub>t</sub> = ρ a<sub>1</sub> k/max(a<sub>1</sub> ω, S F<sub>2</sub>) (mu_t), &nbsp; "
+                  "P = μ<sub>t</sub> S², S² = 2 D:D; the constants blended by F<sub>1</sub> (of the distance to the "
+                  f"walls, wall_dist); solved for {K} = ln k, {W} = ln ω; walls: wall functions"]
     heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
     if mod.get("heat", "none") != "none" and heat is not None:
         T = html.escape(heat.get("variable", "T"))

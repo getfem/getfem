@@ -587,7 +587,7 @@ MODULE_SPECS = {
     # elements (the velocity one degree above the pressure). Walls (no-slip), imposed velocity (an
     # inlet), slip (u.n = 0: a symmetry), pressure (mu grad u n - p n = -p0 n: an outlet), traction.
     # Its option heat: the heat conduction of the model convected, and the buoyancy (Boussinesq); its
-    # option turbulence: the k-epsilon model (flow_spec).
+    # option turbulence: the k-epsilon or k-omega SST model (flow_spec).
     "incompressible_flow": {
         "label": "Incompressible flow",
         "doc": "See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); "
@@ -597,8 +597,10 @@ MODULE_SPECS = {
                "momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With "
                "``\"heat\": \"boussinesq\"``, the property ``beta`` (1/K) and the values ``gravity`` (a "
                "vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default). With ``\"turbulence\": "
-               "\"k_epsilon\"``: two more variables ``log_k`` and ``log_epsilon`` (``lnk``, ``lneps``), the values "
-               "``intensity``, ``length_scale``, ``U_ref``; walls by wall functions.",
+               "\"k_epsilon\"``: two more variables ``log_k`` and ``log_epsilon`` (``lnk``, ``lneps``), the option "
+               "``production`` (``kato_launder``: the limiter of Kato and Launder); with ``\"k_omega_sst\"``: "
+               "``log_k`` and ``log_omega`` (``lnk``, ``lnomega``); both: the values ``intensity``, "
+               "``length_scale``, ``U_ref``; walls by wall functions.",
         "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "velocity"},
                       "pressure": {"name": "p", "kind": SCALAR, "degree": 1, "label": "pressure",
                                    "own": True}},
@@ -608,7 +610,8 @@ MODULE_SPECS = {
         "implicit": True,          # (the pressure has no time derivative: no explicit scheme)
         "modes": False,            # (no eigenmodes)
         "options": {"convection": ("navier_stokes", "stokes"), "stabilization": ("none", "supg_pspg"),
-                    "heat": ("none", "convection", "boussinesq"), "turbulence": ("none", "k_epsilon")},
+                    "heat": ("none", "convection", "boussinesq"),
+                    "turbulence": ("none", "k_epsilon", "k_omega_sst")},
         "option_labels": {"convection": {"navier_stokes": "Navier-Stokes: rho (grad u) u",
                                          "stokes": "none: Stokes (creeping) flow"},
                           "stabilization": {"none": "none (Taylor-Hood elements)",
@@ -617,7 +620,8 @@ MODULE_SPECS = {
                                    "convection": "the heat conduction of the model convected (forced convection)",
                                    "boussinesq": "convected, and the buoyancy (natural convection, Boussinesq)"},
                           "turbulence": {"none": "none (laminar)",
-                                         "k_epsilon": "k-epsilon (standard, wall functions)"}},
+                                         "k_epsilon": "k-epsilon (standard, wall functions)",
+                                         "k_omega_sst": "k-omega SST (Menter, wall functions)"}},
         "values": {},
         "source": VECTOR,
         "source_label": "f (volume force, N/m³)",
@@ -751,14 +755,24 @@ def flow_spec(mod: dict) -> dict:
         spec["properties"] = dict(spec["properties"], beta="volumetric thermal expansion coefficient")
         values.update(gravity=VECTOR, T_ref=SCALAR)
         defaults["T_ref"] = 0.0
-    if mod.get("turbulence") == "k_epsilon":
-        spec["variables"] = dict(spec["variables"], **TURBULENCE_VARIABLES)
-        spec["more_inertia"] = [{"order": 1, "variable": role, "expr": "rho*Dot_{u}*Test_{u}"}
-                                for role in TURBULENCE_VARIABLES]
+    turbulence = mod.get("turbulence", "none")
+    if turbulence != "none":
+        roles = ("log_k", "log_epsilon") if turbulence == "k_epsilon" else ("log_k", "log_omega")
+        spec["variables"] = dict(spec["variables"], **{r: TURBULENCE_VARIABLES[r] for r in roles})
+        spec["more_inertia"] = [{"order": 1, "variable": role, "expr": "rho*Dot_{u}*Test_{u}"} for role in roles]
         spec["macros"] = spec["macros"] + TURBULENCE_MACROS
         spec["exports"] = dict(spec["exports"], k_turb=("turbulent kinetic energy k", SCALAR),
                                eps_turb=("its dissipation rate epsilon", SCALAR),
                                mu_t=("turbulent viscosity", SCALAR))
+        if turbulence == "k_epsilon":
+            spec["macros"] += tuple(K_EPSILON)
+            spec["options"] = dict(spec["options"], production=("strain", "kato_launder"))
+            spec["option_labels"] = dict(spec["option_labels"], production={
+                "strain": "standard: 2 mu_t D:D", "kato_launder": "Kato-Launder: mu_t S Omega (stagnation points)"})
+        else:
+            spec["macros"] += tuple(K_OMEGA_SST) + SST_MACROS
+            spec["exports"]["omega_turb"] = ("specific dissipation rate omega", SCALAR)
+            spec["exports"]["wall_dist"] = ("distance to the walls", SCALAR)
         values.update(intensity=SCALAR, length_scale=SCALAR, U_ref=SCALAR)
         defaults.update(intensity=0.05, length_scale=0.01, U_ref=1.0)
     spec["values"], spec["value_defaults"] = values, defaults
@@ -768,16 +782,26 @@ def flow_spec(mod: dict) -> dict:
 # The constants of the standard k-epsilon model (Launder and Spalding), of its wall functions (the log
 # law u+ = ln(y+)/kappa + B; the computational wall at y+ >= 11.06, where it meets u+ = y+), the
 # turbulent Prandtl number of the heat
-K_EPSILON = {"C_mu": 0.09, "C1_eps": 1.44, "C2_eps": 1.92, "sigma_k": 1.0, "sigma_eps": 1.3,
-             "kappa_vk": 0.41, "B_w": 5.2, "yplus_w": 11.06, "Pr_t": 0.85}
-TURBULENCE_MACROS = tuple(K_EPSILON) + ("k_turb", "eps_turb", "mu_t", "u_tau", "h_wall", "delta_w", "uplus_w")
+WALL_FUNCTIONS = {"kappa_vk": 0.41, "B_w": 5.2, "yplus_w": 11.06, "Pr_t": 0.85}
+K_EPSILON = {"C_mu": 0.09, "C1_eps": 1.44, "C2_eps": 1.92, "sigma_k": 1.0, "sigma_eps": 1.3}
+# The constants of the k-omega SST model (Menter, Kuntz and Langtry, 2003): its inner (1, k-omega) and outer
+# (2, k-epsilon) sets, blended by F1
+K_OMEGA_SST = {"beta_star": 0.09, "a1": 0.31, "sigma_k1": 0.85, "sigma_k2": 1.0, "sigma_w1": 0.5,
+               "sigma_w2": 0.856, "beta_1": 0.075, "beta_2": 0.0828, "gamma_1": 5 / 9, "gamma_2": 0.44}
+TURBULENCE_MACROS = tuple(WALL_FUNCTIONS) + ("k_turb", "eps_turb", "mu_t", "u_tau", "h_wall", "delta_w",
+                                             "uplus_w")
+SST_MACROS = ("omega_turb", "phi_wall", "wall_dist", "S_rate", "CD_kw", "F1_sst", "F2_sst", "sigma_k",
+              "sigma_w", "beta_sst", "gamma_sst")
 
-# The unknowns of the k-epsilon model: the logarithms of k and epsilon (positive by construction)
+# The unknowns of the turbulence models: the logarithms of k and epsilon or omega (positive by
+# construction)
 TURBULENCE_VARIABLES = {
     "log_k": {"name": "lnk", "kind": SCALAR, "degree": 1, "own": True,
               "label": "ln k (k: the turbulent kinetic energy, m²/s²)"},
     "log_epsilon": {"name": "lneps", "kind": SCALAR, "degree": 1, "own": True,
                     "label": "ln epsilon (epsilon: its dissipation rate, m²/s³)"},
+    "log_omega": {"name": "lnomega", "kind": SCALAR, "degree": 1, "own": True,
+                  "label": "ln omega (omega: the specific dissipation rate, 1/s)"},
 }
 
 
@@ -3214,11 +3238,11 @@ def _validate_flow(md, mod, w, dim, errors) -> None:
         elif int(u.get("degree", 1)) < int(p.get("degree", 1)):
             errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should not be below that of "
                           f"the pressure {p['name']!r}")
-    if mod.get("turbulence", "none") == "k_epsilon":
+    if mod.get("turbulence", "none") != "none":
         if mod.get("convection") == "stokes":
             errors.append(f"{w}.turbulence: a turbulent flow with the convection (Navier-Stokes)")
         if mod.get("stabilization", "none") == "none":
-            errors.append(f"{w}.turbulence: the k-epsilon model needs the stabilization (supg_pspg)")
+            errors.append(f"{w}.turbulence: the turbulence models need the stabilization (supg_pspg)")
         for key in ("intensity", "length_scale", "U_ref"):
             v = mod.get(key)
             if isinstance(v, (int, float)) and v <= 0:
@@ -3267,12 +3291,13 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
             errors.append(f"{w}: requires a {MODULE_SPECS[other]['label'].lower()} module on {name!r}")
     # options and values
     known = {"type", "properties", "sources", "conditions"} | set(spec["variables"])
+    options = {**base["options"], **spec.get("options", {})}     # (those of the spec: of its options too)
     for opt, value in mod.items():
         if opt in known:
             continue
-        if opt in base["options"]:
-            if value not in base["options"][opt]:
-                errors.append(f"{w}.{opt}: {', '.join(base['options'][opt])} expected, got {value!r}")
+        if opt in options:
+            if value not in options[opt]:
+                errors.append(f"{w}.{opt}: {', '.join(options[opt])} expected, got {value!r}")
             elif opt == "plane" and dim is not None and dim != 2:
                 errors.append(f"{w}.plane: only meaningful in 2D")
         elif opt in spec["values"]:

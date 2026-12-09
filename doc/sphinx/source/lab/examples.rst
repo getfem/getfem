@@ -383,14 +383,16 @@ by a step of height :math:`h`, at a Reynolds number :math:`Uh/\nu` =
 1), from 4 :math:`h` upstream of the step (the inflow: boundary layers of
 thickness 1.5 :math:`h`, a 1/7 power law, ramped up during the first 10
 time units) to 30 :math:`h` downstream. The ``incompressible_flow``
-module has the k-epsilon model (``"turbulence": "k_epsilon"``, the
+module has the k-omega SST model (``"turbulence": "k_omega_sst"``, the
 stabilization, wall functions on the walls), solved in time to the steady
 state (implicit Euler, 60 steps, about 10 minutes here). The plot of the
 velocity along the floor (at the wall functions) changes sign at the
-reattachment of the flow: 5.3 step heights behind the step, the
-experiment at 6.26 :math:`\pm` 0.1. That the k-epsilon models find it too
-short is well known (they overestimate the turbulent mixing in the shear
-layer: here :math:`k` peaks there, at the corner of the step). Its
+reattachment of the flow: 6.5 step heights behind the step, the
+experiment at 6.26 :math:`\pm` 0.1. With ``"k_epsilon"`` (the variable
+``lneps`` in place of ``lnomega``), it is at 5.3 (5.25 with the limiter of
+Kato and Launder): the k-epsilon models are known to find it too short
+(they overestimate the turbulent mixing in the shear layer, where
+:math:`k` peaks, at the corner of the step). Its
 graphics: the velocity, the turbulent viscosity.
 
 .. _lab-example-natural_convection:

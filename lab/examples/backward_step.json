@@ -1,6 +1,6 @@
 {
   "format_version": 3,
-  "name": "Turbulent flow over a backward-facing step (k-epsilon, wall functions; the experiment of Driver and Seegmiller at Re = 36000 based on the step height: reattachment at 6.26 step heights, the k-epsilon model known to find it shorter)",
+  "name": "Turbulent flow over a backward-facing step (k-omega SST, wall functions; the experiment of Driver and Seegmiller at Re = 36000 based on the step height: reattachment at 6.26 step heights)",
   "parameters": [
     {"name": "h", "value": 1.0, "description": "height of the step (dimensionless: the unit of length)"},
     {"name": "Re", "value": 36000.0, "description": "Reynolds number U h/nu (U = 1, rho = 1)"},
@@ -37,12 +37,12 @@
         {"name": "u", "mesh": "mesh", "fem": "lagrange", "degree": 2, "components": "dim"},
         {"name": "p", "mesh": "mesh", "fem": "lagrange", "degree": 1},
         {"name": "lnk", "mesh": "mesh", "fem": "lagrange", "degree": 1},
-        {"name": "lneps", "mesh": "mesh", "fem": "lagrange", "degree": 1}
+        {"name": "lnomega", "mesh": "mesh", "fem": "lagrange", "degree": 1}
       ],
       "modules": [
         {
           "type": "incompressible_flow", "variable": "u", "pressure": "p", "convection": "navier_stokes",
-          "stabilization": "supg_pspg", "heat": "none", "turbulence": "k_epsilon", "log_k": "lnk", "log_epsilon": "lneps",
+          "stabilization": "supg_pspg", "heat": "none", "turbulence": "k_omega_sst", "log_k": "lnk", "log_omega": "lnomega",
           "intensity": 0.02, "length_scale": "0.1*h", "U_ref": 1.0,
           "properties": {"rho": [{"selection": "all", "value": 1.0}], "mu": [{"selection": "all", "value": "h/Re"}]},
           "sources": [],
@@ -73,7 +73,7 @@
   "solvers": [
     {"name": "main", "type": "transient", "steps": ["flow"], "time": {"start": 0.0, "end": 60.0, "step": 1.0},
      "save": {"every": 60}, "schemes": {"flow/u": {"type": "theta", "theta": 1.0}, "flow/lnk": {"type": "theta", "theta": 1.0},
-                                         "flow/lneps": {"type": "theta", "theta": 1.0}}}
+                                         "flow/lnomega": {"type": "theta", "theta": 1.0}}}
   ],
   "outputs": [],
   "graphics": []

@@ -1141,10 +1141,14 @@ _OPTION_HELP = {"joule_heating": "the Joule heat J.E = sigma_e |grad V|^2, a sou
                 "heat": "convection: the term rho cp u.grad T added to the heat conduction module of the model "
                         "(and, stabilized, its SUPG term); boussinesq: also the buoyancy -rho beta (T - T_ref) g, "
                         "a volume force (the pressure then without the hydrostatic part rho g.x)",
-                "turbulence": "k-epsilon: the standard model (Launder-Spalding constants) for ln k and ln epsilon "
-                              "(positive), the walls by wall functions (log law), the inlets k = 3/2 (I U)^2, epsilon "
-                              "= C_mu^(3/4) k^(3/2)/l; solved in time to the steady state (a transient solver), with "
-                              "the stabilization",
+                "turbulence": "k-epsilon: the standard model (Launder-Spalding constants) for ln k and ln epsilon; "
+                              "k-omega SST: Menter's model (2003), better for separations, for ln k and ln omega, "
+                              "of the distance to the walls; both: positive, the walls by wall functions (log law), "
+                              "the inlets k = 3/2 (I U)^2, epsilon = C_mu^(3/4) k^(3/2)/l, omega = epsilon/(C_mu k); "
+                              "solved in time to the steady state (a transient solver), with the stabilization",
+                "production": "the production of k: standard, 2 mu_t D:D = mu_t S^2; Kato-Launder, mu_t S Omega "
+                              "(S, Omega the norms of the strain and rotation rates): the same in a shear flow, "
+                              "none at a stagnation point (where the standard one is far too large)",
                 "stabilization": "SUPG, PSPG and grad-div: tau times the residual of the momentum equation tested "
                                  "by rho (grad v) u + grad q, and a grad-div term; stable with equal degrees (P1/P1) "
                                  "and at higher Reynolds numbers"}
@@ -1177,7 +1181,7 @@ def flow_option(model: dict, md: dict, mod: dict, dim: int) -> None:
         if not props.get(p):
             props[p] = [{"selection": M.ALL, "value": M.default_property(mod, p, dim)}]
     velocity = M.by_name(md.get("variables", []), mod.get("variable", "u")) or {}
-    for role, v in M.TURBULENCE_VARIABLES.items():           # (k-epsilon: ln k and ln epsilon)
+    for role, v in M.TURBULENCE_VARIABLES.items():           # (ln k, and ln epsilon or ln omega)
         name = mod.get(role)
         if role in spec["variables"] and name is None:
             name = unique_name(v["name"], _names_in(model, md))
@@ -1188,9 +1192,11 @@ def flow_option(model: dict, md: dict, mod: dict, dim: int) -> None:
             del mod[role]
             if not any(name in (m.get(r) for r in M.spec_of(m)["variables"]) for m in md.get("modules", [])):
                 md["variables"] = [x for x in md.get("variables", []) if x.get("name") != name]
+    for opt, choices in spec["options"].items():
+        mod.setdefault(opt, choices[0])
     for key in list(mod):
-        if key in M.MODULE_SPECS["incompressible_flow"]["options"] or key in spec["variables"] \
-                or key in ("type", "properties", "sources", "conditions"):
+        if key in spec["options"] or key in spec["variables"] or key in ("type", "properties", "sources",
+                                                                         "conditions"):
             continue
         if key not in spec.get("values", {}):
             del mod[key]

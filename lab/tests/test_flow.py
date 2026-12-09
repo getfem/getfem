@@ -339,7 +339,8 @@ def test_turbulence_editing():
     mod = md["modules"][0]
     assert [(v["name"], v["degree"]) for v in md["variables"][2:]] == [("lnk", 1), ("lneps", 1)]
     assert (mod["log_k"], mod["log_epsilon"], mod["intensity"], mod["U_ref"]) == ("lnk", "lneps", 0.05, 1.0)
-    assert any("needs the stabilization" in e for e in M.validate(m))
+    assert mod["production"] == "strain"
+    assert any("need the stabilization" in e for e in M.validate(m))
     E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "stabilization"), "supg_pspg")
     assert M.validate(m) == []
     assert "μ<sub>t</sub> = ρ C<sub>μ</sub> k²/ε" in equations.equation(m, md, mod)
@@ -348,12 +349,16 @@ def test_turbulence_editing():
     assert M.timeable_variables(md) == ["u", "lnk", "lneps"]
     f = next(x for x in E.fields(m, ("solvers", 0)) if x.key[-1] == "type" and "flow/lnk" in x.key)
     assert [k for k, _ in f.choices] == ["stationary", "theta", "bdf2"]
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "turbulence"), "k_omega_sst")
+    assert [v["name"] for v in md["variables"]] == ["u", "p", "lnk", "lnomega"] and "production" not in mod
+    assert (mod["log_omega"], "log_epsilon" in mod) == ("lnomega", False) and M.validate(m) == []
+    assert "μ<sub>t</sub> = ρ a<sub>1</sub> k/max(a<sub>1</sub> ω, S F<sub>2</sub>)" in equations.equation(m, md, mod)
     E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "turbulence"), "none")
     assert [v["name"] for v in md["variables"]] == ["u", "p"] and "log_k" not in mod and "intensity" not in mod
 
 
 def test_turbulent_channel():
-    """A turbulent flow in a plane channel (k-epsilon, wall functions), U =
+    """A turbulent flow in a plane channel (k-epsilon, k-omega SST, wall functions), U =
     1 m/s, water: Re = 1e5 on its height. Solved in time to the steady
     state; the mass conserved (the wall functions: u.n = 0 by Nitsche's
     method); the mean friction coefficient on the walls, 0.0032 on this
@@ -375,6 +380,16 @@ def test_turbulent_channel():
     assert abs(r["flow_rates"]["xmin"] + r["flow_rates"]["xmax"]) < 1e-4
     cf = (r["forces"]["ymin"][0] + r["forces"]["ymax"][0]) / (2 * 0.8) / (0.5 * 1000)
     assert abs(cf - 0.0032) < 2e-4 and 0.1 < r["max_mu_t"] < 1 and 1e-3 < r["max_k"] < 1e-2, cf
+    md["modules"][0]["production"] = "kato_launder"            # (a shear flow: nearly the same production)
+    r = run(m)
+    cf_kl = (r["forces"]["ymin"][0] + r["forces"]["ymax"][0]) / (2 * 0.8) / (0.5 * 1000)
+    assert abs(cf_kl - cf) < 0.03 * cf, (cf, cf_kl)
+    del md["modules"][0]["production"]
+    path = ("models", 0, "modules", 0)
+    E.apply(m, next(f for f in E.fields(m, path) if f.key[-1] == "turbulence"), "k_omega_sst")
+    r = run(m)                         # (k-omega SST: 0.0033 here; the developed flow 0.0038, the documentation)
+    cf = (r["forces"]["ymin"][0] + r["forces"]["ymax"][0]) / (2 * 0.8) / (0.5 * 1000)
+    assert abs(cf - 0.0033) < 2e-4 and abs(r["flow_rates"]["xmin"] + r["flow_rates"]["xmax"]) < 1e-4, cf
 
 
 def test_backward_step():
