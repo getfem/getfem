@@ -41,6 +41,7 @@ EXTRA_DIST=                                       \
     check_asm.py                                  \
     check_mumps_ctx.py          		  \
     check_eigsh.py                                \
+    check_scaled_newton.py                        \
     check_bspline_mesh_fem.py                     \
     check_import_gmsh_high_order.py               \
     check_secondary_domain.py                     \
@@ -96,6 +97,7 @@ TESTS =                         \
     check_plot.py               \
     check_mumps_ctx.py          \
     check_eigsh.py                                \
+    check_scaled_newton.py      \
     demo_truss.py               \
     demo_wave.py                \
     demo_wave_equation.py       \

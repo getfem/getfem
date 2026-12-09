@@ -42,4 +42,77 @@ where ``1E-7`` is the relative tolerance for the stopping criterion, `1` is the 
 where :math:`F(u)` is the residual vector, :math:`\|\cdot\|_1` is the classical 1-norm in :math:`\rm I\hspace{-0.15em}R^n`, :math:`h` is the search direction given by Newton's algorithm, :math:`L` is the norm of an estimate of the external loads (coming from source term and Dirichlet bricks) and :math:`u` is the current state of the searched variable. The maximum taken with :math:`10^{-25}` avoids pathological cases when :math:`L` and/or :math:`u` vanish.
 
 
+.. index:: Newton's method, scaled residual, NLEQ-ERR, NLEQ-RES
 
+.. _ud-model-solvers-scaled:
+
+Newton's method with a scaled residual norm
++++++++++++++++++++++++++++++++++++++++++++
+
+The test above compares norms of residuals whose rows may have very
+different units: the equations of a temperature and of a magnetic potential,
+of a displacement and of a multiplier. A residual dominated by one of them
+can make the line search refuse a correct step, and an absolute tolerance
+can be out of reach for the others (the rounding errors of a large source
+term). A second solver, adapted from GetFEM-rs
+(https://github.com/getfem/getfem-rs), measures the residual in a norm
+scaled by the diagonal of the tangent matrix::
+
+  getfem::scaled_newton_options opt;  // opt.rtol = 1e-8 ...
+  getfem::scaled_newton_report rep
+    = getfem::scaled_newton_solve(md, getfem::rselect_linear_solver(md, "auto"), opt);
+  if (!rep.converged) cout << rep.message << endl;
+
+For real models. The norm is
+
+.. math::
+
+  \|R\|_D^2 = \sum_i \frac{R_i^2}{|D_{ii}|},
+
+where :math:`D` is the diagonal of the tangent matrix at the initial
+values: each row is in units of energy, whatever the unit of its variable.
+A row without diagonal (a multiplier) gets the Schur complement estimate
+:math:`\sum_j K_{ij}^2/|K_{jj}|` over the columns :math:`j` with one; a row
+without either has no weight and is tested per variable, relatively to its
+largest residual in the solve. The rows of condensed internal variables
+count by their own block, :math:`\sum_i |R_i\,(K_{QQ}^{-1}R_Q)_i|`. The
+solve converges when
+
+.. math::
+
+  \|R\|_D \le \texttt{rtol}\,\|R_0\|_D \quad \text{or} \quad \|R\| \le \texttt{atol},
+
+:math:`R_0` the residual at the initial values (``rtol`` = :math:`10^{-8}`
+by default, ``atol`` = 0: no absolute test), or when a step no longer
+halves :math:`\|R\|_D` while it is at the rounding level of the terms,
+:math:`\|R\|_D \le 10^3\,\varepsilon\,\big\|\,|K|\,|u|\,\big\|_D`
+(:math:`\varepsilon` the machine precision; the report then says so: the
+relative tolerance was below round-off, for instance with a small initial
+residual). The methods are tried in turn, each one from the initial
+values (``opt.methods``):
+
+- full Newton steps, halved only to keep the residual finite, abandoned
+  when :math:`\|R\|_D` grows after 10 steps;
+- NLEQ-ERR, the error oriented global Newton method of Deuflhard
+  ([Deuflhard2004]_, chapter 3): the damping factor is predicted and corrected
+  from the simplified Newton correction :math:`J_k^{-1}R(u_k + \lambda
+  h_k)` (smooth problems);
+- NLEQ-RES, the residual based one, in the norm :math:`\|\cdot\|_D`
+  (non-smooth problems: contact).
+
+A damped method is abandoned when its damping factor falls below
+:math:`10^{-8}` or :math:`\|R\|_D` is not halved in 20 steps. ``max_iter``
+(1000 by default) caps the linear solves of all the methods; an iterative
+linear solver has a relative tolerance of ``rtol``/100 and at most 10000
+iterations; when the tangent matrix is singular, the state is perturbed
+(as by the standard solver) and the linear solve repeated, 4 times at
+most. A linear model is
+solved by one linear solve. The report gives the number of linear solves,
+the method that converged, the residuals and, when the solve does not
+converge, the reasons.
+
+In the Python, Matlab and Scilab interfaces, the options ``'rtol'``,
+``'atol'`` or ``'methods'`` of the solve command of the model select this
+solver, for instance ``md.solve('rtol', 1e-10)`` or ``md.solve('rtol',
+1e-8, 'methods', 'newton,nleq_res')``; the third output is the message of
+the solver.

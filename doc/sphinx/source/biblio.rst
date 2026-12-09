@@ -68,6 +68,11 @@ References
    R. Cools, `An Encyclopedia of Cubature Formulas
    <http://www.cs.kuleuven.ac.be/~ines/research/ecf/ecf.html>`_, J. Complexity.
 
+.. [Deuflhard2004] P. Deuflhard.
+   *Newton Methods for Nonlinear Problems. Affine Invariance and Adaptive
+   Algorithms*. Springer Series in Computational Mathematics 35, Springer,
+   Berlin, 2004.
+
 .. [Dh-Go-Ku2003] A. Dhooge, W. Govaerts and Y. A. Kuznetsov.
    *MATCONT: A MATLAB Package for Numerical Bifurcation Analysis of ODEs*.
    ACM Trans. Math. Software 31, 141-164, 2003.

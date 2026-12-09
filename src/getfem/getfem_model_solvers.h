@@ -772,6 +772,48 @@ namespace getfem {
 
   void standard_solve(model &md, gmm::iteration &iter);
 
+
+  /** Options of scaled_newton_solve. */
+  struct scaled_newton_options {
+    enum method_type { NEWTON, NLEQ_ERR, NLEQ_RES };
+    /** The methods tried in turn, each one from the initial values. */
+    std::vector<method_type> methods = {NEWTON, NLEQ_ERR, NLEQ_RES};
+    size_type max_iter = 1000; ///< cap on the linear solves of all the methods
+    scalar_type rtol = 1e-8;   ///< relative test |R|_D <= rtol |R_0|_D
+    scalar_type atol = 0;      ///< or absolute test |R| <= atol (0: none)
+    int noisy = 0;
+  };
+
+  /** Report of scaled_newton_solve. */
+  struct scaled_newton_report {
+    bool converged = false;
+    size_type iterations = 0; ///< number of linear solves (all the methods)
+    std::string method;       ///< the method that converged
+    std::string message;      ///< why the solve did not converge
+    std::string hint;         ///< a remark on a converged solve
+    scalar_type scale = 0;    ///< |R_0|_D, the scaled residual at the start
+    /** |R| and |R|_D at each evaluation of the residual. */
+    std::vector<scalar_type> residuals, scaled_residuals;
+  };
+
+  /** Newton's method with a residual norm scaled by the diagonal of the
+      tangent matrix (after GetFEM-rs). The norm
+      |R|_D^2 = sum_i R_i^2 / |D_ii|, D the diagonal of the tangent matrix
+      at the start (a Schur estimate for the rows without diagonal: the
+      multipliers), does not depend on the units of the variables. The
+      convergence test is relative, |R|_D <= rtol |R_0|_D, or absolute,
+      |R| <= atol; a residual at the rounding level of the terms also
+      converges. The methods are tried in turn: full Newton steps, then
+      the damped Newton methods NLEQ-ERR and NLEQ-RES of P. Deuflhard
+      (Newton Methods for Nonlinear Problems, Springer, 2004). For real
+      models; a linear model is solved by one linear solve.
+
+      @ingroup bricks
+  */
+  scaled_newton_report
+  scaled_newton_solve(model &md, rmodel_plsolver_type lsolver,
+                      const scaled_newton_options &opt = scaled_newton_options());
+
 }  /* end of namespace getfem.                                             */
 
 
