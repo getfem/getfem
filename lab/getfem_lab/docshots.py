@@ -239,6 +239,17 @@ def electromagnet(win):
     win.viewer.plotter.render()
 
 
+def busbars_ac(win):
+    """The amplitude of the current density in the two busbars."""
+    win.compute()
+    _wait(lambda: win.results is not None and not win.jobs.running, timeout=600.0)
+    win.log.clear()
+    win.select((E.RESULTS, "busbars", "eddy_current_amplitude"))
+    _settle()
+    win.viewer.plotter.camera.zoom(7.0)         # (the bars, not the air around them)
+    win.viewer.plotter.render()
+
+
 def work_plane(win):
     """A boss put on the top face of the block: its profile drawn on the
     section of the block."""
@@ -332,6 +343,7 @@ SHOTS = {
     "cylinder_wake.png": ("cylinder_wake.json", cylinder_wake),
     "backward_step.png": ("backward_step.json", backward_step),
     "electromagnet.png": ("electromagnet.json", electromagnet),
+    "busbars_ac.png": ("busbars_ac.json", busbars_ac),
 }
 
 

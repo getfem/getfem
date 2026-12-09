@@ -562,6 +562,41 @@ MODULE_SPECS = {
         "macros": ("B_field", "H_field", "B_norm", "T_maxwell", "mu_0"),
         "exports": {"magnetic_flux_density": ("B_field", VECTOR), "magnetic_field": ("H_field", VECTOR)},
     },
+    # The eddy currents in 2D, time harmonic (phasors, e^(i omega t)): the potential A = Ar + i Ai (A_z),
+    # -div(grad A/(mu_0 mu_r)) = J_s + sigma_e E, E = -i omega A + U, U the voltage per unit length of a
+    # conductor (an unknown, fixing its net current; 0 elsewhere). Split in real and imaginary parts.
+    "eddy_currents": {
+        "label": "Eddy currents (time harmonic)",
+        "dims": (2,),
+        "variables": {"variable": {"name": "Ar", "kind": SCALAR, "degree": 2,
+                                   "label": "magnetic vector potential, real part"},
+                      "imaginary": {"name": "Ai", "kind": SCALAR, "degree": 2,
+                                    "label": "magnetic vector potential, imaginary part"}},
+        "properties": {"mu_r": "relative permeability", "sigma_e": "electrical conductivity"},
+        "property_defaults": {"mu_r": 1.0, "sigma_e": 0.0},
+        "options": {"joule_heating": ("none", "heat_conduction")},
+        "option_labels": {"joule_heating": {"none": "none",
+                                            "heat_conduction": "a source of the heat conduction of the model"}},
+        "values": {"frequency": SCALAR},
+        "value_defaults": {"frequency": 50.0},
+        "source": SCALAR,
+        "source_label": "J_z (current density amplitude, A/m²)",
+        "conditions": {
+            "flux_line": {},
+            "potential": {"value": SCALAR},
+            "surface_current": {"value": SCALAR},
+            "conductor": {"current": SCALAR, "phase": SCALAR},
+        },
+        "domain_conditions": ("conductor",),
+        "anchoring": (),                # (see _validate_eddy)
+        "modes": False,
+        "macros": ("B_re", "B_im", "B_norm", "omega", "E_re", "E_im", "Q_joule", "T_maxwell", "mu_0"),
+        "exports": {"magnetic_flux_density_re": ("B_re", VECTOR), "magnetic_flux_density_im": ("B_im", VECTOR),
+                    "flux_density_amplitude": ("B_norm", SCALAR), "eddy_current_re": ("sigma_e*E_re", SCALAR),
+                    "eddy_current_im": ("sigma_e*E_im", SCALAR),
+                    "eddy_current_amplitude": ("sigma_e*sqrt(sqr(E_re) + sqr(E_im))", SCALAR),
+                    "joule_heat": ("Q_joule", SCALAR)},
+    },
     "linear_elasticity": {
         "label": "Linear elasticity",
         "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "displacement"}},
@@ -3277,6 +3312,14 @@ def _validate_flow(md, mod, w, dim, errors) -> None:
                 errors.append(f"{w}.{key}: positive expected")
 
 
+def _validate_eddy(mod, w, errors) -> None:
+    """A flux line, an imposed potential or a conductivity fix the potential."""
+    if not any(bc.get("type") in ("flux_line", "potential") for bc in mod.get("conditions", [])) and \
+            all(pc.get("value") in (0, 0.0) for pc in mod.get("properties", {}).get("sigma_e", [])):
+        errors.append(f"{w}.conditions: without a flux line, an imposed potential or a conductivity, the "
+                      "potential is only defined up to a constant")
+
+
 def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, errors, anchored) -> None:
     mtype = mod.get("type")
     if mtype not in MODULE_SPECS:
@@ -3378,13 +3421,16 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
         if btype not in bc_specs:
             errors.append(f"{where}.type: {', '.join(bc_specs)} expected, got {btype!r}")
             continue
-        _check_selection(table, bc.get("selection"), BOUNDARY, f"{where}.selection", errors)
+        kind = DOMAIN if btype in spec.get("domain_conditions", ()) else BOUNDARY
+        _check_selection(table, bc.get("selection"), kind, f"{where}.selection", errors)
         for key, kind in bc_specs[btype].items():
             _check_value(bc.get(key), f"{where}.{key}", errors, kind, dim)
         for key in bc:
             if key not in ("type", "selection") and key not in bc_specs[btype]:
                 errors.append(f"{where}.{key}: unknown field for a {btype!r} condition")
         is_anchored |= btype in spec["anchoring"]
+    if mtype == "eddy_currents" and not is_anchored and not errors:
+        _validate_eddy(mod, w, errors)
     var = mod.get("variable", spec["variables"].get("variable", {}).get("name"))
     # (in time, the time derivative anchors its variable: rho*cp*Dot_T)
     if spec["anchoring"] and not is_anchored and var not in anchored and not errors and not transient:

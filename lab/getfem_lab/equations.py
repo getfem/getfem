@@ -42,7 +42,7 @@ def _v(value) -> str:
 def equation(model: dict, md: dict, mod: dict) -> str:
     """The equation solved by a module and its data, as HTML."""
     fn = {"heat_conduction": _heat, "linear_elasticity": _elasticity, "electrostatics": _electrostatics,
-          "electric_currents": _currents, "magnetostatics": _magnetostatics,
+          "electric_currents": _currents, "magnetostatics": _magnetostatics, "eddy_currents": _eddy,
           "incompressible_flow": _flow, "thermal_expansion": _expansion, "pde": _pde}.get(mod.get("type"))
     return fn(model, md, mod) if fn else ""
 
@@ -118,6 +118,16 @@ def _magnetostatics(model: dict, md: dict, mod: dict) -> str:
                    "<b>H</b> = (<b>B</b> − <b>B</b><sub>r</sub>)/(μ<sub>0</sub> μ<sub>r</sub>) (H_field)",
                    "μ<sub>r</sub> may depend on |<b>B</b>| (B_norm), <b>B</b><sub>r</sub>: the remanent flux "
                    "density of a magnet, &nbsp; μ<sub>0</sub> = 1.2566 10<sup>−6</sup> H/m (mu_0)"])
+
+
+def _eddy(model: dict, md: dict, mod: dict) -> str:
+    ar, ai = (html.escape(mod.get(r, d)) for r, d in (("variable", "Ar"), ("imaginary", "Ai")))
+    return _block([f"−{DIV}(∇A/(μ<sub>0</sub> μ<sub>r</sub>)) = J<sub>z</sub> + σ<sub>e</sub> E, &nbsp; "
+                   f"E = −iω A + U, &nbsp; A = {ar} + i {ai} &nbsp; in Ω (2D, time harmonic: e<sup>iωt</sup>)",
+                   "<b>B</b> = curl(A <b>e</b><sub>z</sub>) (B_re, B_im), &nbsp; E (E_re, E_im), &nbsp; "
+                   "U: the voltage per unit length of a conductor, of net current I e<sup>iφ</sup>",
+                   "the mean Joule heat ½σ<sub>e</sub>|E|<sup>2</sup> (Q_joule), &nbsp; ω = 2π f (omega), "
+                   "&nbsp; μ<sub>r</sub> may depend on |<b>B</b>| (B_norm)"])
 
 
 def _elasticity(model: dict, md: dict, mod: dict) -> str:

@@ -562,50 +562,177 @@ def _magneto_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
 
 
 def _magneto_parts(mod: dict) -> list[str]:
-    """The domain selections of the properties and sources of a module (but all)."""
+    """The domain selections of the properties, the sources and the conditions
+    on domains of a module (but all)."""
+    on_domains = M.spec_of(mod).get("domain_conditions", ())
     sels = [pc["selection"] for pcs in mod["properties"].values() for pc in pcs]
     sels += [src["selection"] for src in mod["sources"]]
+    sels += [bc["selection"] for bc in mod["conditions"] if bc["type"] in on_domains]
     return [s for k, s in enumerate(sels) if s != M.ALL and s not in sels[:k]]
 
 
-def _magneto_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+def _maxwell_forces(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The force and the torque on each part (_magneto_parts), from the
+    macro T_maxwell."""
     u, md, mf = mod["variable"], c.py, c.mfs[mod["variable"]]
+    parts = _magneto_parts(mod)
+    if not parts:
+        return
+    phi, rg = f"{u}__phi", f"RG_{ident(c.mesh)}[sel]"
+    w("# The force and the torque (about the origin) on each part, by the Maxwell stress of the air on")
+    w("# the layer of elements around it: F = -int T_maxwell grad phi, phi 1 on the nodes of the part")
+    w("# and 0 elsewhere (the part surrounded by air)")
+    w("try:      # (in time: added at the first saved time)")
+    w(f"    {md}.variable({phi!r})")
+    w("except RuntimeError:")
+    w(f"    {md}.add_initialized_fem_data({phi!r}, {mf}, np.zeros({mf}.nbdof()))")
+    w("R['forces'], R['torques'] = {}, {}")
+    w(f"for sel in {parts!r}:")
+    w(f"    phi = np.zeros({mf}.nbdof())")
+    w(f"    phi[{mf}.basic_dof_on_region({rg})] = 1.0")
+    w(f"    {md}.set_variable({phi!r}, phi)")
+    w(f"    R['forces'][sel] = [-float(gf.asm_generic({c.mim}, 0, f'(T_maxwell*Grad_{phi})({{k}})', -1, "
+      f"{md})) for k in (1, 2)]")
+    w(f"    R['torques'][sel] = -float(gf.asm_generic({c.mim}, 0, 'X(1)*(T_maxwell*Grad_{phi})(2) "
+      f"- X(2)*(T_maxwell*Grad_{phi})(1)', -1, {md}))")
+
+
+def _magneto_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    u, md = mod["variable"], c.py
     w(f"R['min_{u}'] = float({md}.variable({u!r}).min())")
     w(f"R['max_{u}'] = float({md}.variable({u!r}).max())")
     w(f"R['magnetic_energy'] = float(gf.asm_generic({c.mim}, 0, '0.5*H_field.B_field', -1, {md}))")
     rg = f"RG_{ident(c.mesh)}[sel]"
-    coils = [s for k, s in enumerate(src["selection"] for src in mod["sources"])
-             if s not in [x["selection"] for x in mod["sources"][:k]]]
+    coils = list(dict.fromkeys(src["selection"] for src in mod["sources"]))
     if coils:
         w(f"R['mean_{u}'] = {{}}  # the mean of {u} on each source domain (the flux between two of them)")
         w(f"for sel in {coils!r}:")
         w(f"    R['mean_{u}'][sel] = float(gf.asm_generic({c.mim}, 0, '{u}', {rg}, {md}) / "
           f"gf.asm_generic({c.mim}, 0, '1', {rg}, {md}))")
-    parts = _magneto_parts(mod)
-    if parts:
-        phi = f"{u}__phi"
-        w("# The force and the torque (about the origin) on each part, by the Maxwell stress of the air on")
-        w("# the layer of elements around it: F = -int T_maxwell grad phi, phi 1 on the nodes of the part")
-        w("# and 0 elsewhere (the part surrounded by air)")
-        w("try:      # (in time: added at the first saved time)")
-        w(f"    {md}.variable({phi!r})")
-        w("except RuntimeError:")
-        w(f"    {md}.add_initialized_fem_data({phi!r}, {mf}, np.zeros({mf}.nbdof()))")
-        w("R['forces'], R['torques'] = {}, {}")
-        w(f"for sel in {parts!r}:")
-        w(f"    phi = np.zeros({mf}.nbdof())")
-        w(f"    phi[{mf}.basic_dof_on_region({rg})] = 1.0")
-        w(f"    {md}.set_variable({phi!r}, phi)")
-        w(f"    R['forces'][sel] = [-float(gf.asm_generic({c.mim}, 0, f'(T_maxwell*Grad_{phi})({{k}})', -1, "
-          f"{md})) for k in (1, 2)]")
-        w(f"    R['torques'][sel] = -float(gf.asm_generic({c.mim}, 0, 'X(1)*(T_maxwell*Grad_{phi})(2) "
-          f"- X(2)*(T_maxwell*Grad_{phi})(1)', -1, {md}))")
+    _maxwell_forces(c, mod, w)
     deg = max(int(c.var(u).get("degree", 1)) - 1, 0)
     w(f"mf_B = gf.MeshFem({c.m}, {c.m}.dim())")
     w(f"mf_B.set_classical_discontinuous_fem({deg})")
     w(f"B_field = {md}.interpolation('B_field', mf_B)")
     w(f"H_field = {md}.interpolation('H_field', mf_B)")
     return ["mf_B", "B_field", "'magnetic_flux_density'", "mf_B", "H_field", "'magnetic_field'"]
+
+
+def _eddy_first(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """Before the properties: mu_r may depend on |B|."""
+    ur, ui, md = mod["variable"], mod["imaginary"], c.py
+    w(f"{md}.add_initialized_data('mu_0', [{MU0!r}])  # the permeability of vacuum (H/m)")
+    w(f"{md}.add_macro('B_re', '{ROT}*Grad_{ur}')  # B = curl(A e_z): its real and imaginary parts")
+    w(f"{md}.add_macro('B_im', '{ROT}*Grad_{ui}')")
+    w(f"{md}.add_macro('B_norm', 'sqrt(Norm_sqr(B_re) + Norm_sqr(B_im) + 1e-24)')  # |B| (its amplitude)")
+
+
+def _eddy_heated(c: Ctx) -> str | None:
+    """The temperature heated by the eddy currents of the model, if any."""
+    heat = _heat_of(c)
+    if heat is not None and any(m["type"] == "eddy_currents" and m.get("joule_heating") == "heat_conduction"
+                                for m in c.md["modules"]):
+        return heat["variable"]
+    return None
+
+
+def _eddy_conductors(mod: dict) -> list[tuple[int, dict]]:
+    return [(j, bc) for j, bc in enumerate(mod["conditions"], start=1) if bc["type"] == "conductor"]
+
+
+def _eddy_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    ur, ui, md = mod["variable"], mod["imaginary"], c.py
+    w(f"{md}.add_macro('omega', '2*pi*({gwfl(mod['frequency'])})')  # the angular frequency (rad/s)")
+    e_re, e_im = [f"omega*{ui}"], [f"-omega*{ur}"]
+    conductors = _eddy_conductors(mod)
+    if conductors:
+        mf = f"mf_chi_{ident(c.md['name'])}"
+        w("# The conductors: U, their voltage per unit length (real and imaginary parts), chi, their indicator")
+        w(f"{mf} = gf.MeshFem({c.m}, 1)")
+        w(f"{mf}.set_classical_discontinuous_fem(0)")
+        for j, bc in conductors:
+            U, chi = f"{ur}_U{j}", f"{ur}_chi{j}"
+            w(f"chi = np.zeros({mf}.nbdof())")
+            w(f"chi[{mf}.basic_dof_on_region({c.rg(bc['selection'])})] = 1.0")
+            w(f"{md}.add_initialized_fem_data({chi!r}, {mf}, chi)")
+            w(f"{md}.add_variable({U!r}, 2)")
+            e_re.append(f"{U}(1)*{chi}")
+            e_im.append(f"{U}(2)*{chi}")
+    w(f"{md}.add_macro('E_re', '{' + '.join(e_re)}')  # E = -i omega A + U (V/m)")
+    w(f"{md}.add_macro('E_im', '{' + '.join(e_im)}')")
+    w(f"{md}.add_macro('Q_joule', '0.5*sigma_e*(sqr(E_re) + sqr(E_im))')  # the mean Joule heat (W/m3)")
+    w(f"{md}.add_macro('T_maxwell', '((B_re@B_re) + (B_im@B_im) - 0.5*(Norm_sqr(B_re) + Norm_sqr(B_im))"
+      "*Id(meshdim))/(2*mu_0)')  # the mean Maxwell stress (in the air)")
+
+
+def _eddy_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    ur, ui, md = mod["variable"], mod["imaginary"], c.py
+    w("# -div(grad A/mu_r) = mu_0 (J_s + sigma_e E), E = -i omega A + U, A = Ar + i Ai: its real and")
+    w("# imaginary parts (multiplied by mu_0: a matrix of order 1)")
+    _term(c, w, f"(Grad_{ur}/mu_r).Grad_Test_{ur} - mu_0*sigma_e*E_re*Test_{ur}")
+    _term(c, w, f"(Grad_{ui}/mu_r).Grad_Test_{ui} - mu_0*sigma_e*E_im*Test_{ui}")
+    for src in mod["sources"]:
+        _source(c, w, f"mu_0*{gwfl(src['value'])}*Test_{ur}", c.rg(src["selection"]))
+    if mod.get("joule_heating") == "heat_conduction" and _heat_of(c) is not None:
+        w("# the mean Joule heat, a source of the heat conduction")
+        _source(c, w, f"Q_joule*Test_{_heat_of(c)['variable']}")
+    for j, bc in enumerate(mod["conditions"], start=1):
+        rg = c.rg(bc["selection"])
+        w("")
+        if bc["type"] in ("potential", "flux_line"):
+            w(f"# {'Imposed potential' if bc['type'] == 'potential' else 'Flux line'} on {bc['selection']}: "
+              f"{ur} = {gwfl(bc.get('value', 0))}, {ui} = 0")
+            data = None
+            if bc["type"] == "potential":
+                data = f"{ur}_D{i}_{j}"
+                c.fem_data(w, data, c.mfs[ur], gwfl(bc["value"]))
+            w(f"{md}.add_Dirichlet_condition_with_simplification({ur!r}, {rg}{', ' + repr(data) if data else ''})")
+            w(f"{md}.add_Dirichlet_condition_with_simplification({ui!r}, {rg})")
+            c.dirichlet.setdefault(ur, []).append((rg, data))
+            c.dirichlet.setdefault(ui, []).append((rg, None))
+        elif bc["type"] == "surface_current":
+            w(f"# Surface current on {bc['selection']}: -n x H = K_z (no field outside)")
+            _source(c, w, f"mu_0*{gwfl(bc['value'])}*Test_{ur}", rg)
+        elif bc["type"] == "conductor":
+            U, S = f"{ur}_U{j}", f"{ur}_S{j}"
+            w(f"# Conductor {bc['selection']}: its net current int sigma_e E = I e^(i phase)")
+            w(f"{md}.add_initialized_data({S!r}, [gf.asm_generic({c.mim}, 0, '1', {rg}, {md})])")
+            _term(c, w, f"mu_0*sigma_e*(E_re*Test_{U}(1) + E_im*Test_{U}(2))", rg)
+            phase = f"({gwfl(bc['phase'])})*pi/180"
+            _source(c, w, f"mu_0*({gwfl(bc['current'])})/{S}*(cos({phase})*Test_{U}(1) + sin({phase})*Test_{U}(2))",
+                    rg)
+
+
+def _eddy_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    ur, md = mod["variable"], c.py
+    w(f"R['joule_power'] = float(gf.asm_generic({c.mim}, 0, 'Q_joule', -1, {md}))  # (W/m)")
+    conductors = _eddy_conductors(mod)
+    if conductors:
+        w("# Each conductor: its voltage per unit length U, its losses; with a current, its impedance U/I")
+        w("R['conductors'] = {}")
+        for j, bc in conductors:
+            rg = c.rg(bc["selection"])
+            w(f"U = {md}.variable('{ur}_U{j}')")
+            w(f"I = complex(*(gf.asm_generic({c.mim}, 0, f'sigma_e*E_{{p}}', {rg}, {md}) for p in ('re', 'im')))")
+            w(f"cond = {{'U': [float(U[0]), float(U[1])], "
+              f"'losses': float(gf.asm_generic({c.mim}, 0, 'Q_joule', {rg}, {md}))}}")
+            w("if abs(I) > 0:")
+            w(f"    Z = complex(U[0], U[1]) / I")
+            w(f"    omega = gf.asm_generic({c.mim}, 0, 'omega', {rg}, {md}) / {md}.variable('{ur}_S{j}')[0]")
+            w("    cond.update(resistance=Z.real, inductance=Z.imag / omega)")
+            w(f"R['conductors'][{bc['selection']!r}] = cond")
+    _maxwell_forces(c, mod, w)
+    deg = max(int(c.var(ur).get("degree", 1)) - 1, 0)
+    w(f"mf_B = gf.MeshFem({c.m}, {c.m}.dim())")
+    w(f"mf_B.set_classical_discontinuous_fem({deg})")
+    w(f"mf_Q = gf.MeshFem({c.m}, 1)")
+    w(f"mf_Q.set_classical_discontinuous_fem({deg})")
+    out = []
+    for name, (expr, kind) in M.MODULE_SPECS["eddy_currents"]["exports"].items():
+        mf = "mf_B" if kind == M.VECTOR else "mf_Q"
+        w(f"{name} = {md}.interpolation({expr!r}, {mf})")
+        out += [mf, name, repr(name)]
+    return out
 
 
 def _expansion_of(c: Ctx, u: str) -> dict | None:
@@ -1323,6 +1450,7 @@ MODULES = {
     "electrostatics": (_electrostatics_declare, _electrostatics_setup, _electrostatics_post),
     "electric_currents": (_currents_declare, _currents_setup, _currents_post),
     "magnetostatics": (_magneto_declare, _magneto_setup, _magneto_post),
+    "eddy_currents": (_eddy_declare, _eddy_setup, _eddy_post),
     "linear_elasticity": (_elasticity_declare, _elasticity_setup, _elasticity_post),
     "thermal_expansion": (_nothing, _nothing, _nothing),   # written by the elasticity module
     "incompressible_flow": (_flow_declare, _flow_setup, _flow_post),
@@ -1330,7 +1458,7 @@ MODULES = {
 }
 
 # Macros written before the fields and the properties, which may use them
-FIRST = {"magnetostatics": _magneto_first}
+FIRST = {"magnetostatics": _magneto_first, "eddy_currents": _eddy_first}
 
 
 # ---------------------------------------------------------------- terms and generic conditions
@@ -2138,6 +2266,16 @@ def _solver_code(model: dict, ctxs: list[Ctx], w: ScriptWriter, previous: bool =
         linear = "True" if s["type"] == "linear" else "False" if s["type"] == "newton" else f"LINEAR[{c.md['name']!r}]"
         if c.transient:                  # (the linear system checked at the first time step only)
             linear = f"{linear} and first_solve({c.md['name']!r})"
+        heated = _eddy_heated(c)
+        if heated:
+            w("# The eddy currents first, the temperature given: their Joule heat is then present at the first")
+            w("# iterate of the coupled problem (appearing with the first step, it could make the line search fail)")
+            w(f"if {c.md['name']!r} not in SOLVED:")
+            w(f"    {c.py}.disable_variable({heated!r})")
+            w("    try:")
+            w(f"        solve({c.py}, results['models'][{c.md['name']!r}]{args}, check_linear=False)")
+            w("    finally:")
+            w(f"        {c.py}.enable_variable({heated!r})")
         if c.transient and c.runge_kutta:      # the stages of Runge-Kutta (the others solved at each one)
             w(f"runge_kutta_step_{ident(c.md['name'])}()")
             w.indent = ""

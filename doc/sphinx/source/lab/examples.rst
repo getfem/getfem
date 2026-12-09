@@ -342,6 +342,27 @@ the flux density with the flux lines (isolines of ``A``), nearly all in
 the iron. Replacing ``mu_iron`` by a function of ``B_norm`` saturates the
 iron.
 
+.. _lab-example-busbars_ac:
+
+Busbars in alternating current (``busbars_ac.json``)
+----------------------------------------------------
+
+.. image:: images/busbars_ac.png
+   :width: 100%
+   :alt: The amplitude of the current density in two busbars and the flux lines
+
+Two copper busbars (``e`` = 10 mm thick, ``b`` = 50 mm high, ``g`` = 10 mm
+apart, the copper of the library: 58 MS/m) carry 1000 A at 50 Hz in
+opposite directions (two ``conductor`` conditions, of phases 0 and 180°),
+in a disk of air whose boundary is a flux line. The ``eddy_currents``
+module finds a resistance per unit length 1.053 times the one in direct
+current, :math:`1/(\sigma_e e b)` (unchanged with a mesh twice as fine):
+the skin depth, 9.3 mm, is that of the thickness of a bar, and the
+currents crowd on the faces that face each other (the proximity effect) and
+the corners. The losses are 18.2 W/m per bar, the bars repel each other by
+3.16 N/m on average. Its graphic shows the amplitude of the current
+density, with the flux lines of the real part.
+
 .. _lab-example-cylinder_flow:
 
 Flow around a cylinder (``cylinder_flow.json``)

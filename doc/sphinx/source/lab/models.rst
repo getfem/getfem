@@ -57,6 +57,11 @@ A module is a predefined physics acting on variables
    B_r^\perp)/(\mu_0\mu_r)) = J_z`, of relative permeability ``mu_r``
    (possibly of :math:`|B|`) and remanent flux density ``B_r`` (magnets);
    the forces on the parts (see below).
+``eddy_currents``
+   the potential ``Ar`` + i ``Ai`` (2D, time harmonic),
+   :math:`-\mathrm{div}(\nabla A/(\mu_0\mu_r)) = J_z + \sigma_e(-i\omega A + U)`;
+   the conductors of given currents, their impedance, the Joule heat
+   (induction heating), the mean forces (see below).
 ``incompressible_flow``
    the velocity ``u`` and the pressure ``p`` of an incompressible
    Newtonian fluid (Navier-Stokes, or Stokes), of density ``rho`` and
@@ -277,6 +282,65 @@ is written multiplied by :math:`\mu_0` in the script (its matrix of order
 1), so are the sources. The quantities are per unit length along :math:`z`.
 ``examples/electromagnet.json`` computes the force of an electromagnet on
 its armature.
+
+.. _lab-models-eddy:
+
+Eddy currents module
+--------------------
+
+The ``eddy_currents`` module computes the magnetic field of alternating
+currents and the currents it induces in the conductors, in 2D (a plane
+section) and in the time harmonic regime: the fields are phasors, a
+quantity :math:`a(t) = \mathrm{Re}(\hat a\,e^{i\omega t})`, :math:`\omega =
+2\pi f` (``frequency``: :math:`f` in Hz). With :math:`A = A_r + iA_i` the
+potential (the variables ``Ar`` and ``Ai``, its real and imaginary parts),
+
+.. math::
+
+   -\mathrm{div}\left(\frac{\nabla A}{\mu_0\mu_r}\right) = J_z + \sigma_e E,
+   \qquad E = -i\omega A + U,
+
+:math:`\sigma_e` the electrical conductivity (a property, 0 in the air and
+the coils), :math:`J_z` the amplitude of the current density in the coils
+(its source, of phase 0), :math:`U` the voltage per unit length of a
+conductor (its source along :math:`z`, uniform on it). GWFL is real: the
+script writes the real and imaginary parts of the equation, two coupled
+real equations (``B_re``, ``B_im``, ``E_re``, ``E_im`` the parts of
+:math:`B = \mathrm{curl}(A\,e_z)` and :math:`E`). The relative permeability
+``mu_r`` may depend on ``B_norm``, :math:`(|B_r|^2 + |B_i|^2)^{1/2}`: an
+effective permeability, an approximation of a saturation (the transient
+eddy currents describe it exactly). Its conditions: ``flux_line``,
+``potential`` and ``surface_current`` as in magnetostatics (of phase 0),
+and ``conductor``, on a domain: :math:`U` is an unknown of the conductor
+(two of the problem), such that its net current :math:`\int\sigma_e E` is
+:math:`I e^{i\varphi}` (``current``, the amplitude, along :math:`z`;
+``phase`` in degrees). A conducting domain without such a condition has
+:math:`U = 0`: its net current is free (a conductor short-circuited at its
+ends); an isolated conductor needs one, with a zero current. Without a
+flux line or an imposed potential, the conductivity fixes the potential.
+The results give the mean Joule power (``joule_power``, of the mean Joule
+heat :math:`\frac12\sigma_e|E|^2`, the macro ``Q_joule``), on each
+conductor its voltage per unit length ``U`` (its parts), its losses, and
+with a current its impedance per unit length :math:`Z = U/I`, as its
+resistance (:math:`\Omega`/m) and its inductance (:math:`X/\omega`, H/m),
+and the mean forces and torques on the parts, from the mean Maxwell stress
+:math:`\frac{1}{2\mu_0}(B_r\otimes B_r + B_i\otimes B_i - \frac12(|B_r|^2 +
+|B_i|^2)I)` (as in magnetostatics; the parts: the domain selections of the
+properties, the sources and the conductors). The option ``joule_heating``
+makes the mean Joule heat a source of the heat conduction of the model
+(the induction heating; the eddy currents are then solved first, alone, the
+Joule heat present at the first iterate of the coupled problem). A heat
+source of :math:`10^8` W/m³ makes a residual of the order of its integral
+over an element: the absolute tolerance ``max_res`` of the solver may have
+to be raised. Exported: the parts of :math:`B` and of the eddy currents
+:math:`\sigma_e E`, their amplitudes, the Joule heat.
+
+``tests/test_eddy_currents.py`` checks the skin effect in a plate (the
+analytical losses within :math:`2\,10^{-3}`), the impedance of a round wire
+of radius :math:`2\delta` (the Bessel functions: :math:`R_{ac}/R_{dc}` =
+1.265, its resistance and inductance within :math:`5\,10^{-3}`), the mean
+force between two conductors of opposite currents and the induction
+heating of the plate (the heat flowing out, the Joule power).
 
 .. _lab-models-flow:
 

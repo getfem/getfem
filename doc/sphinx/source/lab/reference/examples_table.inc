@@ -35,6 +35,11 @@
      - csg 2D
      - getfem
      - electric_currents, heat_conduction
+   * - :ref:`busbars_ac.json <lab-example-busbars_ac>`
+     - Two busbars at 50 Hz: skin and proximity effects (eddy currents, 2D)
+     - csg 2D
+     - getfem
+     - eddy_currents
    * - :ref:`coax_cable.json <lab-example-coax_cable>`
      - Coaxial cable: the capacitance per unit length, 2 pi eps0 eps\_r / ln(b/a) (electrostatics)
      - csg 2D

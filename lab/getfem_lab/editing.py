@@ -1294,7 +1294,8 @@ _LABELS = {"value": "Value", "h": "Exchange coefficient h", "q": "Coefficient q"
            "T_ref": "Reference temperature", "charge": "Total charge Q (C)",
            "current": "Total current I (A, entering)", "gravity": "Gravity g (m/s²)",
            "intensity": "Turbulence intensity I (inlets)", "length_scale": "Turbulence length scale l (m, inlets)",
-           "U_ref": "Reference velocity (m/s, first guess)"}
+           "U_ref": "Reference velocity (m/s, first guess)", "phase": "Phase (degrees)",
+           "frequency": "Frequency f (Hz)", ("conductor", "current"): "Net current I (A, amplitude, along z)"}
 
 
 def _model_fields(model, path) -> list[Field]:
@@ -1426,11 +1427,14 @@ def _model_fields(model, path) -> list[Field]:
                               "(zero flux, zero traction).")]
             bc = get_at(model, path, {})
             specs = spec.get("conditions", {})
+            on_domain = bc.get("type") in spec.get("domain_conditions", ())
             out = [Field(path + ("type",), "Type", "choice",
                          tuple((t, t.replace("_", " ")) for t in specs), op="mcond_type"),
-                   Field(path + ("selection",), "Boundary", "choice", boundaries)]
+                   Field(path + ("selection",), "Domain" if on_domain else "Boundary", "choice",
+                         domains if on_domain else boundaries)]
             for key, kind in specs.get(bc.get("type"), {}).items():
-                out.append(_value_field(path + (key,), _LABELS.get(key, key), kind, dim))
+                label = _LABELS.get((bc.get("type"), key)) or _LABELS.get(key, key)
+                out.append(_value_field(path + (key,), label, kind, dim))
             return out
         return []
     if head == "terms":
@@ -3178,8 +3182,12 @@ def _apply(model: dict, f: Field, value) -> Path | None:
         if bc.get("type") != value:
             mod = get_at(model, key[:-3])
             spec = M.spec_of(mod)
-            set_at(model, key[:-1], _default_condition(value, spec["conditions"][value],
-                                                       bc.get("selection", M.BOUNDARY), item_dim(model, key)))
+            md = owner(model, key)
+            kind = M.DOMAIN if value in spec.get("domain_conditions", ()) else M.BOUNDARY
+            sels = selections_of_kind(model, kind, M.model_geometry(model, md))
+            sel = bc.get("selection") if bc.get("selection") in sels else \
+                next((x for x in sels if x not in (M.ALL, M.BOUNDARY)), sels[0] if sels else M.ALL)
+            set_at(model, key[:-1], _default_condition(value, spec["conditions"][value], sel, item_dim(model, key)))
     elif f.op == "cond_type":
         c = get_at(model, key[:-1])
         if c.get("type") != value:
@@ -3809,7 +3817,8 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         models = model.setdefault("models", [])
         base = {"heat_conduction": "heat", "linear_elasticity": "mechanics",
                 "electrostatics": "electrostatics", "electric_currents": "currents",
-                "magnetostatics": "magnetic", "incompressible_flow": "flow"}.get(mtype, "model")
+                "magnetostatics": "magnetic", "eddy_currents": "eddy",
+                "incompressible_flow": "flow"}.get(mtype, "model")
         mname = unique_name(name or base, [m.get("name") for m in models])
         if not model.get("meshes"):
             raise ValueError("a model is on a mesh: add a geometry and a mesh first")

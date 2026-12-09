@@ -268,6 +268,79 @@ Macros: ``B_field``, ``H_field``, ``B_norm``, ``T_maxwell``, ``mu_0``.
 
 Exported fields: ``magnetic_flux_density`` (vector), ``magnetic_field`` (vector).
 
+.. _lab-ref-module-eddy_currents:
+
+eddy_currents: Eddy currents (time harmonic)
+--------------------------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Variable
+     - Kind
+     - Default name
+     - May be imported
+   * - ``variable``
+     - magnetic vector potential, real part
+     - scalar
+     - ``Ar``
+     -
+   * - ``imaginary``
+     - magnetic vector potential, imaginary part
+     - scalar
+     - ``Ai``
+     -
+
+Properties:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Meaning
+     - Unit (SI)
+     - Default
+   * - ``mu_r``
+     - relative permeability
+     - 1
+     - ``1.0``
+   * - ``sigma_e``
+     - electrical conductivity
+     - S/m
+     - ``0.0``
+
+Option ``joule_heating``: ``none``, ``heat_conduction``.
+
+Value ``frequency``: scalar, default ``50.0``.
+
+Sources: scalar values per domain selection.
+
+Conditions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Values
+     - Fixes the solution
+   * - ``flux_line``
+     - none
+     -
+   * - ``potential``
+     - ``value`` (scalar)
+     -
+   * - ``surface_current``
+     - ``value`` (scalar)
+     -
+   * - ``conductor``
+     - ``current`` (scalar), ``phase`` (scalar)
+     -
+
+Macros: ``B_re``, ``B_im``, ``B_norm``, ``omega``, ``E_re``, ``E_im``, ``Q_joule``, ``T_maxwell``, ``mu_0``.
+
+Exported fields: ``magnetic_flux_density_re`` (vector), ``magnetic_flux_density_im`` (vector), ``flux_density_amplitude`` (scalar), ``eddy_current_re`` (scalar), ``eddy_current_im`` (scalar), ``eddy_current_amplitude`` (scalar), ``joule_heat`` (scalar).
+
 .. _lab-ref-module-linear_elasticity:
 
 linear_elasticity: Linear elasticity

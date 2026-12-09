@@ -34,6 +34,7 @@ LAB_TESTS =                                     \
     tests/test_electrostatics.py                \
     tests/test_electric_currents.py             \
     tests/test_magnetostatics.py                \
+    tests/test_eddy_currents.py                 \
     tests/test_flow.py                          \
     tests/test_modal.py                         \
     tests/test_ellipse.py                       \
