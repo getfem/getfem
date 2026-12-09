@@ -179,7 +179,8 @@ Models
               | true | false}; the terms of a model sum to zero (a source
               is written "-f*Test_u")
 - conditions: generic ones on a variable, see CONDITIONS
-- solver    : {"type": "auto" | "linear" | "newton", "max_iter", "max_res",
+- solver    : {"type": "auto" | "linear" | "newton", "max_iter" (a cap on the linear solves of
+               Newton's method), "rtol" (its relative tolerance), "max_res" (absolute),
                "linear_solver": "auto" (GetFEM's choice) | LINEAR_SOLVERS}
 - outputs   : integrals {"name", "expr", "selection"}; "vtu": file name of
               the export (variables, module fields, fields), null for none
@@ -3105,6 +3106,8 @@ def _validate_model(model: dict, md: dict, k: int, errors: list[str], gtaken: di
         _check_int(s["max_iter"], 1, 10000, f"{w}.solver.max_iter", errors)
     if "max_res" in s:
         _check_positive(s["max_res"], f"{w}.solver.max_res", errors)
+    if "rtol" in s:
+        _check_positive(s["rtol"], f"{w}.solver.rtol", errors)
     if s.get("linear_solver", "auto") not in LINEAR_SOLVERS:
         errors.append(f"{w}.solver.linear_solver: {', '.join(LINEAR_SOLVERS)} expected, "
                       f"got {s.get('linear_solver')!r}")

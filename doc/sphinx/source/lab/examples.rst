@@ -307,7 +307,7 @@ lose heat to the air by convection (``h_conv`` = 10 W/(m²·K)). The
 conductivity of copper decreases with the temperature,
 :math:`\sigma_0/(1 + \alpha_R(T - T_0))` (:math:`\sigma_0` = 5.8e7 S/m,
 :math:`\alpha_R` = 0.00393 /K), so the two problems are coupled both ways
-and solved together by Newton's method (6 iterations). The maximum
+and solved together by Newton's method (4 iterations). The maximum
 temperature is about 35.7 °C (36.2 °C with :math:`\alpha_R` = 0, a larger
 current); the resistance per unit depth, ``V0`` over the current
 (``currents``), is some 15 % above that of the bar without hole, cold,

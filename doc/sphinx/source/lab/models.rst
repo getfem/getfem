@@ -329,11 +329,7 @@ and the mean forces and torques on the parts, from the mean Maxwell stress
 |B_i|^2)I)` (as in magnetostatics; the parts: the domain selections of the
 properties, the sources and the conductors). The option ``joule_heating``
 makes the mean Joule heat a source of the heat conduction of the model
-(the induction heating; the eddy currents are then solved first, alone, the
-Joule heat present at the first iterate of the coupled problem). A heat
-source of :math:`10^8` W/m³ makes a residual of the order of its integral
-over an element: the absolute tolerance ``max_res`` of the solver may have
-to be raised. Exported: the parts of :math:`B` and of the eddy currents
+(the induction heating). Exported: the parts of :math:`B` and of the eddy currents
 :math:`\sigma_e E`, their amplitudes, the Joule heat.
 
 ``tests/test_eddy_currents.py`` checks the skin effect in a plate (the
@@ -524,10 +520,7 @@ part :math:`c_p\mu_t/Pr_t`, :math:`Pr_t` = 0.85.
 The steady state is reached in time: Newton's method alone does not
 converge from the first values. A transient solver (implicit Euler, steps
 of about the time the flow takes to cross some elements), the inflow
-ramped up in time (``min(1, t/10)*...``), runs until nothing changes; set
-the residual tolerance of the model (``"solver": {"type": "newton",
-"max_res": 1e-8}``, say): the default one, :math:`10^{-10}`, is absolute,
-out of reach at some time steps. Like any k-epsilon model, it is fair for
+ramped up in time (``min(1, t/10)*...``), runs until nothing changes. Like any k-epsilon model, it is fair for
 attached flows, less so for separated ones: on a plane channel at
 :math:`Re = 10^5` (on its height), the developed flow has a friction
 coefficient of 0.0036 with 10 elements across (0.0038 with 20, 20 to 30
@@ -683,8 +676,17 @@ Solvers
 -------
 
 The solver of a model is ``auto`` (linear or Newton, depending on the
-terms), ``linear`` or ``newton`` (maximum number of iterations, residual
-tolerance). For a linear model, the solve script checks the relative
+terms), ``linear`` or ``newton``. Newton's method is the one of GetFEM with
+a scaled residual norm (see :ref:`ud-model-solvers-scaled`): its residual,
+scaled by the diagonal of the tangent matrix, does not depend on the units
+of the variables (a temperature and a magnetic potential, a velocity and a
+turbulent energy...), and it converges when it is reduced by the relative
+tolerance ``rtol`` (:math:`10^{-8}` by default) or is at the rounding
+level; full Newton steps first, then damped ones (NLEQ-ERR, NLEQ-RES) if
+they fail. ``max_iter`` caps its linear solves (100 by default),
+``max_res`` adds an absolute tolerance on the norm of the residual (none by
+default). A remark of the solver, a convergence at the rounding level for
+instance, is in the ``notes`` of the results of the model. For a linear model, the solve script checks the relative
 residual :math:`|KU - F|/|F|` and stops with an explicit error when it
 exceeds :math:`10^{-6}` (a singular system); when the system is singular but
 compatible, it is solved, with a warning.

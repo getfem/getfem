@@ -219,8 +219,7 @@ def test_force_between_conductors():
 
 def test_joule_heating():
     """The plate heated by its eddy currents (option joule_heating), its
-    faces at T = 0: the heat flowing out, the Joule power (the eddy currents
-    solved first, then the coupled problem: one iteration)."""
+    faces at T = 0: the heat flowing out, the Joule power."""
     if not _getfem():
         return
     f, delta = 50.0, 0.1
@@ -232,7 +231,6 @@ def test_joule_heating():
     heat["conditions"] = [{"type": "temperature", "selection": s, "value": 0.0} for s in ("ymin", "ymax")]
     md["modules"].append(heat)
     md["outputs"] = [{"name": "out", "expr": "q.Normal", "selection": "boundary"}]
-    md["solver"] = {"type": "auto", "max_res": 1e-8}     # (the round-off of a residual of 7000 W/m)
     r = run(m)
     assert r["max_T"] > 0 and abs(r["quantities"]["out"] / r["joule_power"] - 1) < 1e-2
 

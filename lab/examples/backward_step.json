@@ -252,10 +252,7 @@
       ],
       "terms": [],
       "conditions": [],
-      "solver": {
-        "type": "newton",
-        "max_res": 1e-08
-      },
+      "solver": {"type": "newton"},
       "outputs": [],
       "plots": [
         {

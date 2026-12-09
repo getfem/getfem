@@ -373,7 +373,7 @@ def test_turbulent_channel():
     md = m["models"][0]
     md["modules"][0]["properties"]["rho"] = [{"selection": "all", "value": 1000.0}]
     turbulent(m)
-    md["solver"] = {"type": "newton", "max_res": 1e-8}
+    md["solver"] = {"type": "newton"}
     m["solvers"] = [{"name": "main", "type": "transient", "steps": ["flow"], "time": {"end": 4.0, "step": 0.5},
                      "save": {"every": 100}, "schemes": {}}]
     r = run(m)

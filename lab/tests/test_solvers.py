@@ -194,7 +194,7 @@ def test_linear_solvers():
     assert any("linear_solver: auto, mumps" in e for e in M.validate(m))
     assert "lsolver" not in runner.export_script(M.load(T.Path(__file__).resolve().parents[1] / "examples"
                                                         / "plate.json")).split("def _solver")[0].split(
-        "info = md.solve(*options)")[1][:200]          # (auto: GetFEM's choice, as before)
+        "= md.solve(*options)")[1][:200]          # (auto: GetFEM's choice, as before)
     if not _getfem():
         return
     import getfem

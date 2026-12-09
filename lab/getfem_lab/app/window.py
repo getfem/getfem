@@ -1904,8 +1904,10 @@ class MainWindow(QMainWindow):
             res_ = mr.get("relative_residual")
             self._log(f"Model {mname}: {mr.get('nb_dofs')} unknowns"
                       + (f", relative residual {res_:.1e}" if res_ is not None else "")
-                      + (f", {mr.get('iterations')} Newton iterations" if res_ is None and mr.get('iterations')
-                         else ""))
+                      + (f", {mr.get('iterations')} linear solves (Newton)" if res_ is None
+                         and mr.get('iterations') else ""))
+            for note in mr.get("notes", []):
+                self._log(f"  Newton: {note}")
             if mr.get("eigensolver"):
                 self._log(f"  eigensolver: {mr['eigensolver']}")
             if "frequencies" in mr:

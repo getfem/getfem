@@ -211,12 +211,15 @@ Solver of a model
    * - Type
      - ``type``
      - one of ``auto`` (automatic (linear or Newton)), ``linear``, ``newton`` (Newton)
-   * - Maximum iterations
+   * - Maximum linear solves
      - ``max_iter``
-     - integer
-   * - Residual tolerance
+     - integer. Newton's method: the cap on its linear solves (default 100)
+   * - Relative tolerance
+     - ``rtol``
+     - number or expression of parameters. Newton's method converges when its residual, scaled by the diagonal of the tangent matrix (independent of the units), is reduced by this factor (default 1e-8), or is at the rounding level
+   * - Absolute tolerance
      - ``max_res``
-     - number or expression of parameters
+     - number or expression of parameters. or when the norm of the residual is below this value (none by default)
    * - Linear solver
      - ``linear_solver``
      - one of ``auto`` (automatic (GetFEM's choice)), ``mumps`` (MUMPS (direct, parallel; SuperLU if not available)), ``superlu`` (SuperLU (direct)), ``dense_lu`` (dense LU (direct, small systems only)), ``cg/ildlt`` (conjugate gradient, ILDLT preconditioner (iterative; symmetric positive definite)), ``gmres/ilu`` (GMRES, ILU preconditioner (iterative)), ``gmres/ilut`` (GMRES, ILUT preconditioner (iterative)), ``gmres/ilutp`` (GMRES, ILUTP preconditioner (iterative)). The solver of the linear systems (at each Newton iteration): automatic, GetFEM chooses (direct up to a size, then iterative); a direct one (MUMPS, SuperLU, dense LU) or an iterative one, with an incomplete factorization: CG for a symmetric positive definite system only (no multiplier, and a Dirichlet condition by simplification makes the system non symmetric), GMRES otherwise

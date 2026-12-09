@@ -627,15 +627,6 @@ def _eddy_first(c: Ctx, mod: dict, w: ScriptWriter) -> None:
     w(f"{md}.add_macro('B_norm', 'sqrt(Norm_sqr(B_re) + Norm_sqr(B_im) + 1e-24)')  # |B| (its amplitude)")
 
 
-def _eddy_heated(c: Ctx) -> str | None:
-    """The temperature heated by the eddy currents of the model, if any."""
-    heat = _heat_of(c)
-    if heat is not None and any(m["type"] == "eddy_currents" and m.get("joule_heating") == "heat_conduction"
-                                for m in c.md["modules"]):
-        return heat["variable"]
-    return None
-
-
 def _eddy_conductors(mod: dict) -> list[tuple[int, dict]]:
     return [(j, bc) for j, bc in enumerate(mod["conditions"], start=1) if bc["type"] == "conductor"]
 
@@ -2198,24 +2189,26 @@ def write_pvd(name, series):
         f.write('</Collection>\\n</VTKFile>\\n')
 
 
-def solve(md, R, max_iter=50, max_res=1e-10, check_linear=True, lsolver='auto'):
+def solve(md, R, max_iter=100, rtol=1e-8, max_res=0., check_linear=True, lsolver='auto'):
     """Solve a model and check the result (check_linear: the linear system);
-    R: its results entries; lsolver: the solver of the linear systems."""
+    R: its results entries. Newton's method with a scaled residual norm:
+    rtol, its relative tolerance, max_res an absolute one (0: none),
+    max_iter a cap on its linear solves; lsolver: the solver of the linear
+    systems."""
     t = time.perf_counter()
-    options = ['max_iter', max_iter, 'max_res', max_res]
+    options = ['rtol', rtol, 'atol', max_res, 'max_iter', max_iter]
     if lsolver != 'auto':
         if lsolver == 'mumps' and not gf.util_mumps_linked():
             R.setdefault('warnings', []).append('MUMPS is not available in this GetFEM: SuperLU used')
             lsolver = 'superlu'
         options += ['lsolver', lsolver]
         R['linear_solver'] = lsolver
-        if check_linear and lsolver.startswith(('cg/', 'gmres/')):
-            # a linear model: max_iter bounds the iterations of the linear solver itself
-            options[1] = max(max_iter, 10000)
-    info = md.solve(*options)
+    nbit, converged, message = md.solve(*options)
     R['nb_dofs'] = int(md.nbdof())
-    R['iterations'] = int(info[0]) if isinstance(info, tuple) else None
-    converged = bool(info[1]) if isinstance(info, tuple) and len(info) > 1 else True
+    R['iterations'] = int(nbit)
+    converged = bool(converged)
+    if converged and message and message not in R.setdefault('notes', []):
+        R['notes'].append(message)      # (a remark: a convergence at the rounding level...)
     if check_linear:
         # Check that the system was actually solved: on a singular system some
         # GetFEM versions only emit a warning and leave a zero solution.
@@ -2231,7 +2224,7 @@ def solve(md, R, max_iter=50, max_res=1e-10, check_linear=True, lsolver='auto'):
             raise RuntimeError(f'solve failed (relative residual {residual:.1e}): the system is '
                                'probably singular, check the boundary conditions')
     elif not converged:
-        raise RuntimeError('Newton iterations did not converge')
+        raise RuntimeError(f'Newton iterations did not converge: {message}')
     if check_linear and not converged:
         R.setdefault('warnings', []).append(
             'the linear system is singular: the solution is not unique '
@@ -2267,6 +2260,8 @@ def _solver_code(model: dict, ctxs: list[Ctx], w: ScriptWriter, previous: bool =
         args = ""
         if s.get("max_iter"):
             args += f", max_iter={int(s['max_iter'])}"
+        if s.get("rtol") is not None:
+            args += f", rtol={float(s['rtol'])!r}"
         if s.get("max_res"):
             args += f", max_res={float(s['max_res'])!r}"
         if s.get("linear_solver", "auto") != "auto":
@@ -2274,16 +2269,6 @@ def _solver_code(model: dict, ctxs: list[Ctx], w: ScriptWriter, previous: bool =
         linear = "True" if s["type"] == "linear" else "False" if s["type"] == "newton" else f"LINEAR[{c.md['name']!r}]"
         if c.transient:                  # (the linear system checked at the first time step only)
             linear = f"{linear} and first_solve({c.md['name']!r})"
-        heated = _eddy_heated(c)
-        if heated:
-            w("# The eddy currents first, the temperature given: their Joule heat is then present at the first")
-            w("# iterate of the coupled problem (appearing with the first step, it could make the line search fail)")
-            w(f"if {c.md['name']!r} not in SOLVED:")
-            w(f"    {c.py}.disable_variable({heated!r})")
-            w("    try:")
-            w(f"        solve({c.py}, results['models'][{c.md['name']!r}]{args}, check_linear=False)")
-            w("    finally:")
-            w(f"        {c.py}.enable_variable({heated!r})")
         if c.transient and c.runge_kutta:      # the stages of Runge-Kutta (the others solved at each one)
             w(f"runge_kutta_step_{ident(c.md['name'])}()")
             w.indent = ""

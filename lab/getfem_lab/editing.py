@@ -1479,8 +1479,14 @@ def _model_fields(model, path) -> list[Field]:
         out = [Field(path + ("type",), "Type", "choice",
                      (("auto", "automatic (linear or Newton)"), ("linear", "linear"), ("newton", "Newton")))]
         if get_at(model, path + ("type",), "auto") != "linear":
-            out += [Field(path + ("max_iter",), "Maximum iterations", "int"),
-                    Field(path + ("max_res",), "Residual tolerance", "number")]
+            out += [Field(path + ("max_iter",), "Maximum linear solves", "int",
+                          help="Newton's method: the cap on its linear solves (default 100)"),
+                    Field(path + ("rtol",), "Relative tolerance", "number",
+                          help="Newton's method converges when its residual, scaled by the diagonal of "
+                          "the tangent matrix (independent of the units), is reduced by this factor "
+                          "(default 1e-8), or is at the rounding level"),
+                    Field(path + ("max_res",), "Absolute tolerance", "number",
+                          help="or when the norm of the residual is below this value (none by default)")]
         out.append(Field(path + ("linear_solver",), "Linear solver", "choice", tuple(M.LINEAR_SOLVERS.items()),
                          op="linear_solver", help="The solver of the linear systems (at each Newton iteration): "
                          "automatic, GetFEM chooses (direct up to a size, then iterative); a direct one "
