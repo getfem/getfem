@@ -63,8 +63,6 @@ and finally install with::
 
   $ make install
 
-Additional help on how to build the Matlab interface on Ubuntu can be found on the page of `Mirko Windhoff <http://windhoff.net/wiki/how_to/build_getfem_matlab_toolbox_on_ubuntu_linux>`_.
-
 
 
 Configure options

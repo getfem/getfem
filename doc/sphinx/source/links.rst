@@ -19,15 +19,6 @@ Jean Garrigues courses (in french)
 
 
 
-Internet Finite Element Resources
----------------------------------
-
-.. |link2| replace:: http://homepage.usask.ca/~ijm451/finite/fe_resources
-.. _link2: http://homepage.usask.ca/~ijm451/finite/fe_resources
-
-|link2|_
-
-
 MUMPS: a MUltifrontal Massively Parallel sparse direct Solver
 -------------------------------------------------------------
 
@@ -113,11 +104,3 @@ Examples of publications based on GetFEM
 
 * Windhoff M., Opitz A., and Thielscher A., Electric Field Calculations in Brain Stimulation Based on Finite Elements: An Optimized Processing Pipeline for the Generation and Usage of Accurate Individual Head Models. Human Brain Mapping, 34(4), 923-35, 2013. DOI: 10.1002/hbm.21479. |link12|_.
 
-
-An evaluation of Gmm++ performance
-----------------------------------
-
-.. |linkalpha| replace:: Benchmark of C++ Libraries for Sparse Matrix Computation
-.. _linkalpha: http://grh.mur.at/misc/sparselib_benchmark
-
-|linkalpha|_.
