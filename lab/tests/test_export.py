@@ -121,7 +121,11 @@ def _measures(m):
 def _read_back(path):
     """Measures of a Gmsh file read by GetFEM: (volume, {physical tag: measure})."""
     import getfem as gf
-    return _measures(gf.Mesh("import", "gmsh", str(path)))
+    import numpy as np
+    m = gf.Mesh("import", "gmsh", str(path))
+    if np.allclose(m.pts()[2], 0.0):                 # planar: 2D
+        m.transform([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    return _measures(m)
 
 
 def _original(work):

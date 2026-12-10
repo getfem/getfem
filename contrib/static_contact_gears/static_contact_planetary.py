@@ -60,6 +60,8 @@ m_2 = gf.Mesh('import', 'gmsh', './static_contact_planetary_2.msh')
 m_p1 = gf.Mesh('import', 'gmsh', './static_contact_planetary_3.msh')
 m_p2 = gf.Mesh('import', 'gmsh', './static_contact_planetary_4.msh')
 m_p3 = gf.Mesh('import', 'gmsh', './static_contact_planetary_5.msh')
+for m in (m_1, m_2, m_p1, m_p2, m_p3):   # planar meshes: drop z
+   m.transform([[1, 0, 0], [0, 1, 0]])
 
 # regions definitions for boundary conditions
 RG_NEUMANN_1 = 1

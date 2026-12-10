@@ -639,7 +639,9 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
     `format` may be:
 
-    - 'gmsh' for a mesh created with `Gmsh`
+    - 'gmsh' for a mesh created with `Gmsh`. The points are kept as in
+      the file (3D) and the nodes are not merged: for a planar mesh,
+      ``M.transform([[1,0,0],[0,1,0]])`` gives a 2D mesh.
     - 'gmsh_with_lower_dim_elt' for a mesh created with `Gmsh` and including elements of lower dimension than the mesh
     - 'gid' for a mesh created with `GiD`
     - 'cdb' for a mesh created with `ANSYS`
