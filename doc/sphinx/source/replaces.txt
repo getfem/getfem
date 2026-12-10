@@ -90,7 +90,7 @@
 .. _VTK: https://docs.vtk.org/en/latest/vtk_file_formats/
 .. _VTU: https://docs.vtk.org/en/latest/vtk_file_formats/vtkxml_file_format.html
 .. _MayaVi: https://docs.enthought.com/mayavi/mayavi/
-.. _OpenDX: http://www.opendx.org
+.. _OpenDX: https://en.wikipedia.org/wiki/IBM_OpenDX
 .. _Gmsh: https://gmsh.info
 .. _GiD: https://www.gidsimulation.com
 .. _EMC2: http://www-rocq1.inria.fr/gamma/cdrom/www/emc2/eng.htm

@@ -30,7 +30,7 @@
        is available "out of the box".
 
      * Ability to export results to `VTK`_ and
-       `OpenDX <https://en.wikipedia.org/wiki/IBM_OpenDX>`_.
+       `OpenDX`_.
 
    * Major changes in Gmm++ 1.7:
 
