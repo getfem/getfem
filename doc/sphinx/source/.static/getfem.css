@@ -5,7 +5,8 @@
  * The colors of the logo: navy #16324f, teal #1f6f78, light blue greys.
  * The layout (layout.html): a top bar, the tree of the documentation on the
  * left, the page, its sections on the right ("On this page"), the footer;
- * the home page (indexcontent.html): cards, no left column.
+ * the home page (indexcontent.html): a presentation with cards, no left
+ * column.
  */
 
 @import url("basic.css");
@@ -624,14 +625,42 @@ div.body .gf-section h2 {
     padding: 2px 6px;
 }
 
-.gf-what {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 32px;
-    align-items: start;
+.gf-intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 40px;
+    margin-bottom: 16px;
+    padding: 40px;
+    background-color: var(--gf-bg);
+    border: 1px solid var(--gf-line);
+    border-radius: 14px;
 }
 
-.gf-what-figure {
+.gf-intro-text { flex: 1 1 420px; min-width: 0; }
+
+div.body .gf-intro h1 { margin: 0 0 12px; font-size: 2.6em; line-height: 1.08; }
+
+.gf-intro-lead { margin: 0; font-size: 1.15em; color: #3d5468; }
+
+.gf-intro .gf-actions { justify-content: flex-start; margin: 20px 0 0; }
+
+.gf-install {
+    display: inline-block;
+    margin: 20px 0 0;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background-color: var(--gf-navy);
+    color: #e6edf1;
+    font-family: var(--gf-mono);
+    font-size: 15px;
+}
+
+.gf-install span { color: #8fb9bd; }
+
+.gf-intro-figure {
+    flex: 1 1 380px;
+    min-width: 0;
     margin: 0;
     background-color: #ffffff;
     border: 1px solid var(--gf-line);
@@ -639,16 +668,100 @@ div.body .gf-section h2 {
     overflow: hidden;
 }
 
-.gf-what-figure img { display: block; width: 100%; height: auto; }
-.gf-what-figure figcaption { padding: 10px 16px; font-size: 13px; }
+.gf-intro-figure img { display: block; width: 100%; height: auto; }
 
-.gf-columns {
+div.body .gf-section h3, div.body .gf-band h3 { margin: 0 0 6px; font-size: 1.1em; }
+
+.gf-ways {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 24px 32px;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
 }
 
-div.body .gf-columns h2 { font-size: 1.25em; margin-bottom: 8px; }
+.gf-way {
+    padding: 22px 24px;
+    border: 1px solid var(--gf-line);
+    border-radius: 12px;
+}
+
+div.body .gf-way h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+div.body .gf-way p { margin: 0; font-size: 15px; color: #3d5468; }
+
+div.body .gf-way p.gf-way-links { margin-top: 10px; font-weight: 600; }
+
+.gf-way-links a + a { margin-left: 14px; }
+
+.gf-weakform {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 32px;
+}
+
+.gf-weakform-text { flex: 1 1 320px; min-width: 0; }
+
+div.body pre.gf-code {
+    flex: 1 1 560px;
+    min-width: 0;
+    margin: 0;
+    padding: 20px 22px;
+    background-color: #0f2236;
+    color: #e6edf1;
+    border: 0;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.65;
+    overflow-x: auto;
+}
+
+.gf-code .k { color: #8fb9bd; }
+.gf-code .s { color: #f2d06b; }
+
+.gf-band {
+    margin: 0 0 8px;
+    padding: 32px 36px;
+    background-color: var(--gf-bg);
+    border: 1px solid var(--gf-line);
+    border-radius: 14px;
+}
+
+div.body .gf-band h2 { border: 0; margin: 0 0 20px; font-size: 1.6em; }
+
+.gf-points {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px 32px;
+}
+
+div.body .gf-points p { margin: 0; font-size: 15px; line-height: 1.55; color: #3d5468; }
+
+.gf-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+div.body .gf-section-head a { font-weight: 600; }
+
+.gf-gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+}
+
+.gf-gallery img {
+    display: block;
+    width: 100%;
+    height: 190px;
+    object-fit: cover;
+    border: 1px solid var(--gf-line);
+    border-radius: 10px;
+}
+
+.gf-awards { margin: 20px 0 0; font-size: 14px; color: var(--gf-muted); }
 
 /* :::: NARROW SCREENS :::: */
 
@@ -658,6 +771,8 @@ div.body .gf-columns h2 { font-size: 1.25em; margin-bottom: 8px; }
     div.sphinxsidebarwrapper { padding: 16px 0 0; }
     .gf-onthispage { position: static; max-width: none; max-height: none; flex-basis: 100%; }
     .gf-search, .gf-search input { width: 100%; }
+    .gf-intro, .gf-band { padding: 24px 20px; }
+    div.body .gf-intro h1 { font-size: 2em; }
 }
 
 /* :::: PRINT :::: */

@@ -10,11 +10,63 @@
   <img class="gf-hero-logo" src="{{ pathto('_static/logogetfem.png', 1) }}" alt="GetFEM, finite element library">
   <p class="gf-tagline">{%trans%}An open-source library for solving coupled systems of linear and nonlinear partial differential equations with the finite element method.{%endtrans%}</p>
   <p class="gf-news"><strong>{%trans%}New{%endtrans%}</strong> {%trans%}(November 2026): Version 5.6 has been released.{%endtrans%} <a href="{{ pathto("whatsnew/" + version) }}">{%trans%}What's new{%endtrans%}</a></p>
-  <p class="gf-actions">
-    <a class="gf-button gf-button-primary" href="{{ pathto("tutorial/index") }}">{%trans%}Start with the tutorial{%endtrans%}</a>
-    <a class="gf-button" href="{{ pathto("download") }}">{%trans%}Download and install{%endtrans%}</a>
-  </p>
   <p class="gf-cite">{%trans%}Thank you for citing{%endtrans%} <a href="https://hal.archives-ouvertes.fr/hal-02532422/document">[GetFEM2020]</a> {%trans%}in scientific works that use GetFEM.{%endtrans%}</p>
+</section>
+
+<section class="gf-intro">
+  <div class="gf-intro-text">
+    <h1>{%trans%}From the weak formulation to the solution{%endtrans%}</h1>
+    <p class="gf-intro-lead">{%trans%}In arbitrary dimension, from C++, Python, Octave, Matlab or Scilab.{%endtrans%}</p>
+    <p class="gf-actions">
+      <a class="gf-button gf-button-primary" href="{{ pathto("tutorial/index") }}">{%trans%}Start with the tutorial{%endtrans%}</a>
+      <a class="gf-button" href="{{ pathto("contents") }}">{%trans%}Read the documentation{%endtrans%}</a>
+    </p>
+    <p class="gf-install"><span aria-hidden="true">$</span> pip install getfem</p>
+  </div>
+  <figure class="gf-intro-figure">
+    <img src="{{ pathto('_static/tripodvonmiseswithmesh.png', 1) }}" alt="{{ _('Von Mises stress in a tripod, with its mesh') }}">
+  </figure>
+</section>
+
+<section class="gf-section" aria-labelledby="ways">
+  <h2 id="ways">{%trans%}Three ways to use it{%endtrans%}</h2>
+  <div class="gf-ways">
+    <div class="gf-way">
+      <h3>{%trans%}The C++ library{%endtrans%}</h3>
+      <p>{%trans%}Meshes, finite element methods, integration methods and the generic assembly, for your own codes.{%endtrans%}</p>
+      <p class="gf-way-links"><a href="{{ pathto("userdoc/index") }}">{%trans%}User documentation of the library{%endtrans%}</a></p>
+    </div>
+    <div class="gf-way">
+      <h3>{%trans%}Scripts{%endtrans%}</h3>
+      <p>{%trans%}Almost all the features from Python, Octave, Matlab and Scilab, with the same objects.{%endtrans%}</p>
+      <p class="gf-way-links"><a href="{{ pathto("python/index") }}">Python</a> <a href="{{ pathto("matlab_octave/index") }}">Octave/Matlab</a> <a href="{{ pathto("scilab/index") }}">Scilab</a></p>
+    </div>
+    <div class="gf-way">
+      <h3>{%trans%}GetFEM Lab{%endtrans%} <span class="gf-badge">{%trans%}Experimental{%endtrans%}</span></h3>
+      <p>{%trans%}A graphical interface that builds a model and writes a readable GetFEM script. Its first official version is planned for GetFEM 6.0.{%endtrans%}</p>
+      <p class="gf-way-links"><a href="{{ pathto("lab/index") }}">{%trans%}User documentation of GetFEM Lab{%endtrans%}</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="gf-section gf-weakform" aria-labelledby="weakform">
+  <div class="gf-weakform-text">
+    <h2 id="weakform">{%trans%}The weak form, written as it is{%endtrans%}</h2>
+    <p>{%trans%}A weak form language with symbolic differentiation: the tangent system of a nonlinear problem is obtained automatically, and the assembly terms are compiled into optimized instructions.{%endtrans%}</p>
+    <p><a href="{{ pathto("userdoc/gasm_high") }}">{%trans%}The generic weak form language{%endtrans%}</a></p>
+  </div>
+  <pre class="gf-code" aria-label="{{ _('A Poisson problem in Python') }}"><span class="k">import</span> numpy <span class="k">as</span> np, getfem <span class="k">as</span> gf
+
+m = gf.Mesh(<span class="s">'cartesian'</span>, np.linspace(0, 1, 11), np.linspace(0, 1, 11))
+mf = gf.MeshFem(m, 1); mf.set_classical_fem(2)
+mim = gf.MeshIm(m, 4)
+m.set_region(1, m.outer_faces())
+
+md = gf.Model(<span class="s">'real'</span>)
+md.add_fem_variable(<span class="s">'u'</span>, mf)
+md.add_linear_term(mim, <span class="s">'Grad(u).Grad(Test_u) - Test_u'</span>)
+md.add_Dirichlet_condition_with_multipliers(mim, <span class="s">'u'</span>, mf, 1)
+md.solve()</pre>
 </section>
 
 <section class="gf-section" aria-labelledby="documentation">
@@ -65,43 +117,32 @@
   </div>
 </section>
 
-<section class="gf-section gf-what" id="what-is-getfem" aria-labelledby="what-title">
-  <div class="gf-what-text">
-    <h2 id="what-title">{%trans%}What is GetFEM?{%endtrans%}</h2>
-    <p>{%trans%}GetFEM is an open source library based on collaborative development. It aims to offer the most flexible framework for solving possibly coupled systems of linear and nonlinear partial differential equations with the finite element method (see the basic principle in{%endtrans%} <a href="https://hal.archives-ouvertes.fr/hal-02532422/document">[GetFEM2020]</a>). {%trans%}GetFEM has interfaces with several scripting languages (Python, Octave, Scilab and Matlab), so that almost all of its features can be used by writing scripts only. It works in arbitrary dimension and can couple 1D, 2D and 3D problems. The strong points of GetFEM can be summarized as follows:{%endtrans%}</p>
-    <ul>
-      <li>{%trans%}A weak form language (in terms of operators) in which almost any weak formulation can be written. A symbolic differentiation which automatically gives the tangent system of nonlinear problems. A compilation of the assembly terms into optimized basic instructions.{%endtrans%}</li>
-      <li>{%trans%}A model description which gathers the variables, data and terms of a problem, and predefined bricks for classical models: elasticity in small and large deformations, Helmholtz problem, scalar elliptic problem, Dirichlet, contact and Neumann boundary conditions, incompressibility constraint, ...{%endtrans%}</li>
-      <li>{%trans%}A complete separation between the geometric transformations, the finite element methods, the integration methods and the description of the partial differential terms, so that switching from one method to another is easy.{%endtrans%}</li>
-      <li>{%trans%}A large set of predefined methods: isoparametric/subparametric/overparametric elements, Pk on simplices of arbitrary degree and dimension, Qk on parallelepipeds, pyramidal elements, P1, P2 with bubble functions, Hermite elements, Argyris element, HCT and FVS, elements with hierarchical basis (for multigrid methods for instance), discontinuous Pk and Qk, vector elements (RT0, Nedelec) ...{%endtrans%}</li>
-      <li>{%trans%}A large set of predefined integration methods.{%endtrans%}</li>
-      <li>{%trans%}Structural mechanics terms (elasticity, contact with friction, plasticity, ...).{%endtrans%}</li>
-      <li>{%trans%}Level sets and finite elements cut by one or several level sets (Xfem).{%endtrans%}</li>
-      <li>{%trans%}Computation of terms between two meshes with an arbitrary transformation: this very powerful tool of the generic assembly accepts parameterized transformations, and the derivative of the transformation with respect to the variables it may depend on is taken into account. Possible uses: contact problems, fluid-structure interaction, special boundary conditions, ...{%endtrans%}</li>
-      <li>{%trans%}Post-processing directly with the Python, Scilab, Octave or Matlab interfaces, or by exporting VTK or Gmsh files. Many ways to interpolate arbitrary quantities, make slices, projections, ...{%endtrans%}</li>
-    </ul>
-    <p>{%trans%}GetFEM can be used to build very generic finite element codes, in which the finite element methods, the integration methods and the dimension of the problem are parameters that are very easy to change. This allows a wide range of experiments. Many examples and demos are provided.{%endtrans%}</p>
-    <p>{%trans%}GetFEM has only an experimental mesher (and builds regular meshes). It is therefore often necessary to import meshes. The formats currently supported are GiD, Gmsh, EMC2 and ANSYS.{%endtrans%}</p>
+<section class="gf-band" id="what-is-getfem" aria-labelledby="points">
+  <h2 id="points">{%trans%}Strong points{%endtrans%}</h2>
+  <div class="gf-points">
+    <div><h3>{%trans%}Weak form language{%endtrans%}</h3><p>{%trans%}Almost any weak formulation, with symbolic differentiation and compiled assembly terms.{%endtrans%}</p></div>
+    <div><h3>{%trans%}Models and bricks{%endtrans%}</h3><p>{%trans%}Variables, data and terms, with predefined bricks: elasticity, Helmholtz, Dirichlet, contact, Neumann, incompressibility.{%endtrans%}</p></div>
+    <div><h3>{%trans%}Methods kept apart{%endtrans%}</h3><p>{%trans%}Geometric transformations, finite elements, integration methods and terms: switch from one method to another easily.{%endtrans%}</p></div>
+    <div><h3>{%trans%}Many elements{%endtrans%}</h3><p>{%trans%}Pk of any degree and dimension, Qk, pyramids, Hermite, Argyris, HCT, discontinuous, RT0, Nedelec, ...{%endtrans%}</p></div>
+    <div><h3>{%trans%}Structural mechanics{%endtrans%}</h3><p>{%trans%}Elasticity in small and large deformations, contact with friction, plasticity.{%endtrans%}</p></div>
+    <div><h3>{%trans%}Level sets and Xfem{%endtrans%}</h3><p>{%trans%}Finite elements cut by one or several level sets; fictitious domains.{%endtrans%}</p></div>
+    <div><h3>{%trans%}Terms between meshes{%endtrans%}</h3><p>{%trans%}Arbitrary transformations between two meshes: contact, fluid-structure interaction, special boundary conditions.{%endtrans%}</p></div>
+    <div><h3>{%trans%}Meshes and post-processing{%endtrans%}</h3><p>{%trans%}Regular meshes and an experimental mesher; import from GiD, Gmsh, EMC2 and ANSYS; export to VTK and Gmsh.{%endtrans%}</p></div>
   </div>
-  <figure class="gf-what-figure">
-    <img src="{{ pathto('_static/tripodvonmiseswithmesh.png', 1) }}" alt="{{ _('Von Mises stress in a tripod, with its mesh') }}">
-    <figcaption>{%trans%}Von Mises stress in a tripod{%endtrans%} · <a href="{{ pathto("screenshots/shots") }}">{%trans%}more screenshots{%endtrans%}</a></figcaption>
-  </figure>
 </section>
 
-<section class="gf-section gf-columns">
-  <div id="gmm">
-    <h2>{%trans%}Gmm++{%endtrans%}</h2>
-    <p>{%trans%}GetFEM includes a <a href="gmm/index.html" title="Generic Matrix Methods">generic matrix template</a> library inspired by <a href="https://en.wikipedia.org/wiki/Matrix_Template_Library" title="Matrix Template Library">MTL/ITL</a>.{%endtrans%}</p>
+<section class="gf-section" aria-labelledby="shots">
+  <div class="gf-section-head">
+    <h2 id="shots">{%trans%}GetFEM in action{%endtrans%}</h2>
+    <a href="{{ pathto("screenshots/shots") }}">{%trans%}All screenshots{%endtrans%}</a>
   </div>
-  <div id="awards">
-    <h2>{%trans%}Awards{%endtrans%}</h2>
-    <p>{%trans%}GetFEM won the second prize of the <a href="https://en.wikipedia.org/wiki/Les_Troph%C3%A9es_du_Libre">"Trophées du Libre 2007"</a> in the category of scientific software.{%endtrans%}</p>
+  <div class="gf-gallery">
+    <a href="{{ pathto("screenshots/shots") }}"><img src="{{ pathto('_static/cuve_3D_streamlines.png', 1) }}" alt="{{ _('Stokes flow in a 3D tank, with streamlines') }}"></a>
+    <a href="{{ pathto("screenshots/shots") }}"><img src="{{ pathto('_static/gear.png', 1) }}" alt="{{ _('3D planetary gears') }}"></a>
+    <a href="{{ pathto("screenshots/shots") }}"><img src="{{ pathto('_static/tube.png', 1) }}" alt="{{ _('Stokes flow in a 2D tube') }}"></a>
+    <a href="{{ pathto("screenshots/shots") }}"><img src="{{ pathto('_static/strangemesh.png', 1) }}" alt="{{ _('A mesh mixing many element types') }}"></a>
   </div>
-  <div>
-    <h2>{%trans%}Indices and tables{%endtrans%}</h2>
-    <p><a href="{{ pathto("genindex") }}">{%trans%}General index{%endtrans%}</a> · <a href="{{ pathto("glossary") }}">{%trans%}Glossary{%endtrans%}</a> · <a href="{{ pathto("search") }}">{%trans%}Search page{%endtrans%}</a> · <a href="{{ pathto("contents") }}">{%trans%}Complete table of contents{%endtrans%}</a></p>
-  </div>
+  <p class="gf-awards">{%trans%}GetFEM won the second prize of the <a href="https://en.wikipedia.org/wiki/Les_Troph%C3%A9es_du_Libre">"Trophées du Libre 2007"</a> in the category of scientific software.{%endtrans%}</p>
 </section>
 
 </div>
