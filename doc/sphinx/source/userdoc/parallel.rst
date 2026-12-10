@@ -16,7 +16,7 @@ using the mesh regions to parallelize assembly procedures.
 
 Nevertheless, the model object offers a generic parallelization based on `Open MPI <https://www.open-mpi.org>`_
 (communication between processes),
-`METIS <http://glaros.dtc.umn.edu/gkhome/metis/metis/overview>`_
+`METIS <https://github.com/KarypisLab/METIS>`_
 (partition of the mesh)
 and `MUMPS <http://graal.ens-lyon.fr/MUMPS>`_ (parallel sparse direct solver).
 It is available with the compiler option ``-D GETFEM_PARA_LEVEL=2``

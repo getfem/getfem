@@ -10,7 +10,7 @@
 How to use |gmm| with QD type (double-double and quad-double)
 ===============================================================
 
-The QD library (see http://www.cs.berkeley.edu/\verb\~\yozo or http://www.nersc.gov/\verb\~\dhb/mpdist/mpdist.html) is an efficient library for double-double (32 decimal digits) and quad-double (approx. 64 decimal digits). Once you installed this library on your system you have to link your program with QD library (with -lqd). In your program, include the header files of QD with::
+The QD library (see https://www.davidhbailey.com/dhbsoftware/) is an efficient library for double-double (32 decimal digits) and quad-double (approx. 64 decimal digits). Once you installed this library on your system you have to link your program with QD library (with -lqd). In your program, include the header files of QD with::
 
   #include <qd/dd.h>
   #include <qd/qd.h>

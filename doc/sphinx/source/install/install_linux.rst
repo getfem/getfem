@@ -262,7 +262,7 @@ How to use the Docker images of the Python interface
 
 Docker images of |gf| are published on `Docker Hub <https://hub.docker.com/>`_:
 
-- `getfemdoc/getfem <https://hub.docker.com/repository/docker/getfemdoc/getfem>`_
+- `getfemdoc/getfem <https://hub.docker.com/r/getfemdoc/getfem>`_
 
 .. hint::
 

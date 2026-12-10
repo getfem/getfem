@@ -14,14 +14,13 @@ Please see the `GMM++ user documentation
 <http://getfem.org/gmm.html>`_.
 
 Note that |gf| includes (since release 1.7) its own version of |sLU| 3.0 (see
-`SuperLU web site <http://crd.lbl.gov/~xiaoye/SuperLU>`_) hence a direct sparse
+`SuperLU web site <https://portal.nersc.gov/project/sparse/superlu/>`_) hence a direct sparse
 solver is available out of the box. Note that an option of the ``./configure``
 script disables the included version of |sLU|, to use a
 pre-installed version.
 
-A small interface to |mumps| is also provided (see `MUMPS web1
-<http://graal.ens-lyon.fr/MUMPS>`_ or `MUMPS web2
-<http://www.enseeiht.fr/apo/MUMPS>`_). See the file
+A small interface to |mumps| is also provided (see `MUMPS web site
+<https://mumps-solver.org>`_). See the file
 :file:`gmm/gmm_MUMPS_interface.h`. To use |mumps|, you have to give
 some options to the configure script::
 

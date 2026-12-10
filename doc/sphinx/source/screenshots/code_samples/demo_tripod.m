@@ -107,6 +107,6 @@ gf_colormap('tripod');
 
 % the von mises stress is exported into a VTK file
 % (which can be viewed with 'mayavi -d tripod.vtk -m BandedSurfaceMap')
-% see http://mayavi.sourceforge.net/
+% see https://docs.enthought.com/mayavi/mayavi/
 gf_mesh_fem_get(mfdu,'export to vtk','tripod.vtk','ascii',VM,'vm')
 

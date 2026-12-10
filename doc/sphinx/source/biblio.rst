@@ -66,7 +66,7 @@ References
 
 .. [EncyclopCubature]
    R. Cools, `An Encyclopedia of Cubature Formulas
-   <http://www.cs.kuleuven.ac.be/~ines/research/ecf/ecf.html>`_, J. Complexity.
+   <https://nines.cs.kuleuven.be/research/ecf/>`_, J. Complexity.
 
 .. [Deuflhard2004] P. Deuflhard.
    *Newton Methods for Nonlinear Problems. Affine Invariance and Adaptive
