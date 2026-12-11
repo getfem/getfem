@@ -495,7 +495,7 @@ def test_graphic_of_an_expression():
             expr = win.props.findChild(QLineEdit, "graphic_expr")
             expr.setText("Grad_T")
             expr.editingFinished.emit()
-            assert win.model["models"][0]["graphics"][0] == {"name": "T2", "field": "Grad_T", "expr": "Grad_T"}
+            assert win.model["models"][0]["graphics"][0] == {"name": "T2", "field": "T", "expr": "Grad_T"}
             wait(lambda: not win.post.running)
             assert win.result_fields["heat"]["Grad_T"] == 3 and not win.results_stale
             assert win.current_path() == gp and "heat: Grad_T" in win.viewer.status.text()

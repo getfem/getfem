@@ -188,7 +188,7 @@ Models
               display settings of GRAPHIC_DEFAULTS: component, warp, scale,
               isolines, bands, cmap, range, arrows, cut; "expr": a GWFL
               expression, the field then computed from the saved states of
-              the results, named by it: "field" is the expression)
+              the results, named by it, and shown in place of "field")
 Global solvers: {"name", "type": "sequence" | "staggered", "steps":
 [steps], "max_iter", "tolerance", "relaxation"}; without any, the models are
 solved in an order compatible with their imports. Several global solvers run
@@ -3278,8 +3278,6 @@ def _validate_graphics(graphics, where, errors) -> None:
         for key in g:
             if key not in ("name", "field", "expr") and key not in GRAPHIC_DEFAULTS:
                 errors.append(f"{w}.{key}: unknown setting")
-        if "expr" in g and g.get("field") != g.get("expr"):
-            errors.append(f"{w}.field: the expression expected (the name of the field it computes)")
 
 
 def convected(md: dict, mod: dict) -> bool:

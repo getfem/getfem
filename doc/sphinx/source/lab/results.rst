@@ -61,7 +61,9 @@ Graphics of expressions
 The field of a graphic may also be a GWFL **expression** of the variables and
 of the macros of the model (its *Expression*, under its field): ``Grad_u``,
 ``Norm(Grad_T)``, ``sigma(1,1)`` (a component of the stress), ``Dot_T``...;
-the field is named by the expression (in the legend, in the lists of fields).
+the field it computes is named by the expression (in the legend, in the
+lists of fields). The *Field* of the graphic is kept: it is shown again when
+the expression is emptied, and choosing a field replaces the expression.
 It is computed from the results, without solving again: at each saved time
 (with each |vtu| file, and at the times of the scalar results), the solve
 saves the **state** of the model (its time, its variables and the data of

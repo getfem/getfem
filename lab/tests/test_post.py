@@ -151,24 +151,23 @@ def test_graphics_of_expressions():
     gp = E.do_action(model, ("models", 0), "add_graphic")
     g = E.get_at(model, gp)
     assert g == {"name": "T2", "field": "T"}            # (another view of T: a node of its own)
-    E.set_graphic_expr(md, g, " Grad_T(1) ")              # (the field: named by the expression)
-    assert g == {"name": "T2", "field": "Grad_T(1)", "expr": "Grad_T(1)"} and E.derived_fields(md) == {
-        "Grad_T(1)": "Grad_T(1)"}
+    E.set_graphic_expr(g, " Grad_T(1) ")          # (its field kept; the field shown: named by the expression)
+    assert g == {"name": "T2", "field": "T", "expr": "Grad_T(1)"} and E.derived_fields(md) == {
+        "Grad_T(1)": "Grad_T(1)"} and E.shown_field(g) == "Grad_T(1)"
     assert M.validate(model) == []
     # in the tree: a graphic, pending until its field is computed; not a field node
     assert E.find_node(E.tree(model, {"heat": ["T", "heat_flux"]}), gp).kind == "graphic_pending"
     root = E.tree(model, {"heat": ["T", "heat_flux", "Grad_T(1)"]})
     assert E.find_node(root, gp).kind == "graphic" and E.find_node(root, (E.RESULTS, "heat", "Grad_T(1)")) is None
     assert E.find_node(root, gp).label == "T2 (Grad_T(1))"
-    E.set_graphic(g, {"field": "T"})                     # another field: no longer an expression
-    assert g == {"name": "T2", "field": "T"}
-    E.set_graphic_expr(md, g, "Norm(Grad_T)")
-    E.set_graphic_expr(md, g, "")
-    assert g == {"name": "T2", "field": "T"}
+    E.set_graphic(g, {"field": "heat_flux"})              # a field chosen: shown, no expression
+    assert g == {"name": "T2", "field": "heat_flux"}
+    E.set_graphic_expr(g, "Norm(Grad_T)")
+    E.set_graphic_expr(g, "")
+    assert g == {"name": "T2", "field": "heat_flux"}
     bad = copy.deepcopy(model)
-    bad["models"][0]["graphics"] = [{"name": "a", "field": "x", "expr": "1"}, {"name": "c", "field": "T", "expr": " "}]
-    errors = M.validate(bad)
-    assert any("graphics[0].field: the expression expected" in e for e in errors) and any(".expr" in e for e in errors)
+    bad["models"][0]["graphics"] = [{"name": "c", "field": "T", "expr": " "}]
+    assert any("graphics[0].expr" in e for e in M.validate(bad))
 
 if __name__ == "__main__":
     for name, f in list(globals().items()):

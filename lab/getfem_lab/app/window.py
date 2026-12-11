@@ -636,10 +636,11 @@ class MainWindow(QMainWindow):
         """A saved graphic: its form, and its field if the results have it."""
         md = E.get_at(self.model, path[:2])
         g = E.get_at(self.model, path)
-        self._show_settings_form(md["name"], g.get("field"), g, graphic_path=path)
+        shown = E.shown_field(g)
+        self._show_settings_form(md["name"], shown, g, graphic_path=path)
         fields = self.result_fields.get(md["name"], {})
-        if g.get("field") in fields:
-            self._show_field(md["name"], g["field"], g)
+        if shown in fields:
+            self._show_field(md["name"], shown, g)
         elif self.results is None:
             self.viewer.show_message(f"Graphic {g.get('name')!r}: no results yet (Compute, F8)")
         elif g.get("expr"):
@@ -857,10 +858,10 @@ class MainWindow(QMainWindow):
                 return
             change["name"] = name
         self._layers_before = len(graphic.get("layers", []))
+        keys = set(change)
         if "expr" in change:
-            md = E.get_at(self.model, gpath[:2])
-            E.set_graphic_expr(md, graphic, change["expr"])
-            change = {k: v for k, v in change.items() if k != "expr"} | {"field": graphic["field"]}
+            E.set_graphic_expr(graphic, change["expr"])
+            change = {k: v for k, v in change.items() if k != "expr"}
         E.set_graphic(graphic, change)
         if self.model == before:
             return
@@ -871,10 +872,10 @@ class MainWindow(QMainWindow):
         self.setWindowModified(True)
         self._update_title()
         path = self.current_path()
-        rebuild = bool({"name", "field", "expr"} & set(change)) or len(E.get_at(before, gpath[:3], [])) != \
+        rebuild = bool({"name", "field", "expr"} & keys) or len(E.get_at(before, gpath[:3], [])) != \
             len(E.get_at(self.model, gpath[:3], [])) or "layers" in change and \
             len(change["layers"]) != self._layers_before
-        if "expr" in change or "field" in change:
+        if {"expr", "field"} & keys:
             mname = E.get_at(self.model, gpath[:2])["name"]
             if mname in self.result_files:
                 self.result_fields[mname] = self._read_fields(self.result_files[mname], mname)
@@ -1936,10 +1937,10 @@ class MainWindow(QMainWindow):
             return path[2]
         if len(path) == 4 and path[0] == "models" and path[2] == "graphics" and \
                 E.get_at(self.model, path[:2], {}).get("name") == mname:
-            return (E.get_at(self.model, path, {}) or {}).get("field")
+            return E.shown_field(E.get_at(self.model, path, {}) or {})
         for g in md.get("graphics", []):
-            if g.get("field"):
-                return g["field"]
+            if E.shown_field(g):
+                return E.shown_field(g)
         return next((v.get("name") for v in md.get("variables", [])), None)
 
     def _show_live(self, mname: str, file: Path, t: float) -> bool:
