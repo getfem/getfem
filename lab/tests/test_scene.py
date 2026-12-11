@@ -476,7 +476,7 @@ def test_graphic_of_an_expression():
     import shutil
     import time
     try:
-        from PySide6.QtWidgets import QApplication, QLineEdit
+        from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
     except ImportError:
         return
     os.environ.update(QT_QPA_PLATFORM="offscreen", GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
@@ -508,6 +508,8 @@ def test_graphic_of_an_expression():
             wait(lambda: not win.post.running)
             assert win.result_fields["heat"]["Grad_T"] == 3 and not win.results_stale
             assert win.current_path() == gp and "heat: Grad_T" in win.viewer.status.text()
+            field = win.props.findChild(QComboBox, "graphic_field")      # (not the fields of expressions)
+            assert field.currentData() == "T" and field.findData("Grad_T") < 0
             win._time_changed(2)
             assert "t = 10" in win.viewer.status.text()
             expr = win.props.findChild(QLineEdit, "graphic_expr")

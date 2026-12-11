@@ -659,7 +659,8 @@ class MainWindow(QMainWindow):
         fields = self.result_fields.get(mname, {})
         md = M.model_by_name(self.model, mname)
         planar = (M.model_dim(self.model, md) if md else 2) == 2
-        known = list(fields) or [v.get("name") for v in (md or {}).get("variables", [])]
+        derived = E.derived_fields(md) if md else {}         # (the fields of expressions: not a Field)
+        known = [n for n in fields if n not in derived] or [v.get("name") for v in (md or {}).get("variables", [])]
         self.props.show_result_field(name, fields.get(name, 1), self._settings(mname, name, graphic),
                                      can_warp=self._warp_field(mname) is not None,
                                      vectors=tuple(n for n, c in fields.items() if c > 1),
