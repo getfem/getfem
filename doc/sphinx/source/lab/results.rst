@@ -46,7 +46,9 @@ under the view: *clip* shows the part behind the plane (the normal points
 to the part removed), the values on the cut face; *slice* shows the
 section only, in the faint surface of the whole shape, or several parallel
 slices (their number next to the mode), evenly spaced across the field,
-the middle one through the plane. **X**, **Y**, **Z**
+the middle one through the plane. With *Edges*, the edges of the
+elements are drawn on the section: where the plane cuts their faces (and
+their edges on the boundary kept by a clip). **X**, **Y**, **Z**
 turn the plane normal to an axis, **Invert** keeps the other side, the
 slider moves the plane along its normal, and a point of the plane and its
 normal can be typed. With **Plane** on, the plane is also shown in the

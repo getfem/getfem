@@ -696,6 +696,35 @@ def _with_values(ds: pv.DataSet, name: str, component, warp, scale) -> tuple[pv.
     return shown, label
 
 
+def _side(points, section: dict) -> np.ndarray:
+    """The signed distances of the points to the plane of a section."""
+    return (np.asarray(points, float) - section["origin"]) @ np.asarray(section["normal"], float)
+
+
+def _slice_levels(ds: pv.DataSet, section: dict) -> tuple[list[float], float]:
+    """The levels of _side of the slices of a section across ds, and their spacing."""
+    count = int(section.get("count", 1))
+    d = float(np.ptp(_side(ds.points, section))) / count or 1.0
+    return [(k - (count - 1) / 2) * d for k in range(count)], d
+
+
+def section_edges(ds: pv.DataSet, shown: pv.DataSet, section: dict, level: int = CURVED) -> pv.PolyData:
+    """The edges of the elements on a section of ds (see sectioned), on
+    `shown` (ds deformed, the same points): the lines where the plane cuts
+    the faces of the elements and, for a clip, the edges of the boundary on
+    the part kept (not those of the subdivisions of the cells)."""
+    slice_ = section.get("mode") == "slice"
+    cut = shown.copy()
+    cut.point_data["_side"] = _side(ds.points, section)
+    faces = extract_surface(cut.shrink(1.0), nonlinear_subdivision=max(0, int(level)))  # (every element)
+    lines = faces.contour(isosurfaces=_slice_levels(ds, section)[0] if slice_ else [0.0], scalars="_side")
+    if slice_:
+        return lines
+    wire = _wire(shown, level)
+    wire.point_data["_side"] = _side(_wire(ds, level).points, section)       # (the same points, undeformed)
+    return lines.merge(wire.clip_scalar(scalars="_side", value=0.0, invert=True))
+
+
 def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.DataSet:
     """The part of ds behind the plane of a section (clip: on the side
     opposite to its normal) or its section by the plane (slice; "count"
@@ -706,7 +735,6 @@ def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.D
     prisms of VTK, cut then as they are). None: ds."""
     if not section:
         return ds
-    origin, normal = (np.asarray(section[k], float) for k in ("origin", "normal"))
     src = ds.copy()
     if is_curved(ds):
         src.cell_data["_cell"] = np.arange(src.n_cells)
@@ -714,13 +742,12 @@ def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.D
         if fine.n_cells and np.unique(fine.cell_data["_cell"]).size == src.n_cells:
             src = fine
         src.cell_data.pop("_cell", None)
-    src.point_data["_side"] = (np.asarray(src.points) - origin) @ normal
+    src.point_data["_side"] = _side(src.points, section)
     if section.get("mode") == "slice":
-        side, count = src.point_data["_side"], int(section.get("count", 1))
-        d = float(np.ptp(side)) / count or 1.0
-        mid = (count - 1) / 2
-        part = src.contour(isosurfaces=[(k - mid) * d for k in range(count)], scalars="_side")
-        if count > 1 and part.n_points:
+        levels, d = _slice_levels(ds, section)
+        part = src.contour(isosurfaces=levels, scalars="_side")
+        if len(levels) > 1 and part.n_points:
+            mid = (len(levels) - 1) / 2
             part.point_data["_slice"] = np.rint(np.asarray(part.point_data["_side"]) / d + mid).astype(int)
     else:
         part = src.clip_scalar(scalars="_side", value=0.0, invert=True)
@@ -814,6 +841,10 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
         if part.n_cells:
             ds = part
             around, _ = _with_values(whole, name, component, warp, scale)
+            if edges:                       # (the elements, not their subdivisions)
+                plotter.add_mesh(section_edges(whole, around, section, level), color=EDGES, line_width=1,
+                                 lighting=False, name="edges")
+                edges = False
             plotter.add_mesh(_outline(around, level), color="#7d8690", line_width=1, lighting=False,
                              name="section_outline")
             if section.get("mode") == "slice":

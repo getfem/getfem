@@ -518,6 +518,15 @@ def test_section_scene():
     assert np.isclose(part.bounds[1], 0.3) and np.isclose(part.bounds[0], 0.0)
     assert "section_outline" in pl.actors and "section_around" not in pl.actors
     assert np.allclose(pl.renderer.cube_axes_actor.GetBounds()[:2], (0, 1))     # (the whole shape)
+    # the edges of the elements: on the cut face, their faces cut; on the boundary kept, their edges
+    scene.show_field(pl, ds, "T", section=clip, edges=True)
+    assert not pl.actors["field"].prop.show_edges
+    wire = np.asarray(pl.actors["edges"].mapper.dataset.points)
+    on = np.isclose(wire[:, 0], 0.3)
+    assert wire[:, 0].max() < 0.3 + 1e-6 and on.any() and (~on).any()
+    two = dict(clip, mode="slice", origin=[0.5, 0.5, 0.5], count=2)
+    scene.show_field(pl, ds, "T", section=two, edges=True)
+    assert np.allclose(np.unique(np.round(pl.actors["edges"].mapper.dataset.points[:, 0], 9)), [0.25, 0.75])
     scene.show_field(pl, ds, "T", section=dict(clip, normal=[-1, 0, 0]))
     assert np.isclose(pl.actors["field"].mapper.dataset.bounds[0], 0.3)
     scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", normal=[1, 1, 0]))
