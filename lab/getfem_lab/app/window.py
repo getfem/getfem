@@ -910,7 +910,7 @@ class MainWindow(QMainWindow):
         try:
             view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False),
                     "cmap": s.get("cmap"), "clim": s.get("range"), "arrows": s.get("arrows"),
-                    "cut": s.get("cut"), "edges": bool(s.get("edges", False)),
+                    "cut": s.get("cut"), "edges": bool(s.get("edges", False)), "axes": bool(s.get("axes")),
                     "layers": s.get("layers") or []}
             times = self.result_times(mname)
             labels = self.result_labels.get(mname)

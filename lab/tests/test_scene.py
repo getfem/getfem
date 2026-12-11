@@ -385,6 +385,12 @@ def test_field_display_options():
             plotter = win.viewer.plotter
             assert {"isolines", "arrows", "field"} <= set(plotter.actors)
             assert plotter.actors["field"].mapper.scalar_range[0] == 30
+            # the axes, graduated: on, then off (back to the default: not stored)
+            assert plotter.renderer.cube_axes_actor is None
+            p.findChild(QCheckBox, "axes").setChecked(True)
+            assert md["graphics"][0]["axes"] is True and plotter.renderer.cube_axes_actor is not None
+            p.findChild(QCheckBox, "axes").setChecked(False)
+            assert "axes" not in md["graphics"][0] and plotter.renderer.cube_axes_actor is None
             # probe
             v = win.viewer.probe_world((0.05, 0.05, 0.0))
             assert abs(v - 50) < 0.5 and "T = " in win.viewer.probe_label.text()

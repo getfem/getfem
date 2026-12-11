@@ -1141,6 +1141,12 @@ class PropertiesPanel(QScrollArea):
         edges.setChecked(bool(settings.get("edges")))
         edges.toggled.connect(lambda on: self.viewChanged.emit({"edges": on}))
         form.addRow("", edges)
+        axes = QCheckBox("axes")
+        axes.setObjectName("axes")
+        axes.setToolTip("The coordinate axes around the field, graduated")
+        axes.setChecked(bool(settings.get("axes")))
+        axes.toggled.connect(lambda on: self.viewChanged.emit({"axes": on}))
+        form.addRow("", axes)
         if vectors:
             arrows = QComboBox()
             arrows.setObjectName("arrows")

@@ -438,7 +438,8 @@ PROPERTIES = {
 # Saved views of a result field (models[k].graphics): their display settings;
 # a missing key takes the default value.
 GRAPHIC_DEFAULTS = {"component": None, "warp": True, "scale": None, "isolines": 0, "bands": False,
-                    "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "layers": []}
+                    "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "axes": False,
+                    "layers": []}
 # The layers of a graphic, drawn over its field: arrows of a vector field, isolines of a field (a
 # component or the magnitude of a vector); their settings and defaults
 LAYER_TYPES = {"arrows": {"field": None, "count": 24, "scale": 1.0, "color": "black"},
@@ -3246,7 +3247,7 @@ def _validate_graphics(graphics, where, errors) -> None:
         c = g.get("component")
         if c is not None and (isinstance(c, bool) or not isinstance(c, int) or c < 0):
             errors.append(f"{w}.component: component number or null expected")
-        for key in ("warp", "bands", "edges"):
+        for key in ("warp", "bands", "edges", "axes"):
             if key in g and not isinstance(g[key], bool):
                 errors.append(f"{w}.{key}: true or false expected")
         if "isolines" in g:

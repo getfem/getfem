@@ -539,6 +539,7 @@ def _outline(ds: pv.DataSet, level: int = CURVED) -> pv.DataSet:
 def clear(plotter) -> None:
     plotter.clear()
     plotter.remove_scalar_bar() if plotter.scalar_bars else None
+    plotter.remove_bounds_axes()
 
 
 def message(plotter, text: str) -> None:
@@ -738,7 +739,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                warp: str | None = None, scale: float = 1.0, edges: bool = False,
                title: str = "", reset: bool = True, isolines: int = 0, bands: bool = False,
                cmap: str | None = None, clim=None, arrows: str | None = None, cut=None,
-               level: int = CURVED, layers=()) -> None:
+               level: int = CURVED, layers=(), axes: bool = False) -> None:
     """A result field, possibly on the shape deformed by the field `warp`.
 
     isolines: number of isolines (black, evenly spaced in the range); bands:
@@ -747,7 +748,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     range of the values); arrows: a vector field drawn with arrows; cut: a
     segment (two points) drawn on the view (see line_values); level: the
     subdivisions of quadratic elements (see surface); layers: drawn over
-    the field (see add_layers)."""
+    the field (see add_layers); axes: the coordinate axes, graduated."""
     clear(plotter)
     shown, label = _with_values(ds, name, component, warp, scale)
     curved = is_curved(shown)
@@ -801,6 +802,13 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
         plotter.add_point_labels(np.array([a, b]), ["A", "B"], font_size=12, text_color=CUT,
                                  shape=None, show_points=True, point_color=CUT, point_size=8,
                                  always_visible=True, name="cut_ends")
+    if axes:                                # (labels: fewer on the shorter sides)
+        size = np.ptp(np.asarray(drawn.bounds, float).reshape(3, 2), axis=1)
+        n = [int(np.clip(round(6 * x / max(size.max(), 1e-300)), 2, 6)) for x in size]
+        plotter.show_bounds(mesh=drawn, xtitle="x", ytitle="y", ztitle="z", show_zaxis=not planar,
+                            show_zlabels=not planar, n_xlabels=n[0], n_ylabels=n[1], n_zlabels=n[2],
+                            grid=False, location="outer", ticks="outside", color="#333333", font_size=10,
+                            bold=False, fmt="%.3g")
     if title:
         plotter.add_text(title, position="upper_left", font_size=10, color="#444444", name="title")
     _camera(plotter, ds, reset)
