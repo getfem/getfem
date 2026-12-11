@@ -39,11 +39,15 @@ A click on a 2D field shows its value under the toolbar of the view. The
 the field is plotted along it under the view (with gaps outside the
 domain), and the values can be saved as a CSV file.
 
-These settings are saved in the model file, in the **Graphics** of the
-model (one per result field by default, named after it; *Add a graphic*
-gives another view of a field, with bands or its own cut line, say). They
-come back when the file is reopened, and changing them does not make the
-results out of date.
+These settings are saved in the model file, in the graphics of the model
+(``graphics``: one per result field by default, named after it). Being
+display settings only, the graphics are shown in the *Results*, next to the
+fields: *Add a graphic* (right click on a model, on its node in the results
+or on a field) gives another view of a field, with bands or its own cut
+line, say. Added before a computation, a graphic is shown grayed until the
+results have its field. The graphics come back when the file is reopened,
+and changing them does not make the results out of date (unlike the plots,
+computed with the solution).
 
 Results in time (a ``transient`` solver, see :ref:`lab-models`) show the
 last saved time first; a **time bar** under the view chooses another one

@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence, QPalette
 from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QSplitter, QStackedWidget, QStyle,
@@ -446,6 +446,10 @@ class MainWindow(QMainWindow):
             if errs:
                 item.setIcon(0, warn)
                 item.setToolTip(0, "\n".join(errs))
+            elif node.kind == "graphic_pending":
+                item.setForeground(0, self.palette().brush(QPalette.ColorGroup.Disabled,
+                                                           QPalette.ColorRole.Text))
+                item.setToolTip(0, "No results for this graphic yet (Compute, F8)")
             (parent.addChild(item) if parent is not None else self.tree.addTopLevelItem(item))
             items[node.path] = item
             for c in node.children:
@@ -619,12 +623,14 @@ class MainWindow(QMainWindow):
     def _show_result_node(self, path):
         """A result node: the summary of all the models or of one, or a field,
         shown with its graphic (the one named after it, if any)."""
-        if self.results is None:
+        if self.results is None:         # (graphics only, before a computation)
+            self.props.show_results({}, False, self._graphic_actions(path))
+            self.viewer.show_message("No results yet (Compute, F8)")
             return
         target = self._result_target(path)
         if len(path) < 3:
             data = self._results_summary(path[1] if len(path) == 2 else None)
-            self.props.show_results(data, self.results_stale, self._results_actions())
+            self.props.show_results(data, self.results_stale, self._results_actions() + self._graphic_actions(path))
             if target is not None:
                 self._show_field(*target)
             return
@@ -1568,6 +1574,8 @@ class MainWindow(QMainWindow):
             self.update_view()
 
     def _node_actions(self, path):
+        if path[:1] == (E.RESULTS,):
+            return self._graphic_actions(path)
         actions = E.actions(self.model, path)
         if path[:1] == ("meshes",) and len(path) == 2:
             actions = [("cmd:build_mesh", "Build mesh"), ("cmd:export_mesh", "Export...")] + actions
@@ -1580,13 +1588,27 @@ class MainWindow(QMainWindow):
             actions = actions + [("cmd:compute_solver", "Compute this solver")]
         return actions
 
+    def _graphic_actions(self, path) -> list[tuple[str, str]]:
+        """A model of the results, or one of its fields: add a graphic (of that field)."""
+        if len(path) not in (2, 3) or M.model_by_name(self.model, path[1]) is None:
+            return []
+        return [("cmd:add_graphic", "Add a graphic" if len(path) == 2 else "Add a graphic of this field")]
+
+    def _add_graphic(self, path):
+        """A new graphic of the model of a result node (of its field), selected."""
+        md = M.model_by_name(self.model, path[1])
+        k = self.model["models"].index(md)
+        self._snapshot()
+        new = E.add_graphic(md, path[2] if len(path) == 3 else None, ("models", k))
+        self._changed(select=new)
+
     def menu_actions(self, path, adding_only=False) -> list[tuple[str, str]]:
         """Actions of a node for its menus; "add a module" lists the module types."""
         out = []
         for ident, label in self._node_actions(path):
             if ident == "add_module":
                 out += [(i, l) for i, l in E.actions(self.model, path[:2] + ("modules",))]
-            elif not adding_only or ident.startswith("add"):
+            elif not adding_only or ident.startswith(("add", "cmd:add")):
                 out.append((ident, label))
         return out
 
@@ -1669,6 +1691,9 @@ class MainWindow(QMainWindow):
             return
         if ident == "cmd:compute":
             self.compute()
+            return
+        if ident == "cmd:add_graphic":
+            self._add_graphic(path)
             return
         if ident == "cmd:compute_solver":
             self.compute(E.get_at(self.model, path + ("name",)))

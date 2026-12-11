@@ -14,7 +14,7 @@ The window has four parts:
 * the **model tree** (left) shows every part of the model, in the order of
   the file: Parameters, Materials, Geometries (with their shapes and
   selections), Meshes, Fields, Models (with their Variables, Modules, Terms,
-  Conditions, Solver, Outputs, Plots, Graphics), Solvers, then Results. A node with a
+  Conditions, Solver, Outputs, Plots), Solvers, then Results. A node with a
   problem carries a warning icon; its message is in the tooltip and in the
   *Problems* tab;
 * the **properties** form (middle) of the selected node. It is built from the
@@ -49,7 +49,8 @@ Computing
 **Build mesh** (F7) builds the meshes, **Compute** (F8) builds them if needed,
 checks the expressions and solves; **Stop** interrupts them. Both run in a
 separate process, whose output appears in *Messages*. After a solve, the
-*Results* node lists the models and their fields (see :ref:`lab-results`).
+*Results* node lists the models with their fields, graphics and plots (see
+:ref:`lab-results`).
 
 In time (a transient solver), the status bar gives the step reached and its
 time, and the progress bar the part done. With *Compute > Show the solution

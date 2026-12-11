@@ -588,12 +588,12 @@ def _model_node(model: dict, k: int, md: dict) -> Node:
                 pn.children.append(Node(path + ("plots", i, "curves", j), curve_label(p, cv), "plot_curve"))
         plots.children.append(pn)
     node.children.append(plots)
-    graphics = Node(path + ("graphics",), "Graphics", "graphics")
-    for i, g in enumerate(md.get("graphics", [])):
-        label = g.get("name", "?") + ("" if g.get("name") == g.get("field") else f" ({g.get('field')})")
-        graphics.children.append(Node(path + ("graphics", i), label, "graphic"))
-    node.children.append(graphics)
     return node
+
+
+def graphic_label(g: dict) -> str:
+    """The label of a graphic in the tree: its name, and its field if other."""
+    return g.get("name", "?") + ("" if g.get("name") == g.get("field") else f" ({g.get('field')})")
 
 
 def curve_label(plot: dict, cv: dict) -> str:
@@ -680,12 +680,23 @@ def tree(model: dict, result_fields: dict | None = None, has_results: bool = Fal
                                      f"{', '.join(s.get('steps', []))})", "global_solver"))
     root.children.append(solvers)
 
-    if has_results or result_fields:
+    # The graphics (display settings, stored in the models) are shown in the
+    # results; "graphic_pending": its field is not in the results (yet).
+    result_fields = result_fields or {}
+    index = {md.get("name"): k for k, md in enumerate(model.get("models", []))}
+    with_graphics = [n for n, k in index.items() if model["models"][k].get("graphics")]
+    if has_results or result_fields or with_graphics:
         res = Node((RESULTS,), "Results", "results")
-        for mname, names in (result_fields or {}).items():
+        for mname in list(result_fields) + [n for n in with_graphics if n not in result_fields]:
+            names = result_fields.get(mname, [])
             mn = Node((RESULTS, mname), mname, "result_model")
             for name in names:
                 mn.children.append(Node((RESULTS, mname, name), name, "result_field"))
+            k = index.get(mname)
+            for i, g in enumerate(model["models"][k].get("graphics", []) if k is not None else []):
+                if g.get("name") not in names:       # (else: the settings of the field node)
+                    kind = "graphic" if g.get("field") in names else "graphic_pending"
+                    mn.children.append(Node(("models", k, "graphics", i), graphic_label(g), kind))
             for name in (result_plots or {}).get(mname, []):
                 mn.children.append(Node((RESULTS, mname, "plots", name), f"{name} (plot)", "result_plot"))
             res.children.append(mn)
@@ -1495,9 +1506,7 @@ def _model_fields(model, path) -> list[Field]:
                          "condition by simplification makes the system non symmetric), GMRES otherwise"))
         return out
     if head == "graphics":
-        return [Field(path, "", "info", help="Saved views of the result fields, with their "
-                      "display settings (changing the display of a result field saves it here).")] \
-            if n == 1 else []
+        return []
     if head == "plots":
         return _plot_fields(model, md, path, dim, anywhere)
     if head == "outputs":
@@ -3428,7 +3437,7 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
     elif md is not None and not rest:
         out += [("add_variable", "Add a variable"), ("add_module", "Add a module…"),
                 ("add_term", "Add a term"), ("add_condition", "Add a condition"),
-                ("add_quantity", "Add an integrated quantity"),
+                ("add_quantity", "Add an integrated quantity"), ("add_graphic", "Add a graphic"),
                 ("add_local_parameter", "Add a parameter"), ("add_local_field", "Add a field"),
                 ("add_import", "Import a variable of another model")]
         if model.get("models"):
@@ -3457,8 +3466,6 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out.append(("add_condition", "Add a condition"))
     elif rest == ("outputs",):
         out.append(("add_quantity", "Add an integrated quantity"))
-    elif rest == ("graphics",):
-        out.append(("add_graphic", "Add a graphic"))
     elif rest == ("plots",):
         out.append(("add_plot", "Add a plot"))
     elif rest[:1] == ("plots",) and len(rest) == 2:
@@ -3706,6 +3713,9 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         if key == "sizes":
             mesh.pop("growth", None)
         return path[:2]
+    if action == "remove" and md is not None and path[2:3] == ("graphics",) and len(path) == 4:
+        del md["graphics"][path[3]]
+        return (RESULTS, md.get("name"))     # (the graphics are shown in the results)
     if action == "remove":
         parent = get_at(model, path[:-1])
         if isinstance(parent, list):

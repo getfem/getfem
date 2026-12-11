@@ -257,7 +257,8 @@ def test_errors_are_placed_on_nodes_and_fields():
 def test_graphics():
     model = load("plate_hole_tension.json")
     md = model["models"][0]
-    p = E.do_action(model, ("models", 0, "graphics"), "add_graphic")
+    assert ("add_graphic", "Add a graphic") in E.actions(model, ("models", 0))
+    p = E.do_action(model, ("models", 0), "add_graphic")
     assert p == ("models", 0, "graphics", 0) and md["graphics"][0] == {"name": "von_mises", "field": "von_mises"}
     g = md["graphics"][0]
     E.set_graphic(g, {"isolines": 8, "cmap": "jet", "warp": False, "cut": [[0, 0], [0.1, 0.05]]})
@@ -266,7 +267,17 @@ def test_graphics():
                  "cut": [[0, 0], [0.1, 0.05]]}
     assert E.graphic_settings(g)["warp"] is True and E.graphic_settings(g)["isolines"] == 8
     assert E.find_graphic(md, "von_mises") == 0 and M.validate(model) == []
-    assert E.find_node(E.tree(model), p).kind == "graphic"
+    # in the results, not in the model: pending before a computation, then the
+    # settings of its field node; another graphic of the field, a node of its own
+    root = E.tree(model)
+    assert E.find_node(root, ("models", 0, "graphics")) is None
+    assert E.find_node(root, (E.RESULTS, md["name"])).children[0].path == p
+    assert E.find_node(root, p).kind == "graphic_pending"
+    fields = {md["name"]: ["u", "von_mises"]}
+    assert E.find_node(E.tree(model, fields), p) is None
+    p2 = E.add_graphic(md, "von_mises", ("models", 0))
+    assert md["graphics"][1]["name"] != "von_mises" and E.find_node(E.tree(model, fields), p2).kind == "graphic"
+    assert E.do_action(model, p2, "remove") == (E.RESULTS, md["name"]) and len(md["graphics"]) == 1
     for bad, msg in (({"isolines": -1}, "isolines"), ({"cmap": "rainbow"}, "cmap"),
                      ({"range": [1]}, "range"), ({"cut": [[0, 0]]}, "cut"), ({"foo": 1}, "unknown setting")):
         m = copy.deepcopy(model)

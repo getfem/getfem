@@ -342,12 +342,21 @@ def test_field_display_options():
         return
     os.environ.update(QT_QPA_PLATFORM="offscreen", GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
     from getfem_lab import editing as E
-    from getfem_lab.app.window import MainWindow
+    from getfem_lab.app.window import MainWindow, PATH_ROLE
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
         path = shutil.copy(EXAMPLES / "plate_inclusion.json", tmp)
         win = MainWindow(path)
         try:
+            # a graphic added from the model before computing: in the results, pending
+            win.select(("models", 0))
+            win._panel_action("add_graphic")
+            gp = win.current_path()
+            assert gp == ("models", 0, "graphics", 0)
+            assert win.tree.currentItem().parent().data(0, PATH_ROLE) == (E.RESULTS, "heat")
+            assert "no results yet" in win.viewer.status.text()
+            win.undo()
+            assert not win.model["models"][0].get("graphics")
             win.compute()
             t0 = time.time()
             while (win.results is None or win.jobs.running) and time.time() - t0 < 120:
@@ -405,9 +414,9 @@ def test_field_display_options():
             line.editingFinished.emit()
             assert md["graphics"][1] == {"name": "heat_flux", "field": "heat_flux",
                                          "cut": [[0.05, 0.0], [0.05, 0.1]]}
-            # the graphic node: the same view; the cut line removed with the panel button
-            win.select(("models", 0, "graphics", 0))
-            assert "cut" in plotter.actors and p.findChild(QLineEdit, "graphic_name").text() == "T"
+            # the field node again: the same view; the cut line removed with the panel button
+            win.select((E.RESULTS, "heat", "T"))
+            assert "cut" in plotter.actors
             win.viewer.cutCleared.emit()
             assert "cut" not in md["graphics"][0] and "cut" not in plotter.actors
             assert not win.viewer.cut_panel.isVisibleTo(win.viewer)
@@ -415,8 +424,8 @@ def test_field_display_options():
             md = win.model["models"][0]
             assert win.model["models"][0]["graphics"][0]["cut"] == [[0.0, 0.05], [0.1, 0.05]]
             # a second graphic of T, renamed, with bands
-            win.select(("models", 0, "graphics"))
-            win._panel_action("add_graphic")
+            win.select((E.RESULTS, "heat", "T"))
+            win._panel_action("cmd:add_graphic")
             gp = win.current_path()
             assert gp == ("models", 0, "graphics", 2)
             name = p.findChild(QLineEdit, "graphic_name")
