@@ -59,7 +59,8 @@ Graphics of expressions
 
 The field of a graphic may also be a GWFL **expression** of the variables and
 of the macros of the model (its *Expression*, under its field): ``Grad_u``,
-``Norm(Grad_T)``, ``sigma(1,1)`` (a component of the stress), ``Dot_T``...
+``Norm(Grad_T)``, ``sigma(1,1)`` (a component of the stress), ``Dot_T``...;
+the field is named by the expression (in the legend, in the lists of fields).
 It is computed from the results, without solving again: at each saved time
 (with each |vtu| file, and at the times of the scalar results), the solve
 saves the **state** of the model (its time, its variables and the data of
@@ -83,8 +84,9 @@ Lab without saved states have to be computed again.
 Plots
 ^^^^^
 
-A model may have **plots** (its *Plots* node: *Add a plot*, then *Add a
-curve*): 1D graphs of curves computed with the solution, each curve a scalar
+A model may have **plots** (*Add a plot* on the model or on its node in the
+*Results*, then *Add a curve*), shown in the *Results* with its fields and
+its graphics (grayed while not computed): 1D graphs of curves computed with the solution, each curve a scalar
 GWFL expression (a variable, a macro of the modules, ``von_mises``,
 ``Norm(J_field)``, ``u(2)``, ``T - 20``, its gradient...). The abscissa of a
 plot is
@@ -104,12 +106,11 @@ expression interpolated at the points of the mesh with
 ``md.interpolation(expr, points, mesh)``), and stored in the results
 (``plots`` of the model in ``results.json``). A plot or an integrated
 quantity added or changed after the solve is computed again from the saved
-states (see below), at every saved time, without solving again; the results
-stay up to date. In the *Results*, each plot of a model is a node
-(*profile (plot)*): selecting it shows the plot in place of the view, its
-curves of different colors with their legend (in the corner the curves
-leave free), its form being that of the plot (selecting the plot in the
-model shows it too); **CSV…** saves the values of the curves (curve, abscissa,
+states (see above), at every saved time, without solving again; the results
+stay up to date. Selecting a plot (*profile (plot along a line)*) shows it
+in place of the view, its curves of different colors with their legend (in
+the corner the curves leave free), its form being that of the plot (its
+curves are its nodes); **CSV…** saves the values of the curves (curve, abscissa,
 value; empty outside the domain). The examples ``plate_heating.json`` (the
 temperature across the plate at four times, and in time at three places) and
 ``busbar_joule.json`` (the temperature along the axis, interrupted by the

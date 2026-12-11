@@ -14,7 +14,8 @@ The window has four parts:
 * the **model tree** (left) shows every part of the model, in the order of
   the file: Parameters, Materials, Geometries (with their shapes and
   selections), Meshes, Fields, Models (with their Variables, Modules, Terms,
-  Conditions, Solver, Outputs, Plots), Solvers, then Results. A node with a
+  Conditions, Solver, Outputs), Solvers, then Results (with the graphics and
+  the plots of the models). A node with a
   problem carries a warning icon; its message is in the tooltip and in the
   *Problems* tab;
 * the **properties** form (middle) of the selected node. It is built from the

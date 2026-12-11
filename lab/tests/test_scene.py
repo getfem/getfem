@@ -489,20 +489,20 @@ def test_graphic_of_an_expression():
             expr = win.props.findChild(QLineEdit, "graphic_expr")
             expr.setText("Grad_T")
             expr.editingFinished.emit()
-            assert win.model["models"][0]["graphics"][0] == {"name": "T2", "field": "T2", "expr": "Grad_T"}
+            assert win.model["models"][0]["graphics"][0] == {"name": "T2", "field": "Grad_T", "expr": "Grad_T"}
             wait(lambda: not win.post.running)
-            assert win.result_fields["heat"]["T2"] == 3 and not win.results_stale
-            assert win.current_path() == gp and "heat: T2" in win.viewer.status.text()
+            assert win.result_fields["heat"]["Grad_T"] == 3 and not win.results_stale
+            assert win.current_path() == gp and "heat: Grad_T" in win.viewer.status.text()
             win._time_changed(2)
             assert "t = 10" in win.viewer.status.text()
             expr = win.props.findChild(QLineEdit, "graphic_expr")
             expr.setText("Grad_X")
             expr.editingFinished.emit()
             wait(lambda: not win.post.running)
-            assert "Grad_X: Unknown variable" in win.viewer.status.text() and "T2" not in win.result_fields["heat"]
+            assert "Grad_X: Unknown variable" in win.viewer.status.text() and "Grad_X" not in win.result_fields["heat"]
             win.undo()
             wait(lambda: not win.post.running)
-            assert win.result_fields["heat"]["T2"] == 3
+            assert win.result_fields["heat"]["Grad_T"] == 3
             # an integrated quantity added, a plot removed: computed again, not solving again
             win.select(("models", 0, "outputs"))
             win._panel_action("add_quantity")
@@ -510,8 +510,9 @@ def test_graphic_of_an_expression():
             md["outputs"][-1]["expr"] = "2"
             win._changed()
             plot = md["plots"][0]["name"]
-            del md["plots"][0]
-            win._changed()
+            win.select(("models", 0, "plots", 0))
+            win._panel_action("remove")
+            assert win.current_path() == (E.RESULTS, "heat")
             assert not win.results_stale
             wait(lambda: not win.post.running)
             mr = win.results["models"]["heat"]

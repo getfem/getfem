@@ -91,15 +91,19 @@ def test_validation_and_editing():
                  "points: ", "point: a point of 2 coordinates", "at: point, integral, average expected",
                  "unknown selection 'nowhere'", "name 'profile' used more than once", "type: line, time"):
         assert any(text in e for e in errors), (text, errors)
+    # in the results (computed from them): "profile" computed, "probe" not yet
     root = E.tree(m, {"heat": ["T"]}, True, {"heat": ["profile"]})
-    plots = E.find_node(root, ("models", 0, "plots"))
-    assert [c.label for c in plots.children] == ["profile (along a line)", "probe (in time)"]
-    assert [c.label for c in plots.children[1].children] == ["center at [0.5, 0.5]", "T (average on all)",
-                                                             "T (integral on xmax)"]
-    assert E.find_node(root, (E.RESULTS, "heat", "plots", "profile")).kind == "result_plot"
+    assert E.find_node(root, ("models", 0, "plots")) is None
+    plots = [c for c in E.find_node(root, (E.RESULTS, "heat")).children if c.path[2:3] == ("plots",)]
+    assert [c.label for c in plots] == ["profile (plot along a line)", "probe (plot in time)"]
+    assert [c.kind for c in plots] == ["plot", "plot_pending"]
+    assert [c.label for c in plots[1].children] == ["center at [0.5, 0.5]", "T (average on all)",
+                                                    "T (integral on xmax)"]
+    assert [c.path for c in E.tree(m).children[-1].children[0].children] == [("models", 0, "plots", 0),
+                                                                             ("models", 0, "plots", 1)]
     assert [f.label for f in E.fields(m, ("models", 0, "plots", 0, "curves", 0))] == \
         ["Label", "Expression (GWFL)", "From A", "To B", "Number of points", "Times"]
-    path = E.do_action(m, ("models", 0, "plots"), "add_plot")
+    path = E.do_action(m, ("models", 0), "add_plot")
     new = E.get_at(m, path)
     assert new["name"] == "plot" and new["curves"] == [
         {"label": "", "expr": "T", "from": [0.0, 0.5], "to": [1.0, 0.5], "points": M.PLOT_POINTS, "times": "last"}]
@@ -120,7 +124,8 @@ def test_validation_and_editing():
     assert [f.label for f in E.fields(m, path + ("curves", 0))][-2:] == ["Value", "Selection"]
     assert M.validate(m) == []
     assert ("add_curve", "Add a curve") in E.actions(m, path)
-    assert ("add_plot", "Add a plot") in E.actions(m, ("models", 0, "plots"))
+    assert ("add_plot", "Add a plot") in E.actions(m, ("models", 0))
+    assert E.do_action(m, path, "remove") == (E.RESULTS, "heat")
 
 
 def test_stationary():

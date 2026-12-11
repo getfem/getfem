@@ -63,12 +63,13 @@ def test_stationary():
         assert r.ok, r.stderr
         state = np.load(wd / (r.results["models"]["heat"]["vtu"][:-4] + ".npz"))
         assert {"T", "__t", "__dt"} <= set(state.files)
-        proc, (out,) = _post(wd, "heat", {"g": "Grad_T", "n": "Norm(Grad_T)"}, r.results)
-        assert proc.returncode == 0 and "post-processed: g, n" in proc.stdout, proc.stderr
+        proc, (out,) = _post(wd, "heat", {"g": "Grad_T", "Norm(Grad_T)": "Norm(Grad_T)"}, r.results)
+        assert proc.returncode == 0 and "post-processed: g, Norm(Grad_T)" in proc.stdout, proc.stderr
         a = _arrays(out)
         # (discontinuous fields at the nodes of the VTU file: the value in one of the elements)
-        gap = np.abs(np.linalg.norm(a["g"], axis=1) - a["n"]) / a["n"].max()
-        assert a["g"].shape[1] == 3 and a["n"].max() > 0 and np.median(gap) < 1e-5
+        n = a["Norm(Grad_T)"]          # (an expression for a name: the arrays of VTK take it)
+        gap = np.abs(np.linalg.norm(a["g"], axis=1) - n) / n.max()
+        assert a["g"].shape[1] == 3 and n.max() > 0 and np.median(gap) < 1e-5
         # an expression GWFL does not know: an error, nothing written
         out.unlink()
         proc, (out,) = _post(wd, "heat", {"x": "Grad_X"}, r.results)
@@ -150,24 +151,24 @@ def test_graphics_of_expressions():
     gp = E.do_action(model, ("models", 0), "add_graphic")
     g = E.get_at(model, gp)
     assert g == {"name": "T2", "field": "T"}            # (another view of T: a node of its own)
-    E.set_graphic_expr(md, g, " Grad_T ", taken={"T": 1, "heat_flux": 3, "T2": 3})
-    assert g == {"name": "T2", "field": "T22", "expr": "Grad_T"} and E.derived_fields(md) == {"T22": "Grad_T"}
+    E.set_graphic_expr(md, g, " Grad_T(1) ")              # (the field: named by the expression)
+    assert g == {"name": "T2", "field": "Grad_T(1)", "expr": "Grad_T(1)"} and E.derived_fields(md) == {
+        "Grad_T(1)": "Grad_T(1)"}
     assert M.validate(model) == []
     # in the tree: a graphic, pending until its field is computed; not a field node
     assert E.find_node(E.tree(model, {"heat": ["T", "heat_flux"]}), gp).kind == "graphic_pending"
-    root = E.tree(model, {"heat": ["T", "heat_flux", "T22"]})
-    assert E.find_node(root, gp).kind == "graphic" and E.find_node(root, (E.RESULTS, "heat", "T22")) is None
+    root = E.tree(model, {"heat": ["T", "heat_flux", "Grad_T(1)"]})
+    assert E.find_node(root, gp).kind == "graphic" and E.find_node(root, (E.RESULTS, "heat", "Grad_T(1)")) is None
+    assert E.find_node(root, gp).label == "T2 (Grad_T(1))"
     E.set_graphic(g, {"field": "T"})                     # another field: no longer an expression
     assert g == {"name": "T2", "field": "T"}
     E.set_graphic_expr(md, g, "Norm(Grad_T)")
     E.set_graphic_expr(md, g, "")
     assert g == {"name": "T2", "field": "T"}
     bad = copy.deepcopy(model)
-    bad["models"][0]["graphics"] = [{"name": "a", "field": "x", "expr": "1"}, {"name": "b", "field": "x", "expr": "2"},
-                                    {"name": "c", "field": "T", "expr": " "}]
+    bad["models"][0]["graphics"] = [{"name": "a", "field": "x", "expr": "1"}, {"name": "c", "field": "T", "expr": " "}]
     errors = M.validate(bad)
-    assert any("computed by several graphics" in e for e in errors) and any(".expr" in e for e in errors)
-
+    assert any("graphics[0].field: the expression expected" in e for e in errors) and any(".expr" in e for e in errors)
 
 if __name__ == "__main__":
     for name, f in list(globals().items()):

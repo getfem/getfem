@@ -577,18 +577,23 @@ def _model_node(model: dict, k: int, md: dict) -> Node:
     for i, q in enumerate(md.get("outputs", [])):
         outs.children.append(Node(path + ("outputs", i), q.get("name", "?"), "quantity"))
     node.children.append(outs)
-    plots = Node(path + ("plots",), "Plots", "plots")
+    return node
+
+
+def _plot_nodes(path: Path, md: dict, computed) -> list[Node]:
+    """The plots of a model (in the results): "plot_pending" if not computed."""
+    out = []
     for i, p in enumerate(md.get("plots", [])):
         if not isinstance(p, dict):
             continue
-        pn = Node(path + ("plots", i), f"{p.get('name', '?')} ({'in time' if p.get('type') == 'time' else 'along a line'})",
-                  "plot")
+        kind = "plot" if p.get("name") in computed else "plot_pending"
+        pn = Node(path + ("plots", i), f"{p.get('name', '?')} (plot "
+                  f"{'in time' if p.get('type') == 'time' else 'along a line'})", kind)
         for j, cv in enumerate(p.get("curves", [])):
             if isinstance(cv, dict):
                 pn.children.append(Node(path + ("plots", i, "curves", j), curve_label(p, cv), "plot_curve"))
-        plots.children.append(pn)
-    node.children.append(plots)
-    return node
+        out.append(pn)
+    return out
 
 
 def graphic_label(g: dict) -> str:
@@ -680,11 +685,13 @@ def tree(model: dict, result_fields: dict | None = None, has_results: bool = Fal
                                      f"{', '.join(s.get('steps', []))})", "global_solver"))
     root.children.append(solvers)
 
-    # The graphics (display settings, stored in the models) are shown in the
-    # results; "graphic_pending": its field is not in the results (yet).
+    # The graphics (display settings) and the plots (computed from the results),
+    # stored in the models, are shown in the results; "graphic_pending": its
+    # field is not in the results (yet); "plot_pending": not computed (yet).
     result_fields = result_fields or {}
     index = {md.get("name"): k for k, md in enumerate(model.get("models", []))}
-    with_graphics = [n for n, k in index.items() if model["models"][k].get("graphics")]
+    with_graphics = [n for n, k in index.items()
+                     if model["models"][k].get("graphics") or model["models"][k].get("plots")]
     if has_results or result_fields or with_graphics:
         res = Node((RESULTS,), "Results", "results")
         for mname in list(result_fields) + [n for n in with_graphics if n not in result_fields]:
@@ -699,8 +706,8 @@ def tree(model: dict, result_fields: dict | None = None, has_results: bool = Fal
                 if g.get("expr") or not (g.get("name") == g.get("field") and g.get("name") in names):
                     kind = "graphic" if g.get("field") in names else "graphic_pending"
                     mn.children.append(Node(("models", k, "graphics", i), graphic_label(g), kind))
-            for name in (result_plots or {}).get(mname, []):
-                mn.children.append(Node((RESULTS, mname, "plots", name), f"{name} (plot)", "result_plot"))
+            if k is not None:
+                mn.children += _plot_nodes(("models", k), model["models"][k], (result_plots or {}).get(mname, []))
             res.children.append(mn)
         root.children.append(res)
     return root
@@ -3440,6 +3447,7 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out += [("add_variable", "Add a variable"), ("add_module", "Add a module…"),
                 ("add_term", "Add a term"), ("add_condition", "Add a condition"),
                 ("add_quantity", "Add an integrated quantity"), ("add_graphic", "Add a graphic"),
+                ("add_plot", "Add a plot"),
                 ("add_local_parameter", "Add a parameter"), ("add_local_field", "Add a field"),
                 ("add_import", "Import a variable of another model")]
         if model.get("models"):
@@ -3468,8 +3476,6 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out.append(("add_condition", "Add a condition"))
     elif rest == ("outputs",):
         out.append(("add_quantity", "Add an integrated quantity"))
-    elif rest == ("plots",):
-        out.append(("add_plot", "Add a plot"))
     elif rest[:1] == ("plots",) and len(rest) == 2:
         out += [("add_curve", "Add a curve"), ("remove", "Remove")]
     elif rest[:1] == ("plots",) and len(rest) == 4:
@@ -3715,9 +3721,9 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         if key == "sizes":
             mesh.pop("growth", None)
         return path[:2]
-    if action == "remove" and md is not None and path[2:3] == ("graphics",) and len(path) == 4:
-        del md["graphics"][path[3]]
-        return (RESULTS, md.get("name"))     # (the graphics are shown in the results)
+    if action == "remove" and md is not None and path[2:3] in (("graphics",), ("plots",)) and len(path) == 4:
+        del md[path[2]][path[3]]
+        return (RESULTS, md.get("name"))     # (the graphics and the plots are shown in the results)
     if action == "remove":
         parent = get_at(model, path[:-1])
         if isinstance(parent, list):
@@ -4026,20 +4032,16 @@ def add_graphic(md: dict, field: str | None, base: Path = (), new_view: bool = F
     return base + ("graphics", len(graphics) - 1)
 
 
-def set_graphic_expr(md: dict, graphic: dict, expr: str, taken=()) -> None:
+def set_graphic_expr(md: dict, graphic: dict, expr: str) -> None:
     """A graphic of a GWFL expression (a field computed from the saved states
-    of the results, named after the graphic, other than the names taken), or
-    (empty) of a result field again."""
-    expr = expr.strip()
+    of the results, named by the expression), or (empty) of a result field
+    again."""
+    expr = " ".join(expr.split())
     if not expr:
         if graphic.pop("expr", None) is not None:
             graphic["field"] = default_graphic_field(md)
         return
-    if "expr" not in graphic:
-        used = set(taken) | {v.get("name") for v in md.get("variables", [])} | \
-            {g.get("field") for g in md.get("graphics", []) if g is not graphic}
-        graphic["field"] = unique_name(re.sub(r"\W+", "_", graphic.get("name", "")).strip("_") or "field", used)
-    graphic["expr"] = expr
+    graphic["expr"] = graphic["field"] = expr
 
 
 def derived_fields(md: dict) -> dict[str, str]:

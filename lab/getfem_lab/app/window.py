@@ -451,10 +451,10 @@ class MainWindow(QMainWindow):
             if errs:
                 item.setIcon(0, warn)
                 item.setToolTip(0, "\n".join(errs))
-            elif node.kind == "graphic_pending":
+            elif node.kind in ("graphic_pending", "plot_pending"):
                 item.setForeground(0, self.palette().brush(QPalette.ColorGroup.Disabled,
                                                            QPalette.ColorRole.Text))
-                item.setToolTip(0, "No results for this graphic yet (Compute, F8)")
+                item.setToolTip(0, "Not computed yet (Compute, F8)")
             (parent.addChild(item) if parent is not None else self.tree.addTopLevelItem(item))
             items[node.path] = item
             for c in node.children:
@@ -567,9 +567,6 @@ class MainWindow(QMainWindow):
             return
         if getattr(self, "_focus_piece", None) is not None and self._focus_piece[:len(path)] != path:
             self._focus_piece = None
-        if path[:1] == (E.RESULTS,) and len(path) == 4 and path[2] == "plots":
-            self._show_result_plot(path[1], path[3])
-            return
         self._show_view()
         if path[:1] == (E.RESULTS,):
             self._show_result_node(path)
@@ -589,6 +586,10 @@ class MainWindow(QMainWindow):
             if (self.results or {}).get("models", {}).get(md["name"], {}).get("plots", {}).get(p.get("name")):
                 self._show_plot(md["name"], p["name"])         # (its results, if computed)
                 return
+            self.viewer.show_message(f"Plot {p.get('name')!r}: " + (
+                "no results yet (Compute, F8)" if self.results is None else
+                "computing..." if self.post.running else "not computed"))
+            return
         self.update_view()
 
     def result_plots(self) -> dict:
@@ -609,21 +610,6 @@ class MainWindow(QMainWindow):
         """The view back (a plot was shown)."""
         if self.view_stack.currentWidget() is not self.viewer:
             self.view_stack.setCurrentWidget(self.viewer)
-
-    def _show_result_plot(self, mname, pname):
-        """A plot of the results: its curves; the form: its definition, to edit."""
-        md = M.model_by_name(self.model, mname)
-        k = self.model["models"].index(md) if md else None
-        i = next((j for j, p in enumerate((md or {}).get("plots", [])) if p.get("name") == pname), None)
-        if i is not None:
-            path = ("models", k, "plots", i)
-            self.props.show_node(self.model, f"Plot {pname}", path, E.fields(self.model, path), self.errors,
-                                 self.node_errors.get(path, []), self._node_actions(path),
-                                 Path(self.model.get("_source_dir", ".")))
-            self._panel_fields = E.fields(self.model, path)
-        if not self._show_plot(mname, pname):
-            self._show_view()
-            self.viewer.show_message(f"Plot {pname!r}: no curve computed")
 
     def _show_result_node(self, path):
         """A result node: the summary of all the models or of one, or a field,
@@ -872,7 +858,7 @@ class MainWindow(QMainWindow):
         self._layers_before = len(graphic.get("layers", []))
         if "expr" in change:
             md = E.get_at(self.model, gpath[:2])
-            E.set_graphic_expr(md, graphic, change["expr"], taken=self.result_fields.get(md["name"], {}))
+            E.set_graphic_expr(md, graphic, change["expr"])
             change = {k: v for k, v in change.items() if k != "expr"} | {"field": graphic["field"]}
         E.set_graphic(graphic, change)
         if self.model == before:
@@ -1720,7 +1706,9 @@ class MainWindow(QMainWindow):
         """A model of the results, or one of its fields: add a graphic (of that field)."""
         if len(path) not in (2, 3) or M.model_by_name(self.model, path[1]) is None:
             return []
-        return [("cmd:add_graphic", "Add a graphic" if len(path) == 2 else "Add a graphic of this field")]
+        if len(path) == 2:
+            return [("cmd:add_graphic", "Add a graphic"), ("cmd:add_plot", "Add a plot")]
+        return [("cmd:add_graphic", "Add a graphic of this field")]
 
     def _add_graphic(self, path):
         """A new graphic of the model of a result node (of its field), selected."""
@@ -1822,6 +1810,10 @@ class MainWindow(QMainWindow):
             return
         if ident == "cmd:add_graphic":
             self._add_graphic(path)
+            return
+        if ident == "cmd:add_plot":         # (a plot of the model of a result node)
+            md = M.model_by_name(self.model, path[1])
+            self._run_action(("models", self.model["models"].index(md)), "add_plot")
             return
         if ident == "cmd:compute_solver":
             self.compute(E.get_at(self.model, path + ("name",)))
