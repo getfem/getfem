@@ -521,12 +521,22 @@ def test_section_scene():
     # the edges of the elements: on the cut face, their faces cut; on the boundary kept, their edges
     scene.show_field(pl, ds, "T", section=clip, edges=True)
     assert not pl.actors["field"].prop.show_edges
-    wire = np.asarray(pl.actors["edges"].mapper.dataset.points)
-    on = np.isclose(wire[:, 0], 0.3)
-    assert wire[:, 0].max() < 0.3 + 1e-6 and on.any() and (~on).any()
+    wire = pv.wrap(pl.actors["edges"].GetMapper().GetInput())        # (drawn where their faces are seen)
+    on = np.isclose(wire.points[:, 0], 0.3)
+    assert wire.points[:, 0].max() < 0.3 + 1e-6 and on.any() and (~on).any() and "tri0" in wire.point_data
+    tri = [wire.point_data[k] for k in ("tri0", "tri1", "tri2")]
+    face = np.all(np.isclose(tri[0], wire.points), axis=1) & (np.linalg.norm(tri[1] - tri[0], axis=1) < 0.05)
+    # (the cut face: a small triangle along x)
+    n = np.cross(tri[1][face] - tri[0][face], tri[2][face] - tri[0][face])
+    assert face.sum() > 50 and np.all(n[:, 0] > 0) and np.allclose(n[:, 1:], 0, atol=1e-6)
+    side = (wire.points[:, 0] - 0.3)[~face]                      # the boundary: its own faces, cut
+    assert np.isclose(side.max(), 0, atol=1e-6) and side.min() < -0.25
+    assert len(np.unique(wire.points[~face], axis=0)) < (~face).sum()       # (a point per segment)
+    assert pl.actors["section_outline"].mapper.dataset.points[:, 0].min() > 0.3 - 1e-6   # (the part removed)
     two = dict(clip, mode="slice", origin=[0.5, 0.5, 0.5], count=2)
     scene.show_field(pl, ds, "T", section=two, edges=True)
     assert np.allclose(np.unique(np.round(pl.actors["edges"].mapper.dataset.points[:, 0], 9)), [0.25, 0.75])
+    assert pl.actors["section_outline"].mapper.dataset.points[:, 0].min() < 1e-6        # (the whole shape)
     scene.show_field(pl, ds, "T", section=dict(clip, normal=[-1, 0, 0]))
     assert np.isclose(pl.actors["field"].mapper.dataset.bounds[0], 0.3)
     scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", normal=[1, 1, 0]))

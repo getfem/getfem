@@ -512,6 +512,12 @@ def add_edges(plotter, ds: pv.DataSet, level: int = CURVED, name: str = "edges",
     if wire is None:
         return plotter.add_mesh(_wire(ds, level), color=color, opacity=opacity, line_width=line_width,
                                 lighting=False, name=name)
+    return add_facing(plotter, wire, name, color, opacity, line_width)
+
+
+def add_facing(plotter, wire: pv.PolyData, name: str = "edges", color=EDGES, opacity: float = 1.0,
+               line_width: float = 1):
+    """Lines with their triangles (as facing_wire), drawn where these face the camera."""
     from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
     mapper = vtkPolyDataMapper()                 # (that of OpenGL: its vertex attributes)
     mapper.SetInputData(wire)
@@ -712,7 +718,9 @@ def section_edges(ds: pv.DataSet, shown: pv.DataSet, section: dict, level: int =
     """The edges of the elements on a section of ds (see sectioned), on
     `shown` (ds deformed, the same points): the lines where the plane cuts
     the faces of the elements and, for a clip, the edges of the boundary on
-    the part kept (not those of the subdivisions of the cells)."""
+    the part kept (not those of the subdivisions of the cells). For a clip,
+    with their triangles (as facing_wire, see add_facing): the lines of the
+    cut face facing as its normal, those of the boundary as their faces."""
     slice_ = section.get("mode") == "slice"
     cut = shown.copy()
     cut.point_data["_side"] = _side(ds.points, section)
@@ -720,9 +728,38 @@ def section_edges(ds: pv.DataSet, shown: pv.DataSet, section: dict, level: int =
     lines = faces.contour(isosurfaces=_slice_levels(ds, section)[0] if slice_ else [0.0], scalars="_side")
     if slice_:
         return lines
-    wire = _wire(shown, level)
-    wire.point_data["_side"] = _side(_wire(ds, level).points, section)       # (the same points, undeformed)
-    return lines.merge(wire.clip_scalar(scalars="_side", value=0.0, invert=True))
+    wire, ref = facing_wire(shown, level), facing_wire(ds, level)
+    if wire is None or ref is None or wire.n_points != ref.n_points:
+        wire, ref = _wire(shown, level), _wire(ds, level)
+        wire.point_data["_side"] = _side(ref.points, section)       # (the same points, undeformed)
+        return lines.merge(wire.clip_scalar(scalars="_side", value=0.0, invert=True))
+    # each segment of the facing wire: its 2 points and its triangle; clipped here, as the filters
+    # of VTK merge the points (and so the triangles); not the inner edges (no triangle: cut, they show)
+    P = np.asarray(wire.points, float).reshape(-1, 2, 3)
+    side = _side(ref.points, section).reshape(-1, 2)
+    tri = [np.asarray(wire.point_data[k])[0::2] for k in ("tri0", "tri1", "tri2")]
+    keep = (side.min(axis=1) <= 0) & ~np.all(tri[0] == tri[1], axis=1)
+    P, side, tri = P[keep], side[keep], [t[keep] for t in tri]
+    for j in (0, 1):                        # the end beyond the plane: moved onto it
+        out = side[:, j] > 0
+        t = side[out, j] / (side[out, j] - side[out, 1 - j])
+        P[out, j] += t[:, None] * (P[out, 1 - j] - P[out, j])
+    k = len(P)
+    kept = pv.PolyData(P.reshape(-1, 3), lines=np.hstack([np.full((k, 1), 2), np.arange(2 * k).reshape(k, 2)]).ravel())
+    for name, t in zip(("tri0", "tri1", "tri2"), tri):
+        kept.point_data[name] = np.repeat(t, 2, axis=0).astype(np.float32)
+    # the lines of the cut face: a triangle turned as the normal
+    lines = pv.PolyData(lines.points, lines=lines.lines)
+    n = np.asarray(section["normal"], float)
+    n /= np.linalg.norm(n)
+    e1 = np.eye(3)[np.argmin(np.abs(n))]
+    e1 = e1 - (e1 @ n) * n
+    e1 /= np.linalg.norm(e1)
+    h = 0.01 * size(ds)
+    p = np.asarray(lines.points, float)
+    for name, q in (("tri0", p), ("tri1", p + h * e1), ("tri2", p + h * np.cross(n, e1))):
+        lines.point_data[name] = q.astype(np.float32)
+    return lines.merge(kept, merge_points=False)
 
 
 def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.DataSet:
@@ -833,7 +870,8 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     subdivisions of quadratic elements (see surface); layers: drawn over
     the field (see add_layers); axes: the coordinate axes, graduated;
     section: a 3D field cut by a plane (see sectioned), the outline of the
-    whole shape kept (and its surface, faint, around a slice)."""
+    part removed by a clip, of the whole shape and its surface, faint,
+    around a slice."""
     clear(plotter)
     whole, planar, around = ds, is_planar(ds), None
     if section and not planar and not is_curve(ds):
@@ -842,11 +880,17 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
             ds = part
             around, _ = _with_values(whole, name, component, warp, scale)
             if edges:                       # (the elements, not their subdivisions)
-                plotter.add_mesh(section_edges(whole, around, section, level), color=EDGES, line_width=1,
-                                 lighting=False, name="edges")
+                wire = section_edges(whole, around, section, level)
+                if "tri0" in wire.point_data:
+                    add_facing(plotter, wire, color=EDGES, line_width=1)
+                else:
+                    plotter.add_mesh(wire, color=EDGES, line_width=1, lighting=False, name="edges")
                 edges = False
-            plotter.add_mesh(_outline(around, level), color="#7d8690", line_width=1, lighting=False,
-                             name="section_outline")
+            outline = _outline(around, level)
+            if section.get("mode") != "slice":  # (that of the part removed: on the part kept, behind
+                outline.point_data["_side"] = _side(outline.points, section)     # its faces, it shows)
+                outline = outline.clip_scalar(scalars="_side", value=0.0, invert=False)
+            plotter.add_mesh(outline, color="#7d8690", line_width=1, lighting=False, name="section_outline")
             if section.get("mode") == "slice":
                 plotter.add_mesh(surface(around, level), color="#b8c2cc", opacity=0.15, lighting=True,
                                  name="section_around")
