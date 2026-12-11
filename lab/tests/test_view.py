@@ -496,7 +496,8 @@ def test_section_validation():
     for bad in ({"mode": "cut", "origin": [0, 0, 0], "normal": [1, 0, 0]},
                 {"mode": "clip", "origin": [0, 0], "normal": [1, 0, 0]},
                 {"mode": "clip", "origin": [0, 0, 0], "normal": [0, 0, 0]},
-                {"mode": "clip", "origin": [0, 0, 0], "normal": [1, 0, 0], "other": 1}):
+                {"mode": "clip", "origin": [0, 0, 0], "normal": [1, 0, 0], "other": 1},
+                {"mode": "slice", "origin": [0, 0, 0], "normal": [1, 0, 0], "count": 0}):
         g["section"] = bad
         assert [e for e in M.validate(m) if "graphics[0].section" in e], bad
 
@@ -524,6 +525,16 @@ def test_section_scene():
     p = np.asarray(cut.points)
     assert cut.n_cells and np.allclose(p[:, 0] + p[:, 1], 0.8)
     assert np.allclose(cut.point_data["_shown"], p[:, 0]) and "section_around" in pl.actors
+    ds.point_data["J"] = np.tile([0.0, 0.0, 1.0], (ds.n_points, 1))
+    scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", normal=[1, 1, 1]), arrows="J")
+    arrows = pl.actors["arrows"].mapper.dataset.n_points          # (oblique: a grid in the plane)
+    scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", normal=[0, 0, 1]), arrows="J")
+    one = pl.actors["arrows"].mapper.dataset.n_points
+    assert 0.5 * arrows < one < 2 * arrows
+    scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", origin=[0.5, 0.5, 0.5], count=4), arrows="J")
+    p = np.asarray(pl.actors["field"].mapper.dataset.points)
+    assert np.allclose(np.unique(np.round(p[:, 0], 9)), [0.125, 0.375, 0.625, 0.875])   # (x: 0 to 1)
+    assert 3.5 * one < pl.actors["arrows"].mapper.dataset.n_points < 4.5 * one
     scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", origin=[5, 0, 0]))
     assert pl.actors["field"].mapper.dataset.n_cells == ds.n_cells and "section_note" in pl.actors
     ds.point_data["u"] = np.c_[np.ones(ds.n_points), np.zeros((ds.n_points, 2))]
@@ -597,6 +608,18 @@ def test_section_viewer():
             assert s["origin"] == [0.2, 0.0, 0.0] and np.allclose(s["normal"], [2 ** -0.5, 2 ** -0.5, 0])
             v._section_dragged((0.0, 1.0, 0.0), (0.5, 0.7, 0.5))            # (the plane moved)
             assert emitted(sec) == {"mode": "clip", "origin": [0.5, 0.7, 0.5], "normal": [0.0, 1.0, 0.0]}
+            assert not v.section_count.isEnabled()
+            v.section_mode.setCurrentIndex(v.section_mode.findData("slice"))
+            v.section_mode.activated.emit(v.section_mode.currentIndex())
+            sec = emitted(sec)
+            assert sec["mode"] == "slice" and "count" not in sec
+            v.show_field(f3, "T", view={"section": sec})
+            assert v.section_count.isEnabled()
+            v.section_count.setValue(3)
+            sec = emitted(sec)
+            assert sec["count"] == 3
+            v.show_field(f3, "T", view={"section": sec})
+            assert v.section_count.value() == 3
             v.section_mode.setCurrentIndex(0)
             v.section_mode.activated.emit(0)
             assert emitted(sec) is None

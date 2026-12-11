@@ -38,6 +38,8 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QMenu, QSlider, QSpinBox, QToolButton, QVBoxLayout, QWidget)
 
+from .. import model as M
+
 
 def prepare_opengl() -> None:
     """Process-wide OpenGL settings, to be applied before any window exists.
@@ -1393,9 +1395,10 @@ class Viewer(QWidget):
     SECTION_STEPS = 200          # the positions of the slider
 
     def _build_section_bar(self, layout):
-        """The section of a 3D field by a plane: clip or slice, its normal
-        along an axis or inverted, its position (slider), its origin and
-        normal typed; the plane also moved in the view with the mouse."""
+        """The section of a 3D field by a plane: clip or slice (several
+        parallel slices), its normal along an axis or inverted, its position
+        (slider), its origin and normal typed; the plane also moved in the
+        view with the mouse."""
         self.section_bar = QWidget()
         row = QHBoxLayout(self.section_bar)
         row.setContentsMargins(4, 0, 4, 2)
@@ -1407,6 +1410,12 @@ class Viewer(QWidget):
             self.section_mode.addItem(text, None if text == "none" else text)
         self.section_mode.activated.connect(lambda _i: self._section_edited())
         row.addWidget(self.section_mode)
+        self.section_count = QSpinBox()
+        self.section_count.setObjectName("section_count")
+        self.section_count.setRange(1, M.SECTION_COUNT_MAX)
+        self.section_count.setToolTip("The number of parallel slices, evenly spaced across the field")
+        self.section_count.valueChanged.connect(lambda _v: self._section_edited())
+        row.addWidget(self.section_count)
         self.section_tools = []
         for k, axis in enumerate("XYZ"):
             b = QToolButton()
@@ -1464,6 +1473,10 @@ class Viewer(QWidget):
         self.section_mode.setCurrentIndex(max(self.section_mode.findData((section or {}).get("mode")), 0))
         for w in self.section_tools:
             w.setEnabled(section is not None)
+        self.section_count.setEnabled((section or {}).get("mode") == "slice")
+        self.section_count.blockSignals(True)
+        self.section_count.setValue((section or {}).get("count", 1))
+        self.section_count.blockSignals(False)
         self.section_slider.blockSignals(True)
         self.section_plane.setText("")
         if section:
@@ -1503,6 +1516,8 @@ class Viewer(QWidget):
                    "normal": old["normal"] if normal is None else normal}
             new = {"mode": mode, "origin": [float(f"{x:.6g}") for x in new["origin"]],
                    "normal": [float(f"{x:.6g}") for x in self._unit(new["normal"])]}
+            if mode == "slice" and self.section_count.value() > 1:
+                new["count"] = self.section_count.value()
         if new != self._section:
             QTimer.singleShot(0, lambda: self.sectionChanged.emit(new))   # (not within an event of VTK)
 

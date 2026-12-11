@@ -441,8 +441,10 @@ GRAPHIC_DEFAULTS = {"component": None, "warp": True, "scale": None, "isolines": 
                     "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "axes": False,
                     "layers": [], "section": None}
 # The section of a 3D field by a plane {"mode", "origin": [x, y, z], "normal": [nx, ny, nz]}: clip
-# (the part behind the plane, the normal pointing to the part removed) or slice (the section only)
+# (the part behind the plane, the normal pointing to the part removed) or slice (the section only;
+# "count": parallel planes evenly spaced across the domain, the middle one through the origin)
 SECTION_MODES = ("clip", "slice")
+SECTION_COUNT_MAX = 20
 # The layers of a graphic, drawn over its field: arrows of a vector field, isolines of a field (a
 # component or the magnitude of a vector); their settings and defaults
 LAYER_TYPES = {"arrows": {"field": None, "count": 24, "scale": 1.0, "color": "black"},
@@ -3290,10 +3292,14 @@ def _validate_section(sec, where: str, errors: list) -> None:
     def point(v):
         return isinstance(v, list) and len(v) == 3 and all(
             not isinstance(x, bool) and isinstance(x, (int, float)) for x in v)
+    count = sec.get("count", 1) if isinstance(sec, dict) else 1
     if not isinstance(sec, dict) or sec.get("mode") not in SECTION_MODES or not point(sec.get("origin")) \
-            or not point(sec.get("normal")) or not any(sec["normal"]) or set(sec) - {"mode", "origin", "normal"}:
+            or not point(sec.get("normal")) or not any(sec["normal"]) \
+            or set(sec) - {"mode", "origin", "normal", "count"} \
+            or isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= SECTION_COUNT_MAX:
         errors.append(f"{where}: {{\"mode\": {' or '.join(SECTION_MODES)}, \"origin\": [x, y, z], "
-                      f"\"normal\": [nx, ny, nz] (not zero)}} or null expected")
+                      f"\"normal\": [nx, ny, nz] (not zero), \"count\": 1 to {SECTION_COUNT_MAX} "
+                      f"(slices)}} or null expected")
 
 
 def convected(md: dict, mod: dict) -> bool:

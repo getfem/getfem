@@ -698,16 +698,23 @@ def _with_values(ds: pv.DataSet, name: str, component, warp, scale) -> tuple[pv.
 
 def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.DataSet:
     """The part of ds behind the plane of a section (clip: on the side
-    opposite to its normal) or its section by the plane (slice), the plane
-    in the undeformed configuration and the data interpolated; quadratic
-    cells first subdivided `level` times. None: ds."""
+    opposite to its normal) or its section by the plane (slice; "count"
+    parallel planes, evenly spaced across ds, the middle one through the
+    origin, their index in "_slice"), the plane in the undeformed
+    configuration and the data interpolated; quadratic cells first
+    subdivided `level` times. None: ds."""
     if not section:
         return ds
     origin, normal = (np.asarray(section[k], float) for k in ("origin", "normal"))
     src = ds.tessellate(max_n_subdivide=max(1, int(level))) if is_curved(ds) else ds.copy()
     src.point_data["_side"] = (np.asarray(src.points) - origin) @ normal
     if section.get("mode") == "slice":
-        part = src.contour(isosurfaces=[0.0], scalars="_side")
+        side, count = src.point_data["_side"], int(section.get("count", 1))
+        d = float(np.ptp(side)) / count or 1.0
+        mid = (count - 1) / 2
+        part = src.contour(isosurfaces=[(k - mid) * d for k in range(count)], scalars="_side")
+        if count > 1 and part.n_points:
+            part.point_data["_slice"] = np.rint(np.asarray(part.point_data["_side"]) / d + mid).astype(int)
     else:
         part = src.clip_scalar(scalars="_side", value=0.0, invert=True)
     for data in (part.point_data, src.point_data):
@@ -722,10 +729,33 @@ def isoline_levels(lo: float, hi: float, n: int) -> np.ndarray:
     return np.linspace(lo, hi, n + 2)[1:-1]
 
 
+def _grid_points(p: np.ndarray, step: float) -> np.ndarray:
+    """The points of a regular grid of step `step` covering the points p.
+    Along the axes, or in the plane of p if they are flat: along the
+    projection of the axis the most in the plane, and normal to it."""
+    c = p.mean(axis=0)
+    _, s, vt = np.linalg.svd(p - c, full_matrices=False)
+    if len(s) == 3 and s[2] <= 1e-6 * s[0]:
+        n = vt[2]
+        e1 = np.eye(3)[np.argmin(np.abs(n))]
+        e1 = e1 - (e1 @ n) * n
+        e1 /= np.linalg.norm(e1)
+        axes = np.array([e1, np.cross(n, e1)])
+    else:
+        axes = np.eye(3)
+    q = (p - c) @ axes.T
+    lo, hi = q.min(axis=0), q.max(axis=0)
+    dims = np.maximum(np.floor((hi - lo) / step).astype(int) + 1, 1)
+    start = lo + 0.5 * ((hi - lo) - (dims - 1) * step)
+    ticks = np.meshgrid(*(a + step * np.arange(d) for a, d in zip(start, dims)), indexing="ij")
+    return c + np.stack([t.ravel() for t in ticks], axis=1) @ axes
+
+
 def _arrows(shown: pv.DataSet, ds: pv.DataSet, field: str, count: int = 24,
             length: float = 1.0) -> pv.PolyData | None:
     """Arrows of a vector field at the points of a regular grid (about `count`
-    along the longest side) inside the shown domain; the longest one 0.9
+    along the longest side) inside the shown domain, in its plane if it is
+    flat (a 2D field, a slice; each slice of several); the longest one 0.9
     times the step of the grid times `length`."""
     if field not in ds.point_data and field not in ds.cell_data:
         return None
@@ -738,12 +768,11 @@ def _arrows(shown: pv.DataSet, ds: pv.DataSet, field: str, count: int = 24,
         vec = np.hstack([vec, np.zeros((len(vec), 3 - vec.shape[1]))])
     src.point_data["_vec"] = vec
     b = np.asarray(src.bounds, float)
-    lo, hi = b[0::2], b[1::2]
-    step = (hi - lo).max() / count
-    dims = [max(int(np.floor((h - l) / step)) + 1, 1) for l, h in zip(lo, hi)]
-    origin = lo + 0.5 * ((hi - lo) - (np.array(dims) - 1) * step)
-    grid = pv.ImageData(dimensions=dims, spacing=(step, step, step), origin=origin)
-    probe = grid.sample(src)
+    step = float(np.max(b[1::2] - b[0::2])) / count or 1.0
+    parts = [src] if "_slice" not in src.point_data else [
+        src.threshold((k - 0.5, k + 0.5), scalars="_slice") for k in np.unique(src.point_data["_slice"])]
+    points = np.vstack([_grid_points(np.asarray(part.points, float), step) for part in parts if part.n_points])
+    probe = pv.PolyData(points).sample(src)
     mask = np.asarray(probe.point_data["vtkValidPointMask"]).astype(bool)
     pts = pv.PolyData(np.asarray(probe.points)[mask])
     v = np.asarray(probe.point_data["_vec"])[mask]

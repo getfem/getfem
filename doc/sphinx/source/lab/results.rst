@@ -44,7 +44,9 @@ domain), and the values can be saved as a CSV file.
 A 3D field can be cut by a **section plane**, set in the **Section** bar
 under the view: *clip* shows the part behind the plane (the normal points
 to the part removed), the values on the cut face; *slice* shows the
-section only, in the faint surface of the whole shape. **X**, **Y**, **Z**
+section only, in the faint surface of the whole shape, or several parallel
+slices (their number next to the mode), evenly spaced across the field,
+the middle one through the plane. **X**, **Y**, **Z**
 turn the plane normal to an axis, **Invert** keeps the other side, the
 slider moves the plane along its normal, and a point of the plane and its
 normal can be typed. With **Plane** on, the plane is also shown in the
