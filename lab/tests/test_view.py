@@ -483,6 +483,126 @@ def test_layers_scene():
     assert lines.n_points and np.all(np.min(np.minimum(pts, 1 - pts), axis=1) < 1e-9)   # (on the faces)
 
 
+# ----------------------------------------------------------------------
+# The section of a 3D field
+# ----------------------------------------------------------------------
+
+
+def test_section_validation():
+    m = graphic([])
+    g = m["models"][0]["graphics"][0]
+    g["section"] = {"mode": "slice", "origin": [0, 0, 0.5], "normal": [0, 0, 1]}
+    assert M.validate(m) == []
+    for bad in ({"mode": "cut", "origin": [0, 0, 0], "normal": [1, 0, 0]},
+                {"mode": "clip", "origin": [0, 0], "normal": [1, 0, 0]},
+                {"mode": "clip", "origin": [0, 0, 0], "normal": [0, 0, 0]},
+                {"mode": "clip", "origin": [0, 0, 0], "normal": [1, 0, 0], "other": 1}):
+        g["section"] = bad
+        assert [e for e in M.validate(m) if "graphics[0].section" in e], bad
+
+
+def test_section_scene():
+    """Clip: the part on the side opposite to the normal, the outline of the
+    whole shape; slice: the plane only (the field interpolated on it), the
+    faint surface around; a plane outside the domain: the whole field, said
+    so; the plane in the undeformed configuration."""
+    if pv is None:
+        return
+    from getfem_lab.app import scene
+    ds = square(True)
+    pl = pv.Plotter(off_screen=True, window_size=(300, 200))
+    clip = {"mode": "clip", "origin": [0.3, 0.5, 0.5], "normal": [1, 0, 0]}
+    scene.show_field(pl, ds, "T", section=clip, axes=True)
+    part = pl.actors["field"].mapper.dataset
+    assert np.isclose(part.bounds[1], 0.3) and np.isclose(part.bounds[0], 0.0)
+    assert "section_outline" in pl.actors and "section_around" not in pl.actors
+    assert np.allclose(pl.renderer.cube_axes_actor.GetBounds()[:2], (0, 1))     # (the whole shape)
+    scene.show_field(pl, ds, "T", section=dict(clip, normal=[-1, 0, 0]))
+    assert np.isclose(pl.actors["field"].mapper.dataset.bounds[0], 0.3)
+    scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", normal=[1, 1, 0]))
+    cut = pl.actors["field"].mapper.dataset
+    p = np.asarray(cut.points)
+    assert cut.n_cells and np.allclose(p[:, 0] + p[:, 1], 0.8)
+    assert np.allclose(cut.point_data["_shown"], p[:, 0]) and "section_around" in pl.actors
+    scene.show_field(pl, ds, "T", section=dict(clip, mode="slice", origin=[5, 0, 0]))
+    assert pl.actors["field"].mapper.dataset.n_cells == ds.n_cells and "section_note" in pl.actors
+    ds.point_data["u"] = np.c_[np.ones(ds.n_points), np.zeros((ds.n_points, 2))]
+    scene.show_field(pl, ds, "T", warp="u", scale=1.0, section=clip)
+    assert np.isclose(pl.actors["field"].mapper.dataset.bounds[1], 1.3)        # (cut, then deformed)
+    pl.close()
+
+
+def test_section_viewer():
+    """The Section bar of a 3D field (not of a 2D one): a mode chosen, the
+    plane through the middle normal to x; X/Y/Z, Invert, the slider, typed:
+    the section emitted; the plane in the view, moved with the mouse."""
+    try:
+        from PySide6.QtWidgets import QApplication, QToolButton
+    except ImportError:
+        return
+    if pv is None:
+        return
+    os.environ.update(QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen"), GETFEM_LAB_NO_3D="",
+                      GETFEM_LAB_OFFSCREEN_3D="1")
+    from getfem_lab.app.viewer import Viewer
+    app = QApplication.instance() or QApplication([])
+    with tempfile.TemporaryDirectory() as tmp:
+        f3, f2 = Path(tmp) / "cube.vtu", Path(tmp) / "square.vtu"
+        square(True).save(str(f3))
+        square().save(str(f2))
+        v = Viewer()
+        try:
+            if v.plotter is None:
+                return
+            got = []
+            v.sectionChanged.connect(got.append)
+
+            def planes():
+                return len(getattr(v.plotter, "widgets", v.plotter).plane_widgets)
+
+            def emitted(section=None):
+                v.show_field(f3, "T", view={"section": section})
+                app.processEvents()
+                return got.pop() if got else "nothing"
+            v.show_field(f2, "T")
+            assert v.section_bar.isHidden()
+            v.show_field(f3, "T")
+            assert not v.section_bar.isHidden() and not v.section_slider.isEnabled()
+            assert planes() == 0
+            v.section_mode.setCurrentIndex(v.section_mode.findData("clip"))
+            v.section_mode.activated.emit(v.section_mode.currentIndex())
+            sec = emitted()
+            assert sec == {"mode": "clip", "origin": [0.5, 0.5, 0.5], "normal": [1.0, 0.0, 0.0]}
+            v.show_field(f3, "T", view={"section": sec})
+            assert v.section_slider.isEnabled() and v.section_slider.value() == v.SECTION_STEPS // 2
+            assert v.section_plane.text() == "0.5, 0.5, 0.5; 1, 0, 0"
+            assert planes() == 1
+            v.section_handle.setChecked(False)
+            assert planes() == 0
+            v.section_handle.setChecked(True)
+            assert planes() == 1
+            v.findChild(QToolButton, "section_z").click()
+            sec = emitted(sec)
+            assert sec["normal"] == [0.0, 0.0, 1.0] and sec["origin"] == [0.5, 0.5, 0.5]
+            v.show_field(f3, "T", view={"section": sec})
+            v.findChild(QToolButton, "section_invert").click()
+            assert emitted(sec)["normal"] == [0.0, 0.0, -1.0]
+            v.show_field(f3, "T", view={"section": sec})
+            v.section_slider.setValue(v.SECTION_STEPS // 4)
+            assert emitted(sec)["origin"] == [0.5, 0.5, 0.25]
+            v.show_field(f3, "T", view={"section": sec})
+            v.section_plane.setText("0.2, 0, 0; 1, 1, 0")
+            v.section_plane.editingFinished.emit()
+            s = emitted(sec)
+            assert s["origin"] == [0.2, 0.0, 0.0] and np.allclose(s["normal"], [2 ** -0.5, 2 ** -0.5, 0])
+            v._section_dragged((0.0, 1.0, 0.0), (0.5, 0.7, 0.5))            # (the plane moved)
+            assert emitted(sec) == {"mode": "clip", "origin": [0.5, 0.7, 0.5], "normal": [0.0, 1.0, 0.0]}
+            v.section_mode.setCurrentIndex(0)
+            v.section_mode.activated.emit(0)
+            assert emitted(sec) is None
+        finally:
+            v.close_plotter()
+
 def test_layers_panel():
     """The settings panel: a layer row each; Add arrows, Add isolines (of
     another field than the shown one), a setting changed, Remove: the

@@ -276,6 +276,7 @@ class Viewer(QWidget):
     dimensionEdited = Signal(str, int, str)   # a dimension of the polygon edited: kind, side or vertex, text
     dimensionsToggled = Signal(bool)      # the Dimensions button of the drawing bar
     timeChanged = Signal(int)             # the saved time shown (its index), by the time bar
+    sectionChanged = Signal(object)       # the section of a 3D field (model format) or None
 
     PICK_PIXELS = 7                       # click tolerance
     def __init__(self, parent=None):
@@ -345,6 +346,7 @@ class Viewer(QWidget):
         layout.addLayout(bar)
         self._build_draw_bar(layout)
         self._build_result_bar(layout)
+        self._build_section_bar(layout)
         self._build_time_bar(layout)
         self.edges = {"mesh": True, "field": False}   # element edges, per kind of display
         self._last = None
@@ -394,6 +396,7 @@ class Viewer(QWidget):
         if self._tool == "line":
             self.cut_button.setChecked(False)
         self.result_bar.hide()
+        self.section_bar.hide()
         self.set_times(None, 0)
         self._show_quality_controls(False)
         self.edges_button.setVisible(False)
@@ -1304,6 +1307,7 @@ class Viewer(QWidget):
                          reset=key != self._shown_key, level=self.curved_box.value(), **view)
         self._shown_key = key
         self.result_bar.setVisible(scene.is_planar(ds))
+        self._show_section(ds, view.get("section"))
         self._show_cut(ds, name, component, view.get("cut"))
         if self._tool == "line":
             self._show_grid(True)
@@ -1383,6 +1387,148 @@ class Viewer(QWidget):
             self.play_button.setChecked(False)
         else:
             self.time_slider.setValue(self.time_slider.value() + 1)
+
+    # -------------------------------------------------------------- results: section of a 3D field
+
+    SECTION_STEPS = 200          # the positions of the slider
+
+    def _build_section_bar(self, layout):
+        """The section of a 3D field by a plane: clip or slice, its normal
+        along an axis or inverted, its position (slider), its origin and
+        normal typed; the plane also moved in the view with the mouse."""
+        self.section_bar = QWidget()
+        row = QHBoxLayout(self.section_bar)
+        row.setContentsMargins(4, 0, 4, 2)
+        row.addWidget(QLabel("Section"))
+        self.section_mode = QComboBox()
+        self.section_mode.setObjectName("section_mode")
+        self.section_mode.setToolTip("clip: the part behind the plane; slice: the section only")
+        for text in ("none", "clip", "slice"):
+            self.section_mode.addItem(text, None if text == "none" else text)
+        self.section_mode.activated.connect(lambda _i: self._section_edited())
+        row.addWidget(self.section_mode)
+        self.section_tools = []
+        for k, axis in enumerate("XYZ"):
+            b = QToolButton()
+            b.setText(axis)
+            b.setObjectName(f"section_{axis.lower()}")
+            b.setToolTip(f"The plane normal to {axis.lower()}")
+            b.clicked.connect(lambda _c=False, k=k: self._section_edited(normal=np.eye(3)[k]))
+            row.addWidget(b)
+            self.section_tools.append(b)
+        b = QToolButton()
+        b.setText("Invert")
+        b.setObjectName("section_invert")
+        b.setToolTip("Keep the other side of the plane")
+        b.clicked.connect(lambda _c=False: self._section_edited(normal=-np.asarray(self._section["normal"])))
+        row.addWidget(b)
+        self.section_tools.append(b)
+        self.section_slider = QSlider(Qt.Orientation.Horizontal)
+        self.section_slider.setObjectName("section_position")
+        self.section_slider.setRange(0, self.SECTION_STEPS)
+        self.section_slider.setToolTip("The position of the plane along its normal")
+        self.section_slider.sliderReleased.connect(self._section_slid)
+        self.section_slider.valueChanged.connect(
+            lambda _v: None if self.section_slider.isSliderDown() else self._section_slid())
+        row.addWidget(self.section_slider, 1)
+        self.section_plane = QLineEdit()
+        self.section_plane.setObjectName("section_plane")
+        self.section_plane.setPlaceholderText("x, y, z; nx, ny, nz")
+        self.section_plane.setToolTip("A point of the plane; its normal")
+        self.section_plane.editingFinished.connect(self._section_typed)
+        row.addWidget(self.section_plane, 1)
+        self.section_handle = QToolButton()
+        self.section_handle.setText("Plane")
+        self.section_handle.setObjectName("section_handle")
+        self.section_handle.setCheckable(True)
+        self.section_handle.setChecked(True)
+        self.section_handle.setToolTip("The plane in the view, moved with the mouse: along its normal "
+                                       "(the plane or the arrow dragged), turned (the tip of the arrow)")
+        self.section_handle.toggled.connect(lambda _on: self.refresh())
+        row.addWidget(self.section_handle)
+        self.section_tools += [self.section_slider, self.section_plane, self.section_handle]
+        layout.addWidget(self.section_bar)
+        self.section_bar.hide()
+        self._section = None
+        self._section_box = np.zeros((2, 3))      # the bounds of the field: [lo, hi]
+
+    def _show_section(self, ds, section) -> None:
+        """The section bar of a 3D field set to its section; the plane in the view."""
+        from . import scene
+        if scene.is_planar(ds) or scene.is_curve(ds):
+            self.section_bar.hide()
+            return
+        self._section = section
+        self._section_box = np.asarray(ds.bounds, float).reshape(3, 2).T
+        self.section_bar.show()
+        self.section_mode.setCurrentIndex(max(self.section_mode.findData((section or {}).get("mode")), 0))
+        for w in self.section_tools:
+            w.setEnabled(section is not None)
+        self.section_slider.blockSignals(True)
+        self.section_plane.setText("")
+        if section:
+            lo, hi = self._section_range(section["normal"])
+            t = float(np.dot(section["origin"], self._unit(section["normal"])))
+            self.section_slider.setValue(round(self.SECTION_STEPS * (t - lo) / (hi - lo)) if hi > lo else 0)
+            self.section_plane.setText("; ".join(", ".join(f"{x:.6g}" for x in section[k])
+                                                 for k in ("origin", "normal")))
+        self.section_slider.blockSignals(False)
+        if section and self.section_handle.isChecked():
+            self.plotter.add_plane_widget(self._section_dragged, normal=section["normal"],
+                                          origin=section["origin"], bounds=ds.bounds, factor=1.1,
+                                          color=scene.CUT, implicit=True, test_callback=False,
+                                          interaction_event="end")
+
+    @staticmethod
+    def _unit(v) -> np.ndarray:
+        v = np.asarray(v, float)
+        return v / (np.linalg.norm(v) or 1.0)
+
+    def _section_range(self, normal) -> tuple[float, float]:
+        """The positions along the normal of the corners of the bounds of the field."""
+        lo, hi = self._section_box
+        corners = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)])
+        t = corners @ self._unit(normal)
+        return float(t.min()), float(t.max())
+
+    def _section_edited(self, origin=None, normal=None) -> None:
+        """A new section from the bar (the plane by default: through the
+        middle of the field, normal to x)."""
+        mode = self.section_mode.currentData()
+        if mode is None:
+            new = None
+        else:
+            old = self._section or {"origin": self._section_box.mean(axis=0), "normal": [1.0, 0.0, 0.0]}
+            new = {"mode": mode, "origin": old["origin"] if origin is None else origin,
+                   "normal": old["normal"] if normal is None else normal}
+            new = {"mode": mode, "origin": [float(f"{x:.6g}") for x in new["origin"]],
+                   "normal": [float(f"{x:.6g}") for x in self._unit(new["normal"])]}
+        if new != self._section:
+            QTimer.singleShot(0, lambda: self.sectionChanged.emit(new))   # (not within an event of VTK)
+
+    def _section_slid(self) -> None:
+        if not self._section:
+            return
+        n = self._unit(self._section["normal"])
+        lo, hi = self._section_range(n)
+        t = lo + (hi - lo) * self.section_slider.value() / self.SECTION_STEPS
+        o = np.asarray(self._section["origin"], float)
+        self._section_edited(origin=o + (t - o @ n) * n)
+
+    def _section_typed(self) -> None:
+        try:
+            o, n = ([float(x) for x in part.split(",")] for part in self.section_plane.text().split(";"))
+            if len(o) != 3 or len(n) != 3 or not any(n):
+                raise ValueError
+        except ValueError:
+            self.section_plane.setStyleSheet("background: #fde2e1;")
+            return
+        self.section_plane.setStyleSheet("")
+        self._section_edited(origin=o, normal=n)
+
+    def _section_dragged(self, normal, origin) -> None:
+        """The plane moved with the mouse."""
+        self._section_edited(origin=origin, normal=normal)
 
     def _build_result_bar(self, layout):
         self.result_bar = QWidget()

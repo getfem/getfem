@@ -427,6 +427,15 @@ def test_field_display_options():
             win.viewer.cutCleared.emit()
             assert "cut" not in md["graphics"][0] and "cut" not in plotter.actors
             assert not win.viewer.cut_panel.isVisibleTo(win.viewer)
+            # a section from the view: saved in the graphic (no section bar for a 2D field)
+            assert not win.viewer.section_bar.isVisibleTo(win.viewer)
+            sec = {"mode": "slice", "origin": [0.0, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}
+            win.viewer.sectionChanged.emit(sec)
+            assert md["graphics"][0]["section"] == sec
+            win.viewer.sectionChanged.emit(None)
+            assert "section" not in md["graphics"][0]
+            win.undo()
+            win.undo()
             win.undo()
             md = win.model["models"][0]
             assert win.model["models"][0]["graphics"][0]["cut"] == [[0.0, 0.05], [0.1, 0.05]]

@@ -186,7 +186,7 @@ Models
               the export (variables, module fields, fields), null for none
 - graphics  : saved views of the result fields, {"name", "field", and the
               display settings of GRAPHIC_DEFAULTS: component, warp, scale,
-              isolines, bands, cmap, range, arrows, cut; "expr": a GWFL
+              isolines, bands, cmap, range, arrows, cut, section; "expr": a GWFL
               expression, the field then computed from the saved states of
               the results, named by it, and shown in place of "field")
 Global solvers: {"name", "type": "sequence" | "staggered", "steps":
@@ -439,7 +439,10 @@ PROPERTIES = {
 # a missing key takes the default value.
 GRAPHIC_DEFAULTS = {"component": None, "warp": True, "scale": None, "isolines": 0, "bands": False,
                     "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "axes": False,
-                    "layers": []}
+                    "layers": [], "section": None}
+# The section of a 3D field by a plane {"mode", "origin": [x, y, z], "normal": [nx, ny, nz]}: clip
+# (the part behind the plane, the normal pointing to the part removed) or slice (the section only)
+SECTION_MODES = ("clip", "slice")
 # The layers of a graphic, drawn over its field: arrows of a vector field, isolines of a field (a
 # component or the magnitude of a vector); their settings and defaults
 LAYER_TYPES = {"arrows": {"field": None, "count": 24, "scale": 1.0, "color": "black"},
@@ -3273,11 +3276,24 @@ def _validate_graphics(graphics, where, errors) -> None:
                 not isinstance(p, list) or not 2 <= len(p) <= 3 or any(
                     isinstance(x, bool) or not isinstance(x, (int, float)) for x in p) for p in cut)):
             errors.append(f"{w}.cut: two points [[xA, yA], [xB, yB]] expected")
+        _validate_section(g.get("section"), f"{w}.section", errors)
         if "expr" in g and (not isinstance(g["expr"], str) or not g["expr"].strip()):
             errors.append(f"{w}.expr: GWFL expression expected")
         for key in g:
             if key not in ("name", "field", "expr") and key not in GRAPHIC_DEFAULTS:
                 errors.append(f"{w}.{key}: unknown setting")
+
+
+def _validate_section(sec, where: str, errors: list) -> None:
+    if sec is None:
+        return
+    def point(v):
+        return isinstance(v, list) and len(v) == 3 and all(
+            not isinstance(x, bool) and isinstance(x, (int, float)) for x in v)
+    if not isinstance(sec, dict) or sec.get("mode") not in SECTION_MODES or not point(sec.get("origin")) \
+            or not point(sec.get("normal")) or not any(sec["normal"]) or set(sec) - {"mode", "origin", "normal"}:
+        errors.append(f"{where}: {{\"mode\": {' or '.join(SECTION_MODES)}, \"origin\": [x, y, z], "
+                      f"\"normal\": [nx, ny, nz] (not zero)}} or null expected")
 
 
 def convected(md: dict, mod: dict) -> bool:

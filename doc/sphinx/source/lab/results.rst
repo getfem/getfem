@@ -22,7 +22,8 @@ result field selected, its form sets:
 * the coordinate axes around the field, graduated (*axes*);
 * arrows of a vector field, on a regular grid, of a length proportional to
   the magnitude;
-* a cut line;
+* a cut line (2D);
+* a section plane (3D, see below);
 * **layers** drawn over the field, as many as wanted (*Add arrows*, *Add
   isolines*; × removes one): arrows of a vector field (their number along
   the longest side, their length), isolines of any field (a component or the
@@ -39,6 +40,19 @@ A click on a 2D field shows its value under the toolbar of the view. The
 **Cut line** tool draws a segment A → B (it can also be typed in the form):
 the field is plotted along it under the view (with gaps outside the
 domain), and the values can be saved as a CSV file.
+
+A 3D field can be cut by a **section plane**, set in the **Section** bar
+under the view: *clip* shows the part behind the plane (the normal points
+to the part removed), the values on the cut face; *slice* shows the
+section only, in the faint surface of the whole shape. **X**, **Y**, **Z**
+turn the plane normal to an axis, **Invert** keeps the other side, the
+slider moves the plane along its normal, and a point of the plane and its
+normal can be typed. With **Plane** on, the plane is also shown in the
+view and moved with the mouse: dragged along its normal (the plane or the
+shaft of its arrow), turned (the tip of the arrow); the section is
+computed when the button is released. The plane is in the undeformed
+configuration (the part cut is then deformed); in the file,
+``"section": {"mode": "clip", "origin": [0, 0, 0.5], "normal": [0, 0, 1]}``.
 
 These settings are saved in the model file, in the graphics of the model
 (``graphics``: one per result field by default, named after it). Being

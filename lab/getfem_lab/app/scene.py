@@ -538,6 +538,7 @@ def _outline(ds: pv.DataSet, level: int = CURVED) -> pv.DataSet:
 
 def clear(plotter) -> None:
     plotter.clear()
+    plotter.clear_plane_widgets()
     plotter.remove_scalar_bar() if plotter.scalar_bars else None
     plotter.remove_bounds_axes()
 
@@ -695,6 +696,25 @@ def _with_values(ds: pv.DataSet, name: str, component, warp, scale) -> tuple[pv.
     return shown, label
 
 
+def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.DataSet:
+    """The part of ds behind the plane of a section (clip: on the side
+    opposite to its normal) or its section by the plane (slice), the plane
+    in the undeformed configuration and the data interpolated; quadratic
+    cells first subdivided `level` times. None: ds."""
+    if not section:
+        return ds
+    origin, normal = (np.asarray(section[k], float) for k in ("origin", "normal"))
+    src = ds.tessellate(max_n_subdivide=max(1, int(level))) if is_curved(ds) else ds.copy()
+    src.point_data["_side"] = (np.asarray(src.points) - origin) @ normal
+    if section.get("mode") == "slice":
+        part = src.contour(isosurfaces=[0.0], scalars="_side")
+    else:
+        part = src.clip_scalar(scalars="_side", value=0.0, invert=True)
+    for data in (part.point_data, src.point_data):
+        data.pop("_side", None)
+    return part
+
+
 def isoline_levels(lo: float, hi: float, n: int) -> np.ndarray:
     """n levels strictly between lo and hi, evenly spaced."""
     if n <= 0 or not hi > lo:
@@ -739,7 +759,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                warp: str | None = None, scale: float = 1.0, edges: bool = False,
                title: str = "", reset: bool = True, isolines: int = 0, bands: bool = False,
                cmap: str | None = None, clim=None, arrows: str | None = None, cut=None,
-               level: int = CURVED, layers=(), axes: bool = False) -> None:
+               level: int = CURVED, layers=(), axes: bool = False, section: dict | None = None) -> None:
     """A result field, possibly on the shape deformed by the field `warp`.
 
     isolines: number of isolines (black, evenly spaced in the range); bands:
@@ -748,8 +768,24 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     range of the values); arrows: a vector field drawn with arrows; cut: a
     segment (two points) drawn on the view (see line_values); level: the
     subdivisions of quadratic elements (see surface); layers: drawn over
-    the field (see add_layers); axes: the coordinate axes, graduated."""
+    the field (see add_layers); axes: the coordinate axes, graduated;
+    section: a 3D field cut by a plane (see sectioned), the outline of the
+    whole shape kept (and its surface, faint, around a slice)."""
     clear(plotter)
+    whole, planar, around = ds, is_planar(ds), None
+    if section and not planar and not is_curve(ds):
+        part = sectioned(ds, section, level)
+        if part.n_cells:
+            ds = part
+            around, _ = _with_values(whole, name, component, warp, scale)
+            plotter.add_mesh(_outline(around, level), color="#7d8690", line_width=1, lighting=False,
+                             name="section_outline")
+            if section.get("mode") == "slice":
+                plotter.add_mesh(surface(around, level), color="#b8c2cc", opacity=0.15, lighting=True,
+                                 name="section_around")
+        else:
+            plotter.add_text("The section plane does not cut the domain", position="lower_left",
+                             font_size=9, color=CUT, name="section_note")
     shown, label = _with_values(ds, name, component, warp, scale)
     curved = is_curved(shown)
     line = is_curve(shown)                  # a curve: thick lines, the ends of the elements as dots
@@ -758,14 +794,13 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     else:
         drawn = surface(shown, level)       # quadratic elements: subdivided, values interpolated
     if warp and warp in ds.point_data:
-        plotter.add_mesh(_outline(ds, level), color="#7d8690", line_width=1, lighting=False,
+        plotter.add_mesh(_outline(whole, level), color="#7d8690", line_width=1, lighting=False,
                          name="undeformed")
     data = np.asarray(shown.point_data["_shown"])
     auto = (float(np.min(data)), float(np.max(data))) if data.size else (0.0, 1.0)
     clim = auto if clim is None else tuple(a if c is None else float(c) for c, a in zip(clim, auto))
     if not clim[1] > clim[0]:
         clim = (clim[0] - 0.5 * (abs(clim[0]) or 1.0), clim[0] + 0.5 * (abs(clim[0]) or 1.0))
-    planar = is_planar(ds)
     field = plotter.add_mesh(drawn, scalars="_shown", cmap=cmap or CMAP, clim=clim,
                          n_colors=(isolines + 1 if isolines > 0 else 10) if bands else 256,
                          show_edges=edges and not curved and not line, edge_color=EDGES,
@@ -803,15 +838,16 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                                  shape=None, show_points=True, point_color=CUT, point_size=8,
                                  always_visible=True, name="cut_ends")
     if axes:                                # (labels: fewer on the shorter sides)
-        size = np.ptp(np.asarray(drawn.bounds, float).reshape(3, 2), axis=1)
+        box = drawn if around is None else surface(around, level)       # (a section: the whole shape)
+        size = np.ptp(np.asarray(box.bounds, float).reshape(3, 2), axis=1)
         n = [int(np.clip(round(6 * x / max(size.max(), 1e-300)), 2, 6)) for x in size]
-        plotter.show_bounds(mesh=drawn, xtitle="x", ytitle="y", ztitle="z", show_zaxis=not planar,
+        plotter.show_bounds(mesh=box, xtitle="x", ytitle="y", ztitle="z", show_zaxis=not planar,
                             show_zlabels=not planar, n_xlabels=n[0], n_ylabels=n[1], n_zlabels=n[2],
                             grid=False, location="outer", ticks="outside", color="#333333", font_size=10,
                             bold=False, fmt="%.3g")
     if title:
         plotter.add_text(title, position="upper_left", font_size=10, color="#444444", name="title")
-    _camera(plotter, ds, reset)
+    _camera(plotter, whole, reset)
 
 
 def add_layers(plotter, shown: pv.DataSet, ds: pv.DataSet, layers, level: int = CURVED,

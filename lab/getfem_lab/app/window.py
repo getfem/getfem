@@ -134,8 +134,9 @@ class MainWindow(QMainWindow):
         self.viewer.field_edges_saved = True
         self.viewer.regionClicked.connect(self._region_clicked)
         self.viewer.faceClicked.connect(self._face_clicked)
-        self.viewer.cutDrawn.connect(lambda ab: self._set_cut(ab))
-        self.viewer.cutCleared.connect(lambda: self._set_cut(None))
+        self.viewer.cutDrawn.connect(lambda ab: self._set_from_view({"cut": ab}))
+        self.viewer.cutCleared.connect(lambda: self._set_from_view({"cut": None}))
+        self.viewer.sectionChanged.connect(lambda s: self._set_from_view({"section": s}))
         self.viewer.shapeDrawn.connect(self._shape_drawn)
         self.viewer.polygonEntered.connect(self._polygon_entered)
         self.viewer.escaped.connect(self._cancel_plane_pick)
@@ -886,12 +887,12 @@ class MainWindow(QMainWindow):
             self._show_field(path[1], path[2])
         self._update_post()
 
-    def _set_cut(self, ab):
-        """A cut line drawn in the view (or removed): saved in the graphic."""
+    def _set_from_view(self, change: dict):
+        """A setting changed in the view (a cut line, a section): saved in the graphic."""
         path = self.current_path()
         if path[:1] == (E.RESULTS,) and len(path) == 3 or path[:1] == ("models",) and \
                 len(path) == 4 and path[2] == "graphics":
-            self._result_view_changed({"cut": ab})
+            self._result_view_changed(change)
 
     def _show_field(self, mname, name, graphic=None):
         file = self.result_files.get(mname)
@@ -913,7 +914,7 @@ class MainWindow(QMainWindow):
             view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False),
                     "cmap": s.get("cmap"), "clim": s.get("range"), "arrows": s.get("arrows"),
                     "cut": s.get("cut"), "edges": bool(s.get("edges", False)), "axes": bool(s.get("axes")),
-                    "layers": s.get("layers") or []}
+                    "layers": s.get("layers") or [], "section": s.get("section")}
             times = self.result_times(mname)
             labels = self.result_labels.get(mname)
             if times:
@@ -1953,7 +1954,8 @@ class MainWindow(QMainWindow):
         s = E.graphic_settings(md["graphics"][gi] if gi is not None else None)
         view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False), "cmap": s.get("cmap"),
                 "clim": s.get("range"), "arrows": s.get("arrows"), "cut": s.get("cut"),
-                "edges": bool(s.get("edges", False)), "layers": s.get("layers") or []}
+                "edges": bool(s.get("edges", False)), "layers": s.get("layers") or [],
+                "section": s.get("section")}
         try:
             self.viewer.show_field(file, name, s.get("component"), None, 1.0,
                                    status=f"Computing {mname}: {name}, t = {t:.6g}", view=view)
