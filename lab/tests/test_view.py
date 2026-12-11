@@ -491,6 +491,9 @@ def test_layers_scene():
 def test_section_validation():
     m = graphic([])
     g = m["models"][0]["graphics"][0]
+    g["font_size"] = 5
+    assert [e for e in M.validate(m) if "graphics[0].font_size" in e]
+    g["font_size"] = 20
     g["section"] = {"mode": "slice", "origin": [0, 0, 0.5], "normal": [0, 0, 1]}
     assert M.validate(m) == []
     for bad in ({"mode": "cut", "origin": [0, 0, 0], "normal": [1, 0, 0]},

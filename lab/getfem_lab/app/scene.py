@@ -859,7 +859,8 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                warp: str | None = None, scale: float = 1.0, edges: bool = False,
                title: str = "", reset: bool = True, isolines: int = 0, bands: bool = False,
                cmap: str | None = None, clim=None, arrows: str | None = None, cut=None,
-               level: int = CURVED, layers=(), axes: bool = False, section: dict | None = None) -> None:
+               level: int = CURVED, layers=(), axes: bool = False, section: dict | None = None,
+               font_size: int | None = None) -> None:
     """A result field, possibly on the shape deformed by the field `warp`.
 
     isolines: number of isolines (black, evenly spaced in the range); bands:
@@ -871,8 +872,13 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     the field (see add_layers); axes: the coordinate axes, graduated;
     section: a 3D field cut by a plane (see sectioned), the outline of the
     part removed by a clip, of the whole shape and its surface, faint,
-    around a slice."""
+    around a slice; font_size: of the labels of the color bar (12 by
+    default), the other texts in proportion."""
     clear(plotter)
+    font = font_size or 12
+
+    def pt(size):                           # a font size, in proportion
+        return max(1, round(size * font / 12))
     whole, planar, around = ds, is_planar(ds), None
     if section and not planar and not is_curve(ds):
         part = sectioned(ds, section, level)
@@ -896,7 +902,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                                  name="section_around")
         else:
             plotter.add_text("The section plane does not cut the domain", position="lower_left",
-                             font_size=9, color=CUT, name="section_note")
+                             font_size=pt(9), color=CUT, name="section_note")
     shown, label = _with_values(ds, name, component, warp, scale)
     curved = is_curved(shown)
     line = is_curve(shown)                  # a curve: thick lines, the ends of the elements as dots
@@ -921,7 +927,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                                           "fmt": "%.3g", "color": "#333333",
                                           "n_labels": (isolines + 2 if isolines + 2 <= 12 else 5) if bands and isolines
                                           else 11 if bands else 5,
-                                          "title_font_size": 14, "label_font_size": 12},
+                                          "title_font_size": pt(14), "label_font_size": font},
                          name="field")
     behind_lines(field)                     # (the edges, the isolines in front of it)
     if edges and line:
@@ -945,7 +951,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     if cut is not None:
         a, b = (np.pad(np.asarray(p, float)[:3], (0, 3 - len(p[:3]))) for p in cut)
         plotter.add_mesh(pv.Line(a, b), color=CUT, line_width=3, lighting=False, name="cut")
-        plotter.add_point_labels(np.array([a, b]), ["A", "B"], font_size=12, text_color=CUT,
+        plotter.add_point_labels(np.array([a, b]), ["A", "B"], font_size=font, text_color=CUT,
                                  shape=None, show_points=True, point_color=CUT, point_size=8,
                                  always_visible=True, name="cut_ends")
     if axes:                                # (labels: fewer on the shorter sides)
@@ -954,10 +960,10 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
         n = [int(np.clip(round(6 * x / max(size.max(), 1e-300)), 2, 6)) for x in size]
         plotter.show_bounds(mesh=box, xtitle="x", ytitle="y", ztitle="z", show_zaxis=not planar,
                             show_zlabels=not planar, n_xlabels=n[0], n_ylabels=n[1], n_zlabels=n[2],
-                            grid=False, location="outer", ticks="outside", color="#333333", font_size=10,
+                            grid=False, location="outer", ticks="outside", color="#333333", font_size=pt(10),
                             bold=False, fmt="%.3g")
     if title:
-        plotter.add_text(title, position="upper_left", font_size=10, color="#444444", name="title")
+        plotter.add_text(title, position="upper_left", font_size=pt(10), color="#444444", name="title")
     _camera(plotter, whole, reset)
 
 

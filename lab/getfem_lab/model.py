@@ -186,7 +186,8 @@ Models
               the export (variables, module fields, fields), null for none
 - graphics  : saved views of the result fields, {"name", "field", and the
               display settings of GRAPHIC_DEFAULTS: component, warp, scale,
-              isolines, bands, cmap, range, arrows, cut, section; "expr": a GWFL
+              isolines, bands, cmap, range, arrows, cut, section, font_size (of the
+              color bar labels; the other texts in proportion); "expr": a GWFL
               expression, the field then computed from the saved states of
               the results, named by it, and shown in place of "field")
 Global solvers: {"name", "type": "sequence" | "staggered", "steps":
@@ -439,12 +440,13 @@ PROPERTIES = {
 # a missing key takes the default value.
 GRAPHIC_DEFAULTS = {"component": None, "warp": True, "scale": None, "isolines": 0, "bands": False,
                     "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "axes": False,
-                    "layers": [], "section": None}
+                    "layers": [], "section": None, "font_size": 12}
 # The section of a 3D field by a plane {"mode", "origin": [x, y, z], "normal": [nx, ny, nz]}: clip
 # (the part behind the plane, the normal pointing to the part removed) or slice (the section only;
 # "count": parallel planes evenly spaced across the domain, the middle one through the origin)
 SECTION_MODES = ("clip", "slice")
 SECTION_COUNT_MAX = 20
+FONT_SIZES = (6, 48)                    # the font sizes of the texts of a graphic: min, max
 # The layers of a graphic, drawn over its field: arrows of a vector field, isolines of a field (a
 # component or the magnitude of a vector); their settings and defaults
 LAYER_TYPES = {"arrows": {"field": None, "count": 24, "scale": 1.0, "color": "black"},
@@ -3261,6 +3263,8 @@ def _validate_graphics(graphics, where, errors) -> None:
                 errors.append(f"{w}.{key}: true or false expected")
         if "isolines" in g:
             _check_int(g["isolines"], 0, 100, f"{w}.isolines", errors)
+        if "font_size" in g:
+            _check_int(g["font_size"], FONT_SIZES[0], FONT_SIZES[1], f"{w}.font_size", errors)
         sc = g.get("scale")
         if sc is not None and (isinstance(sc, bool) or not isinstance(sc, (int, float)) or sc < 0):
             errors.append(f"{w}.scale: positive number or null expected")

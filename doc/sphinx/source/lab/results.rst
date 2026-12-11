@@ -20,6 +20,8 @@ result field selected, its form sets:
 * the edges of the elements over the field (*mesh edges*, also the **Edges**
   button of the view);
 * the coordinate axes around the field, graduated (*axes*);
+* the font size of the labels of the color bar (*Font size*, 12 pt by
+  default), the title and the axes in proportion;
 * arrows of a vector field, on a regular grid, of a length proportional to
   the magnitude;
 * a cut line (2D);

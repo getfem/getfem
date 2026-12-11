@@ -391,6 +391,15 @@ def test_field_display_options():
             assert md["graphics"][0]["axes"] is True and plotter.renderer.cube_axes_actor is not None
             p.findChild(QCheckBox, "axes").setChecked(False)
             assert "axes" not in md["graphics"][0] and plotter.renderer.cube_axes_actor is None
+            # the font size: the labels of the color bar, the title in proportion; back to the default
+            bar = next(iter(plotter.scalar_bars.values()))
+            assert bar.GetLabelTextProperty().GetFontSize() == 12
+            p.findChild(QSpinBox, "font_size").setValue(24)
+            bar = next(iter(plotter.scalar_bars.values()))
+            assert md["graphics"][0]["font_size"] == 24 and bar.GetLabelTextProperty().GetFontSize() == 24
+            assert bar.GetTitleTextProperty().GetFontSize() == 28
+            p.findChild(QSpinBox, "font_size").setValue(12)
+            assert "font_size" not in md["graphics"][0]
             # probe
             v = win.viewer.probe_world((0.05, 0.05, 0.0))
             assert abs(v - 50) < 0.5 and "T = " in win.viewer.probe_label.text()

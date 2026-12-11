@@ -189,7 +189,8 @@ file of the exported fields; later: extrema, global outputs and `history`
 [0.1, 0.05]]}` (other keys: `component`, `warp`, `scale`, `edges` (the edges of
 the elements over the field, false by default), `section` (a 3D field cut
 by a plane: `{"mode": "clip" or "slice", "origin": [x, y, z], "normal":
-[nx, ny, nz]}`, and `"count"`: parallel slices); a missing key takes
+[nx, ny, nz]}`, and `"count"`: parallel slices), `font_size` (of the
+labels of the color bar, 12 by default; the other texts in proportion); a missing key takes
 its default value). A graphic of an expression (`"expr"`: GWFL) shows, in
 place of its `"field"`, the field computed from it (named by it) from the
 saved states of the results (`.npz` files next to the VTU files) by the
