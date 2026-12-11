@@ -49,8 +49,8 @@ Command line
 
 ::
 
-  python -m getfem_lab export-geometry model.json NAME out.step
-  python -m getfem_lab export-mesh model.json NAME out.msh
-  python -m getfem_lab export model.json -o model_getfem.py
+  python -m getfem_lab export-geometry model.gflab NAME out.step
+  python -m getfem_lab export-mesh model.gflab NAME out.msh
+  python -m getfem_lab export model.gflab -o model_getfem.py
 
 See :ref:`lab-ref-cli`.

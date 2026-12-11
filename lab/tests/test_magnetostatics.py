@@ -201,13 +201,13 @@ def test_forces():
 
 
 def test_electromagnet():
-    """examples/electromagnet.json: the force on the armature, that of the
+    """examples/electromagnet.gflab: the force on the armature, that of the
     magnetic circuit B^2 w/mu0 with B = mu0 N I/(2 g + l/mu_r) (l the mean
     path in the iron) and some more (the fringing field widens the gaps);
     the opposite one on the core."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "electromagnet.json")
+    m = M.load(EXAMPLES / "electromagnet.gflab")
     p = {q["name"]: q["value"] for q in m["parameters"]}
     assert M.validate(m) == []
     with tempfile.TemporaryDirectory() as tmp:

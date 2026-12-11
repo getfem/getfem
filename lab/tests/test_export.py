@@ -37,7 +37,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 
 def bracket(order=2, h=0.02):
-    m = M.load(EXAMPLES / "l_bracket.json")
+    m = M.load(EXAMPLES / "l_bracket.gflab")
     m["meshes"][0].update(h=h, order=order)
     return m
 
@@ -179,7 +179,7 @@ def test_meshes():
 
 def test_command_line():
     with tempfile.TemporaryDirectory() as tmp:
-        f = Path(tmp) / "b.json"
+        f = Path(tmp) / "b.gflab"
         M.save(bracket(), f)
         assert cli.main(["export-geometry", str(f), "bracket", str(Path(tmp) / "b.svg")]) == 0
         assert (Path(tmp) / "b.svg").exists()
@@ -196,7 +196,7 @@ def test_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        f = Path(tmp) / "b.json"
+        f = Path(tmp) / "b.gflab"
         M.save(bracket(order=1, h=0.03), f)
         win = MainWindow(f)
         try:

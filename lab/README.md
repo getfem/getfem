@@ -4,7 +4,7 @@
 > interface is intended for version 6.0 of GetFEM. Until then, many things
 > may change (the interface, the model files, the scripts generated).
 
-A model file described in JSON is meshed, then translated into a readable
+A model file described in JSON (`.gflab`) is meshed, then translated into a readable
 GetFEM Python script, each step running in a separate process. The file
 follows the logic of GetFEM: shared definitions (parameters, materials,
 geometries, meshes, fields), then *models*, each one a `gf.Model` with its
@@ -17,7 +17,7 @@ also available from the command line.
 This directory is a pure Python package, independent of the GetFEM build: it
 is neither compiled nor installed by `make` / CMake; `pip install -e lab`
 (from the sources of GetFEM; `pyproject.toml`) installs it with the command
-`getfem_lab` (`getfem_lab [model.json]` opens the window). It requires Python 3
+`getfem_lab` (`getfem_lab [model.gflab]` opens the window). It requires Python 3
 (tested with 3.13), NumPy, SciPy (the modal analysis: ARPACK; the explicit
 schemes) and the `getfem` module (whose Python interface needs them too); Gmsh (`pip install gmsh`)
 is optional. The graphical interface needs PySide6, and PyVista (with VTK)
@@ -38,9 +38,9 @@ and its screenshots by `xvfb-run -a python -m getfem_lab.docshots`;
 cd lab
 # the getfem module must be importable, e.g. after a CMake build:
 export PYTHONPATH=<prefix>/lib/python3.X/site-packages
-python -m getfem_lab run examples/plate.json -w /tmp/plate
-python -m getfem_lab examples/plate_hole_tension.json       # graphical interface
-# or, after "pip install -e .":  getfem_lab examples/plate_hole_tension.json
+python -m getfem_lab run examples/plate.gflab -w /tmp/plate
+python -m getfem_lab examples/plate_hole_tension.gflab       # graphical interface
+# or, after "pip install -e .":  getfem_lab examples/plate_hole_tension.gflab
 python -m pytest tests/        # or: python tests/test_heat.py
 ```
 
@@ -71,12 +71,12 @@ needs is missing (pytest, PySide6, PyVista, Gmsh...).
 ## Usage
 
 ```bash
-python -m getfem_lab new model.json                         # starting model (heat, unit square)
-python -m getfem_lab validate examples/plate_with_hole.json
-python -m getfem_lab mesh examples/plate_with_hole.json     # all meshes, with selection summary
-python -m getfem_lab run examples/plate_with_hole.json -w results/
-python -m getfem_lab generate model.json -o solve.py        # solve script only
-python -m getfem_lab export model.json -o model_getfem.py   # standalone script: mesh + solve
+python -m getfem_lab new model.gflab                         # starting model (heat, unit square)
+python -m getfem_lab validate examples/plate_with_hole.gflab
+python -m getfem_lab mesh examples/plate_with_hole.gflab     # all meshes, with selection summary
+python -m getfem_lab run examples/plate_with_hole.gflab -w results/
+python -m getfem_lab generate model.gflab -o solve.py        # solve script only
+python -m getfem_lab export model.gflab -o model_getfem.py   # standalone script: mesh + solve
 ```
 
 `--python /path/to/python` selects the interpreter that provides GetFEM (and Gmsh).
@@ -84,7 +84,7 @@ python -m getfem_lab export model.json -o model_getfem.py   # standalone script:
 ## Graphical interface
 
 ```bash
-python -m getfem_lab gui [model.json]       # --no-splash: no start-up window
+python -m getfem_lab gui [model.gflab]       # --no-splash: no start-up window
 ```
 
 Without a model file (and with File ▸ New), an empty project: no geometry,
@@ -148,7 +148,7 @@ to the interpreter that runs the computations (`getfem.util_version()`).
   the ellipse; vertices, middles of the sides and center) move or resize it, snapped to
   the grid; dragging the middle of a side of a polygon adds a vertex. A value that is a number is changed; a value that is
   the name of a parameter changes the parameter (dragging the circle of the
-  hole of `plate_hole_tension.json` changes `a`); a value given by an
+  hole of `plate_hole_tension.gflab` changes `a`); a value given by an
   expression of parameters (`"L/2"`) is locked, and the status bar says so.
 - With a boundary condition (or an output integrated on a boundary)
   selected, clicking edges edits its support directly: its selection is
@@ -163,7 +163,7 @@ to the interpreter that runs the computations (`getfem.util_version()`).
   material, a source or an output on a domain selected, its support is
   highlighted, the region under the mouse too, and **clicking a region adds
   or removes it**, with the same rules as for edges (a material on `all`
-  gets a new selection named after it). See `examples/plate_inclusion.json`.
+  gets a new selection named after it). See `examples/plate_inclusion.gflab`.
 - **Build mesh** (F7) and **Compute** (F8) run in separate processes, whose
   output appears in *Messages*; **Stop** interrupts them. Meshes and results
   go to `<model>_work/` next to the model file (a temporary folder for an
@@ -183,7 +183,7 @@ to the interpreter that runs the computations (`getfem.util_version()`).
   whole shape (along a smooth combination of the distance functions of the
   other primitives), so that the faces stay flat and the edges sharp; the
   boundary selections (plane, normal, box, ball criteria) and the shape
-  selected in the tree are shown on it. See `examples/block_with_hole_3d.json`.
+  selected in the tree are shown on it. See `examples/block_with_hole_3d.gflab`.
 - **Curves and surfaces** (beams, cables, shells, membranes: geometries of
   a lower dimension than their space):
   - `curve` (2D or 3D): a chain of segments and arcs of circle (an arc goes
@@ -206,14 +206,14 @@ to the interpreter that runs the computations (`getfem.util_version()`).
     (`gf.Mesh('generate surface')`, without the volume); by Gmsh and
     Netgen, the solid is meshed, its faces taken (`gf.Mesh('faces')`); its
     boundary selections are built-in selections of the surface. See
-    `examples/heated_tray.json`.
+    `examples/heated_tray.gflab`.
 
   Their meshes are built by the meshing script (a curve: elements of the
   element size, the nodes of the arcs on them; a surface: the mesh of its
   flat domain, by any 2D mesher, mapped to 3D, curved with order 2; a swept
   surface: its curve meshed and extruded or turned in layers), and the
   models use them as any mesh (the gradients are then tangential). The
-  modules for beams and shells are to come. See `examples/heated_dish.json`.
+  modules for beams and shells are to come. See `examples/heated_dish.gflab`.
 - **Export** (File menu, or *Export...* on a geometry or a mesh in the
   tree): a box or CSG geometry as SVG or DXF outlines (2D), STL, OBJ, PLY or
   VTP surfaces (3D, the exact preview surface), STEP, IGES or BREP solids
@@ -223,8 +223,8 @@ to the interpreter that runs the computations (`getfem.util_version()`).
   the faces of the boundary selections in physical groups of their own) or
   Abaqus (`.inp`: element sets for the domain selections, node sets for the
   boundary ones), linear or quadratic elements. A mesh not up to date is
-  built first. Command line: `export-geometry model.json NAME out.step`,
-  `export-mesh model.json NAME out.msh`.
+  built first. Command line: `export-geometry model.gflab NAME out.step`,
+  `export-mesh model.gflab NAME out.msh`.
 - **Picking 3D faces**: with a boundary selection of a 3D box or CSG
   geometry, or an item on a boundary (condition, term, output), selected,
   the face under the mouse is highlighted and a click adds or removes it
@@ -246,14 +246,14 @@ to the interpreter that runs the computations (`getfem.util_version()`).
   can be picked in `edges` selections and follow the insertions and
   removals, and a rectangle or a disk changed into a polygon keeps its
   corners (an octagon for a disk). Polygons need the `polygon` mesher object
-  of GetFEM (patch "mesher: polygons"). See `examples/l_bracket.json`.
+  of GetFEM (patch "mesher: polygons"). See `examples/l_bracket.gflab`.
 - **Extrusion and revolution**: a 3D CSG shape may be a 2D profile (itself a
   CSG tree of rectangles and disks, edited under the shape in the tree)
   extruded along z, or turned about the z axis (the profile is then given in
   the (r, z) plane). The GetFEM mesher needs the `extrusion` and `revolution`
   mesher objects (GetFEM patch "mesher: extrusion and revolution of 2D
   objects"); with Gmsh, OpenCASCADE extrudes or revolves the profile. See
-  `examples/heat_sink_3d.json` and `examples/pulley_3d.json`.
+  `examples/heat_sink_3d.gflab` and `examples/pulley_3d.gflab`.
 - **Materials**: *Add from a library* (a menu by category) copies a material of the built-in
   library (`getfem_lab/data/materials.json`, 27 common materials, typical
   values near 20 °C in SI units, read only) or of your own library
@@ -565,8 +565,8 @@ meshers): the transforms are applied to the primitives (in 2D, written in
 their parameters; in 3D, a `"_frame"` composed with the work plane by
 `geometry3d.frame`), each primitive keeping its path in the model
 (`"_src"`), so that the references to sides and faces, and the regions,
-hold on every copy. See `examples/flange_2d.json` (a circular array of bolt
-holes, a turned keyway) and `examples/pin_fin_heat_sink_3d.json` (an array
+hold on every copy. See `examples/flange_2d.gflab` (a circular array of bolt
+holes, a turned keyway) and `examples/pin_fin_heat_sink_3d.gflab` (an array
 of an array of pins).
 
 ## Adding a geometry
@@ -618,7 +618,7 @@ extrusion or a revolution shows the profile in its plane ((x, y) or
 - **Fields** may be vectors or matrices (`"kind": "vector" | "matrix"`); the
   conductivity of a heat conduction module with `"conductivity":
   "anisotropic"` is a matrix (a number stands for its multiple of the
-  identity). See `examples/anisotropic_plate.json`.
+  identity). See `examples/anisotropic_plate.gflab`.
 - **Fields** have a value per domain selection of a geometry (the last one
   listed wins); they may use the coordinates, the parameters and the fields
   defined before them, are usable in every expression of the models on that
@@ -631,7 +631,7 @@ extrusion or a revolution shows the profile in its plane ((x, y) or
   the mesh; `X(1)`... also works). These names and the GWFL functions are
   reserved.
 
-`examples/plate_hole_tension.json` is written with parameters.
+`examples/plate_hole_tension.gflab` is written with parameters.
 
 ## Checking the GWFL expressions
 

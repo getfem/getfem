@@ -187,7 +187,7 @@ def test_solve():
     except ImportError:
         return
     from getfem_lab import runner
-    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "heated_pipe.json")
+    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "heated_pipe.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         res = runner.run(m, tmp)
         assert res.ok, res.error
@@ -217,7 +217,7 @@ def test_preview():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "cyl.json"
+        path = Path(tmp) / "cyl.gflab"
         M.save(m, path)
         win = MainWindow(str(path))
         try:

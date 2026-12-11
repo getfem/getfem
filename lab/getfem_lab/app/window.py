@@ -238,7 +238,7 @@ class MainWindow(QMainWindow):
         for a in (self.a_new, self.a_open):
             m.addAction(a)
         ex = m.addMenu("Open an &example")
-        for p in sorted(EXAMPLES_DIR.glob("*.json")):
+        for p in sorted(EXAMPLES_DIR.glob("*" + M.MODEL_SUFFIX)):
             ex.addAction(self._action(p.stem, lambda _=False, p=p: self.open_example(p)))
         m.addSeparator()
         for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_geometry, self.a_export_mesh,
@@ -313,7 +313,8 @@ class MainWindow(QMainWindow):
         if not self._confirm_discard():
             return
         start = str(self.path.parent if self.path else Path.cwd())
-        name, _ = QFileDialog.getOpenFileName(self, "Open a model", start, "Models (*.json)")
+        name, _ = QFileDialog.getOpenFileName(self, "Open a model", start,
+                                              "Models (" + " ".join("*" + s for s in M.MODEL_SUFFIXES) + ")")
         if name:
             self.open_file(name, confirm=False)
 
@@ -350,13 +351,13 @@ class MainWindow(QMainWindow):
         return True
 
     def save_as(self) -> bool:
-        start = str(self.path or Path(self.model.get("_source_dir", Path.cwd())) / "model.json")
-        name, _ = QFileDialog.getSaveFileName(self, "Save the model", start, "Models (*.json)")
+        start = (self.path or Path(self.model.get("_source_dir", Path.cwd())) / "model").with_suffix(M.MODEL_SUFFIX)
+        name, _ = QFileDialog.getSaveFileName(self, "Save the model", str(start), f"Models (*{M.MODEL_SUFFIX})")
         if not name:
             return False
         path = Path(name)
-        if path.suffix != ".json":
-            path = path.with_suffix(".json")
+        if path.suffix not in M.MODEL_SUFFIXES:
+            path = path.with_suffix(M.MODEL_SUFFIX)
         old_dir = Path(self.model.get("_source_dir", "."))
         self._rebase_files(old_dir, path.parent)
         self.path = path.resolve()

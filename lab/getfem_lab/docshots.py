@@ -167,7 +167,7 @@ def mesh_layers(win):
 
 
 def curve(win):
-    """The wire of heated_wire.json, its polygon selected, with its dimensions."""
+    """The wire of heated_wire.gflab, its polygon selected, with its dimensions."""
     win.select(("geometries", 0, "source", "shape"))
     win.viewer.dims_button.setChecked(True)
 
@@ -324,26 +324,26 @@ def array_3d(win):
 
 
 SHOTS = {
-    "window.png": ("plate_hole_tension.json", window_2d),
-    "polygon_handles.png": ("l_bracket.json", polygon_handles),
-    "preview_3d.png": ("heat_sink_3d.json", preview_3d),
-    "faces_3d.png": ("block_with_hole_3d.json", faces_3d),
-    "work_plane.png": ("block_with_hole_3d.json", work_plane),
-    "work_plane_3d.png": ("block_with_hole_3d.json", work_plane_3d),
-    "constraints.png": ("plate_with_hole.json", constraints),
-    "dimensions.png": ("plate_with_hole.json", dimensions),
-    "array_3d.png": ("block_with_hole_3d.json", array_3d),
-    "surface.png": ("heated_dish.json", surface),
-    "mesh_layers.png": ("heat_sink_3d.json", mesh_layers),
-    "mesh_quality.png": ("block_with_hole_3d.json", mesh_quality),
-    "mesh_sizes.png": ("plate_with_hole.json", mesh_sizes),
-    "curve.png": ("heated_wire.json", curve),
-    "results.png": ("plate_hole_tension.json", results),
-    "anisotropic.png": ("anisotropic_plate.json", anisotropic),
-    "cylinder_wake.png": ("cylinder_wake.json", cylinder_wake),
-    "backward_step.png": ("backward_step.json", backward_step),
-    "electromagnet.png": ("electromagnet.json", electromagnet),
-    "busbars_ac.png": ("busbars_ac.json", busbars_ac),
+    "window.png": ("plate_hole_tension.gflab", window_2d),
+    "polygon_handles.png": ("l_bracket.gflab", polygon_handles),
+    "preview_3d.png": ("heat_sink_3d.gflab", preview_3d),
+    "faces_3d.png": ("block_with_hole_3d.gflab", faces_3d),
+    "work_plane.png": ("block_with_hole_3d.gflab", work_plane),
+    "work_plane_3d.png": ("block_with_hole_3d.gflab", work_plane_3d),
+    "constraints.png": ("plate_with_hole.gflab", constraints),
+    "dimensions.png": ("plate_with_hole.gflab", dimensions),
+    "array_3d.png": ("block_with_hole_3d.gflab", array_3d),
+    "surface.png": ("heated_dish.gflab", surface),
+    "mesh_layers.png": ("heat_sink_3d.gflab", mesh_layers),
+    "mesh_quality.png": ("block_with_hole_3d.gflab", mesh_quality),
+    "mesh_sizes.png": ("plate_with_hole.gflab", mesh_sizes),
+    "curve.png": ("heated_wire.gflab", curve),
+    "results.png": ("plate_hole_tension.gflab", results),
+    "anisotropic.png": ("anisotropic_plate.gflab", anisotropic),
+    "cylinder_wake.png": ("cylinder_wake.gflab", cylinder_wake),
+    "backward_step.png": ("backward_step.gflab", backward_step),
+    "electromagnet.png": ("electromagnet.gflab", electromagnet),
+    "busbars_ac.png": ("busbars_ac.gflab", busbars_ac),
 }
 
 

@@ -168,7 +168,7 @@ def test_drawing_an_ellipse_in_the_window():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     examples = Path(__file__).resolve().parents[1] / "examples"
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(examples / "plate.json", tmp)
+        path = shutil.copy(examples / "plate.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer

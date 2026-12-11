@@ -237,13 +237,13 @@ def test_joule_heating():
 
 
 def test_busbars_example():
-    """examples/busbars_ac.json: two copper bars 10 x 50 mm, 10 mm apart,
+    """examples/busbars_ac.gflab: two copper bars 10 x 50 mm, 10 mm apart,
     1000 A at 50 Hz in opposite directions: their resistance 1.053 times the
     one in DC (the skin and proximity effects; 1.0532 with a mesh twice as
     fine), opposite forces, their losses |I|^2 R/2."""
     if not _getfem():
         return
-    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "busbars_ac.json")
+    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "busbars_ac.gflab")
     p = {q["name"]: q["value"] for q in m["parameters"]}
     r = run(m, "busbars")
     for bar in ("bar1", "bar2"):

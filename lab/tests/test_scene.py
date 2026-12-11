@@ -57,7 +57,7 @@ def highlight_pixels(img):
 
 def test_mesh_and_selection():
     from getfem_lab.app import scene
-    model = M.load(EXAMPLES / "plate_with_hole.json")
+    model = M.load(EXAMPLES / "plate_with_hole.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         name = model["models"][0]["variables"][0]["mesh"]
         mres = mesher.ensure_mesh(model, name, tmp)
@@ -76,7 +76,7 @@ def test_mesh_and_selection():
 
 def test_result_field_and_deformed_shape():
     from getfem_lab.app import scene
-    model = M.load(EXAMPLES / "plate_hole_tension.json")
+    model = M.load(EXAMPLES / "plate_hole_tension.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         res = runner.run(model, tmp)
         assert res.ok, res.error
@@ -107,7 +107,7 @@ def test_preview_and_picking_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_hole_tension.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_hole_tension.gflab", tmp)
         win = MainWindow(path)
         try:
             assert win.viewer.available
@@ -175,7 +175,7 @@ def test_regions_picked_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_inclusion.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_inclusion.gflab", tmp)
         win = MainWindow(path)
         try:
             # the material of the inclusion, edited in the form of the module: its region
@@ -245,7 +245,7 @@ def test_drawing_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer
@@ -289,7 +289,7 @@ def test_handles_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_hole_tension.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_hole_tension.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer
@@ -346,7 +346,7 @@ def test_field_display_options():
     from getfem_lab.app.window import MainWindow, PATH_ROLE
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_inclusion.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_inclusion.gflab", tmp)
         win = MainWindow(path)
         try:
             # a graphic added from the model before computing: in the results, pending
@@ -482,7 +482,7 @@ def test_graphic_of_an_expression():
             time.sleep(0.01)
 
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_heating.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_heating.gflab", tmp)
         win = MainWindow(path)
         try:
             win.compute()
@@ -574,7 +574,7 @@ def test_3d_geometry_preview():
         model["meshes"][0] = {"name": "mesh", "geometry": "geometry", "mesher": "getfem", "h": 0.1}
         model["models"][0]["modules"][0]["conditions"] = [
             {"type": "temperature", "selection": "boundary", "value": 0.0}]
-        path = Path(tmp) / "m.json"
+        path = Path(tmp) / "m.gflab"
         M.save(model, path)
         win = MainWindow(path)
         try:

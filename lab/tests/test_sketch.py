@@ -205,9 +205,9 @@ def test_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "m.json"
+        path = Path(tmp) / "m.gflab"
         M.save(model_with({"type": "polygon", "points": QUAD, "constraints": SQUARE}), path)
-        win = MainWindow(shutil.copy(path, tmp + "/sketch.json"))
+        win = MainWindow(shutil.copy(path, tmp + "/sketch.gflab"))
         try:
             v = win.viewer
             win.select(ROOT + ("constraints", 4))
@@ -297,9 +297,9 @@ def test_window_dimensions():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "m.json"
+        path = Path(tmp) / "m.gflab"
         M.save(model_with({"type": "polygon", "points": QUAD}), path)
-        win = MainWindow(shutil.copy(path, tmp + "/sketch.json"))
+        win = MainWindow(shutil.copy(path, tmp + "/sketch.gflab"))
         try:
             v = win.viewer
             if v.plotter is None:

@@ -317,7 +317,7 @@ def test_examples():
     membrane (Newmark: its energy, pi/2, conserved)."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "convection_diffusion.json")
+    m = M.load(EXAMPLES / "convection_diffusion.gflab")
     m["models"][0]["name"] = "pde"
     m["models"][0]["vtu"] = "pde.vtu"
     r = run(m)
@@ -325,7 +325,7 @@ def test_examples():
     m["models"][0]["modules"][0]["stabilization"] = "none"
     assert run(m)["max_u"] > 2
     with tempfile.TemporaryDirectory() as tmp:
-        r = runner.run(M.load(EXAMPLES / "membrane_wave.json"), tmp)
+        r = runner.run(M.load(EXAMPLES / "membrane_wave.gflab"), tmp)
     assert r.ok, r.error
     s = r.results["models"]["membrane"]["series"]
     e = np.array(s["energy"])

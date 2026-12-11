@@ -10,152 +10,152 @@
      - Geometries
      - Meshers
      - Modules
-   * - :ref:`anisotropic_plate.json <lab-example-anisotropic_plate>`
+   * - :ref:`anisotropic_plate.gflab <lab-example-anisotropic_plate>`
      - Fibre composite plate: anisotropic conduction
      - box
      - structured
      - heat_conduction
-   * - :ref:`backward_step.json <lab-example-backward_step>`
+   * - :ref:`backward_step.gflab <lab-example-backward_step>`
      - Turbulent flow over a backward-facing step (k-omega SST, wall functions; the experiment of Driver and Seegmiller at Re = 36000 based on the step height: reattachment at 6.26 step heights)
      - csg 2D
      - getfem
      - incompressible_flow
-   * - :ref:`beam_vibration.json <lab-example-beam_vibration>`
+   * - :ref:`beam_vibration.gflab <lab-example-beam_vibration>`
      - Beam vibration: a steel cantilever struck at its tip by a short force pulse (elastodynamics, generalized-alpha)
      - box
      - structured
      - linear_elasticity
-   * - :ref:`block_with_hole_3d.json <lab-example-block_with_hole_3d>`
+   * - :ref:`block_with_hole_3d.gflab <lab-example-block_with_hole_3d>`
      - Block with a hole, heated inside (3D)
      - csg 3D
      - getfem
      - heat_conduction
-   * - :ref:`busbar_joule.json <lab-example-busbar_joule>`
+   * - :ref:`busbar_joule.gflab <lab-example-busbar_joule>`
      - Copper busbar with a bolt hole: the current, its Joule heat, the temperature (electric currents and heat conduction in one model, the conductivity depending on the temperature)
      - csg 2D
      - getfem
      - electric_currents, heat_conduction
-   * - :ref:`busbars_ac.json <lab-example-busbars_ac>`
+   * - :ref:`busbars_ac.gflab <lab-example-busbars_ac>`
      - Two busbars at 50 Hz: skin and proximity effects (eddy currents, 2D)
      - csg 2D
      - getfem
      - eddy_currents
-   * - :ref:`coax_cable.json <lab-example-coax_cable>`
+   * - :ref:`coax_cable.gflab <lab-example-coax_cable>`
      - Coaxial cable: the capacitance per unit length, 2 pi eps0 eps\_r / ln(b/a) (electrostatics)
      - csg 2D
      - getfem
      - electrostatics
-   * - :ref:`convection_diffusion.json <lab-example-convection_diffusion>`
+   * - :ref:`convection_diffusion.gflab <lab-example-convection_diffusion>`
      - Convection-diffusion: a dominant convection, boundary layers at the outflow (PDE module, SUPG)
      - box
      - structured
      - pde
-   * - :ref:`cylinder_flow.json <lab-example-cylinder_flow>`
+   * - :ref:`cylinder_flow.gflab <lab-example-cylinder_flow>`
      - Flow around a cylinder in a channel at Re = 20 (Navier-Stokes, the benchmark 2D-1 of Schäfer and Turek: the drag and lift coefficients 2 F/(rho U² D), 5.5795 and 0.0106, from the force F on the cylinder)
      - csg 2D
      - getfem
      - incompressible_flow
-   * - :ref:`cylinder_wake.json <lab-example-cylinder_wake>`
+   * - :ref:`cylinder_wake.gflab <lab-example-cylinder_wake>`
      - Von Kármán vortex street behind a cylinder at Re = 100 (Navier-Stokes in time, the benchmark 2D-2 of Schäfer and Turek: the drag and lift coefficients 2 F/(rho U² D) at most 3.23 and 1.0, the Strouhal number 0.30)
      - csg 2D
      - getfem
      - incompressible_flow
-   * - :ref:`electromagnet.json <lab-example-electromagnet>`
+   * - :ref:`electromagnet.gflab <lab-example-electromagnet>`
      - Electromagnet: the force on its armature across two air gaps (magnetostatics, 2D)
      - csg 2D
      - getfem
      - magnetostatics
-   * - :ref:`flange_2d.json <lab-example-flange_2d>`
+   * - :ref:`flange_2d.gflab <lab-example-flange_2d>`
      - Flange: a circular array of bolt holes (2D)
      - csg 2D
      - getfem
      - heat_conduction
-   * - :ref:`heat_sink_3d.json <lab-example-heat_sink_3d>`
+   * - :ref:`heat_sink_3d.gflab <lab-example-heat_sink_3d>`
      - Heat sink: extruded finned profile (3D)
      - csg 3D
      - getfem
      - heat_conduction
-   * - :ref:`heated_dish.json <lab-example-heated_dish>`
+   * - :ref:`heated_dish.gflab <lab-example-heated_dish>`
      - Heated dish: a thin paraboloid surface (shell geometry)
      - surface
      - getfem
      - heat_conduction
-   * - :ref:`heated_pipe.json <lab-example-heated_pipe>`
+   * - :ref:`heated_pipe.gflab <lab-example-heated_pipe>`
      - Heated pipe: a thin tube (a parametric surface, its seam closed), heated on one side, its ends held at 20 degrees
      - surface
      - getfem
      - heat_conduction
-   * - :ref:`heated_tray.json <lab-example-heated_tray>`
+   * - :ref:`heated_tray.gflab <lab-example-heated_tray>`
      - Heated tray: a sheet-metal tray (the boundary of a box, its lid off), heated at its bottom, its rim held at 20 degrees (boundary geometry)
      - boundary, box
      - getfem
      - heat_conduction
-   * - :ref:`heated_wire.json <lab-example-heated_wire>`
+   * - :ref:`heated_wire.gflab <lab-example-heated_wire>`
      - Heated wire: a bent wire, its ends held at fixed temperatures (curve geometry)
      - curve 2D
      - getfem
      - heat_conduction
-   * - :ref:`l_bracket.json <lab-example-l_bracket>`
+   * - :ref:`l_bracket.gflab <lab-example-l_bracket>`
      - L-shaped bracket: polygon with a hole and a fillet, loaded at its end
      - csg 2D
      - getfem
      - linear_elasticity
-   * - :ref:`membrane_wave.json <lab-example-membrane_wave>`
+   * - :ref:`membrane_wave.gflab <lab-example-membrane_wave>`
      - Membrane: waves from an initial bump, fixed edges (PDE module of order 2 in time, Newmark)
      - box
      - structured
      - pde
-   * - :ref:`natural_convection.json <lab-example-natural_convection>`
+   * - :ref:`natural_convection.gflab <lab-example-natural_convection>`
      - Natural convection in a square cavity heated on a side (Boussinesq, the benchmark of de Vahl Davis at Ra = 1e4: mean Nusselt number 2.243)
      - box
      - structured
      - heat_conduction, incompressible_flow
-   * - :ref:`pin_fin_heat_sink_3d.json <lab-example-pin_fin_heat_sink_3d>`
+   * - :ref:`pin_fin_heat_sink_3d.gflab <lab-example-pin_fin_heat_sink_3d>`
      - Pin fin heat sink: an array of pins (3D)
      - csg 3D
      - getfem
      - heat_conduction
-   * - :ref:`plate.json <lab-example-plate>`
+   * - :ref:`plate.gflab <lab-example-plate>`
      - Heated plate cooled by convection
      - box
      - structured
      - heat_conduction
-   * - :ref:`plate_heating.json <lab-example-plate_heating>`
+   * - :ref:`plate_heating.gflab <lab-example-plate_heating>`
      - Plate heating: an aluminium plate, one edge brought to 100 degrees, the others cooled by the air (transient heat)
      - box
      - structured
      - heat_conduction
-   * - :ref:`plate_hole_tension.json <lab-example-plate_hole_tension>`
+   * - :ref:`plate_hole_tension.gflab <lab-example-plate_hole_tension>`
      - Plate with a hole in tension (quarter, symmetry)
      - csg 2D
      - getfem, gmsh
      - linear_elasticity
-   * - :ref:`plate_inclusion.json <lab-example-plate_inclusion>`
+   * - :ref:`plate_inclusion.gflab <lab-example-plate_inclusion>`
      - Plate with a conductive inclusion
      - csg 2D
      - getfem
      - heat_conduction
-   * - :ref:`plate_with_hole.json <lab-example-plate_with_hole>`
+   * - :ref:`plate_with_hole.gflab <lab-example-plate_with_hole>`
      - Plate with a heated hole, cooled edges
      - csg 2D
      - getfem, gmsh
      - heat_conduction
-   * - :ref:`pulley_3d.json <lab-example-pulley_3d>`
+   * - :ref:`pulley_3d.gflab <lab-example-pulley_3d>`
      - Grooved pulley heated from its bore: solid of revolution (3D)
      - csg 3D
      - getfem
      - heat_conduction
-   * - :ref:`thermal_shock_strip.json <lab-example-thermal_shock_strip>`
+   * - :ref:`thermal_shock_strip.gflab <lab-example-thermal_shock_strip>`
      - Thermal shock of a strip: an aluminium strip clamped at one end, heated on one face, bends and vibrates (thermally induced vibrations: heat in time, elastodynamics)
      - box
      - structured
      - heat_conduction, linear_elasticity, thermal_expansion
-   * - :ref:`thermoelastic_plate.json <lab-example-thermoelastic_plate>`
+   * - :ref:`thermoelastic_plate.gflab <lab-example-thermoelastic_plate>`
      - Heated plate that expands (two models, solved in sequence)
      - box
      - structured
      - heat_conduction, linear_elasticity, thermal_expansion
-   * - :ref:`tuning_fork.json <lab-example-tuning_fork>`
+   * - :ref:`tuning_fork.gflab <lab-example-tuning_fork>`
      - Tuning fork: its eigenmodes (modal analysis of a steel fork held by its stem; the fork mode, the prongs in opposition, near 440 Hz)
      - csg 2D
      - getfem

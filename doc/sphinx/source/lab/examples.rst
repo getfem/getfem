@@ -14,8 +14,8 @@ outputs of the examples.
 
 .. _lab-example-plate:
 
-Heated plate (``plate.json``)
------------------------------
+Heated plate (``plate.gflab``)
+------------------------------
 
 A rectangular plate (a ``box``, structured mesh) heated by a Gaussian
 source, at a fixed temperature on its left side and cooled by convection on
@@ -24,8 +24,8 @@ with the heat flowing out through the sides: they balance.
 
 .. _lab-example-plate_with_hole:
 
-Plate with a heated hole (``plate_with_hole.json``)
----------------------------------------------------
+Plate with a heated hole (``plate_with_hole.gflab``)
+----------------------------------------------------
 
 A ``csg`` plate with a hole, heated by a flux on the hole, at a fixed
 temperature on the left and cooled by convection on the right. Two meshes
@@ -34,8 +34,8 @@ of the same geometry (``getfem`` and ``gmsh``); the selections use the
 
 .. _lab-example-plate_hole_tension:
 
-Plate with a hole in tension (``plate_hole_tension.json``)
-----------------------------------------------------------
+Plate with a hole in tension (``plate_hole_tension.gflab``)
+-----------------------------------------------------------
 
 A quarter of a plate with a hole, in linear elasticity: ``roller``
 conditions on the two symmetry planes, a traction ``S`` on the right side.
@@ -46,8 +46,8 @@ the von Mises stress shows the concentration at the hole.
 
 .. _lab-example-plate_inclusion:
 
-Plate with a conductive inclusion (``plate_inclusion.json``)
-------------------------------------------------------------
+Plate with a conductive inclusion (``plate_inclusion.gflab``)
+-------------------------------------------------------------
 
 A plate with a disk of another material: the disk is united with the plate,
 and the two materials are given on ``regions`` selections (picked in the
@@ -56,8 +56,8 @@ is represented exactly.
 
 .. _lab-example-thermoelastic_plate:
 
-Heated plate that expands (``thermoelastic_plate.json``)
---------------------------------------------------------
+Heated plate that expands (``thermoelastic_plate.gflab``)
+---------------------------------------------------------
 
 Two models solved in sequence: a thermal model computes the temperature,
 which a mechanical model imports for its thermal expansion module. The
@@ -65,8 +65,8 @@ output is the elongation of the plate.
 
 .. _lab-example-l_bracket:
 
-L-shaped bracket (``l_bracket.json``)
--------------------------------------
+L-shaped bracket (``l_bracket.gflab``)
+--------------------------------------
 
 A ``polygon`` with a hole, fixed at its top and loaded by a vertical
 traction at its end, the two sides being picked ``edges`` selections. Its
@@ -77,8 +77,8 @@ the top balances the applied force (the traction ``F`` times the width
 
 .. _lab-example-block_with_hole_3d:
 
-Block with a hole (``block_with_hole_3d.json``)
------------------------------------------------
+Block with a hole (``block_with_hole_3d.gflab``)
+------------------------------------------------
 
 A 3D block minus a cylinder, at a fixed temperature on the face of the hole
 (a ``faces`` selection, picked in the view) and cooled by convection on the
@@ -86,8 +86,8 @@ whole boundary. The output is the power injected through the hole.
 
 .. _lab-example-heat_sink_3d:
 
-Heat sink (``heat_sink_3d.json``)
----------------------------------
+Heat sink (``heat_sink_3d.gflab``)
+----------------------------------
 
 An ``extrusion`` of a finned profile, meshed in 12 layers of prisms, heated
 under its base (``qin``) and cooled by convection in the air. The injected
@@ -96,16 +96,16 @@ convected power.
 
 .. _lab-example-pulley_3d:
 
-Grooved pulley (``pulley_3d.json``)
------------------------------------
+Grooved pulley (``pulley_3d.gflab``)
+------------------------------------
 
 A ``revolution`` of a profile with a groove, at a fixed temperature in its
 bore (the face swept by a side of the profile) and cooled by convection.
 
 .. _lab-example-heated_dish:
 
-Heated dish (``heated_dish.json``)
-----------------------------------
+Heated dish (``heated_dish.gflab``)
+-----------------------------------
 
 A ``surface``: an annulus mapped to a paraboloid by its height, at fixed
 temperatures on the hole and on the rim (``edges`` selections of the flat
@@ -114,8 +114,8 @@ the ``area`` output gives the area of the paraboloid.
 
 .. _lab-example-heated_wire:
 
-Heated wire (``heated_wire.json``)
-----------------------------------
+Heated wire (``heated_wire.gflab``)
+-----------------------------------
 
 A ``curve`` drawn as an open polygon with four fillets: a wire bent three
 times, heated along its length (Joule effect, ``power`` per meter), its ends
@@ -126,8 +126,8 @@ that leaves it by its ends, balances the heat generated.
 
 .. _lab-example-plate_heating:
 
-Plate heating (``plate_heating.json``)
---------------------------------------
+Plate heating (``plate_heating.gflab``)
+---------------------------------------
 
 A transient heat problem: an aluminium plate at 20 °C whose left edge is
 brought to 100 °C (``20 + 80*(1 - exp(-t/tau))``, a function of the time),
@@ -141,8 +141,8 @@ and its mean, in time.
 
 .. _lab-example-beam_vibration:
 
-Beam vibration (``beam_vibration.json``)
-----------------------------------------
+Beam vibration (``beam_vibration.gflab``)
+-----------------------------------------
 
 Elastodynamics: a steel cantilever (1 m x 5 cm, plane strain), fixed at its
 left end, struck at its tip by a force pulse of 5 ms (the traction
@@ -160,8 +160,8 @@ beam.
 
 .. _lab-example-thermal_shock_strip:
 
-Thermal shock of a strip (``thermal_shock_strip.json``)
--------------------------------------------------------
+Thermal shock of a strip (``thermal_shock_strip.gflab``)
+--------------------------------------------------------
 
 Thermally induced vibrations (Boley's problem): an aluminium strip (5 cm x 1
 mm, plane strain), clamped at its left end, receives from t = 0 a heat flux
@@ -180,8 +180,8 @@ heat received stays in the strip).
 
 .. _lab-example-heated_pipe:
 
-Heated pipe (``heated_pipe.json``)
-----------------------------------
+Heated pipe (``heated_pipe.gflab``)
+-----------------------------------
 
 A parametric ``surface``: the flat domain [0, 2 pi] x [0, L] in (u, v),
 mapped to the tube (R cos(u), R sin(u), v). Its sides u = 0 and u = 2 pi
@@ -194,8 +194,8 @@ heated half.
 
 .. _lab-example-heated_tray:
 
-Heated tray (``heated_tray.json``)
-----------------------------------
+Heated tray (``heated_tray.gflab``)
+-----------------------------------
 
 A ``boundary`` geometry: the faces of a box but its top (the boundary
 selection ``walls`` of the box, a union of its faces), a sheet-metal tray.
@@ -208,8 +208,8 @@ the tray and of its bottom.
 
 .. _lab-example-anisotropic_plate:
 
-Fibre composite plate (``anisotropic_plate.json``)
---------------------------------------------------
+Fibre composite plate (``anisotropic_plate.gflab``)
+---------------------------------------------------
 
 Anisotropic conduction: the conductivity is a matrix parameter ``K``, built
 from the conductivities along and across the fibres and their direction
@@ -222,8 +222,8 @@ the fibres (``flux_along_fibres`` and ``flux_across_fibres``).
 
 .. _lab-example-flange_2d:
 
-Flange (``flange_2d.json``)
----------------------------
+Flange (``flange_2d.gflab``)
+----------------------------
 
 A flange with a keyway, held by ``n`` bolts: the bolt holes are a
 circular ``array`` of a disk (``"count": "n"``, ``"angle": "360/n"``), the
@@ -238,8 +238,8 @@ the holes and the keyway follow, and so do the selections.
 
 .. _lab-example-pin_fin_heat_sink_3d:
 
-Pin fin heat sink (``pin_fin_heat_sink_3d.json``)
--------------------------------------------------
+Pin fin heat sink (``pin_fin_heat_sink_3d.gflab``)
+--------------------------------------------------
 
 A plate with ``n`` × ``n`` pins: a linear ``array`` (along y) of a linear
 ``array`` (along x) of a cylinder. The ``pins`` selection is two faces of
@@ -252,8 +252,8 @@ their end).
 
 .. _lab-example-convection_diffusion:
 
-Convection-diffusion (``convection_diffusion.json``)
-----------------------------------------------------
+Convection-diffusion (``convection_diffusion.gflab``)
+-----------------------------------------------------
 
 The ``pde`` module, in coefficient form: :math:`-\mathrm{div}(\kappa
 \nabla u) + v\cdot\nabla u = 1` on the unit square, ``u = 0`` on its
@@ -267,8 +267,8 @@ between 0 and 1 (``max_u`` 0.93).
 
 .. _lab-example-membrane_wave:
 
-Membrane waves (``membrane_wave.json``)
----------------------------------------
+Membrane waves (``membrane_wave.gflab``)
+----------------------------------------
 
 The ``pde`` module of order 2 in time: the wave equation
 :math:`\partial^2 w/\partial t^2 - \mathrm{div}(c_0^2 \nabla w) = 0` on a
@@ -282,8 +282,8 @@ reflect on the edges (``w`` changes sign). ``displaced_volume`` starts at
 
 .. _lab-example-coax_cable:
 
-Coaxial cable (``coax_cable.json``)
------------------------------------
+Coaxial cable (``coax_cable.gflab``)
+------------------------------------
 
 The ``electrostatics`` module on the section of a coaxial cable: an inner
 conductor of radius ``a`` = 1 mm at the potential ``V0`` = 1 V, the outer
@@ -295,8 +295,8 @@ conductor of radius ``b`` = 3.5 mm grounded, polyethylene between them
 
 .. _lab-example-busbar_joule:
 
-Copper busbar heated by its current (``busbar_joule.json``)
------------------------------------------------------------
+Copper busbar heated by its current (``busbar_joule.gflab``)
+------------------------------------------------------------
 
 A copper bar of length ``L`` = 10 cm and width ``H`` = 2 cm, with a bolt
 hole of radius 5 mm, under a voltage ``V0`` = 30 mV between its ends. The
@@ -321,8 +321,8 @@ the equipotentials (isolines of ``V``) bent by it.
 
 .. _lab-example-electromagnet:
 
-Electromagnet (``electromagnet.json``)
---------------------------------------
+Electromagnet (``electromagnet.gflab``)
+---------------------------------------
 
 .. image:: images/electromagnet.png
    :width: 100%
@@ -344,8 +344,8 @@ iron.
 
 .. _lab-example-busbars_ac:
 
-Busbars in alternating current (``busbars_ac.json``)
-----------------------------------------------------
+Busbars in alternating current (``busbars_ac.gflab``)
+-----------------------------------------------------
 
 .. image:: images/busbars_ac.png
    :width: 100%
@@ -365,8 +365,8 @@ density, with the flux lines of the real part.
 
 .. _lab-example-cylinder_flow:
 
-Flow around a cylinder (``cylinder_flow.json``)
------------------------------------------------
+Flow around a cylinder (``cylinder_flow.gflab``)
+------------------------------------------------
 
 The benchmark 2D-1 of Schäfer and Turek: a channel of length ``L`` = 2.2 m
 and height ``H`` = 0.41 m, a cylinder of diameter ``D`` = 0.1 m slightly
@@ -385,15 +385,15 @@ vorticity; its plot: the pressure along the axis of the cylinder.
 
 .. _lab-example-cylinder_wake:
 
-Von Kármán vortex street (``cylinder_wake.json``)
--------------------------------------------------
+Von Kármán vortex street (``cylinder_wake.gflab``)
+--------------------------------------------------
 
 .. image:: images/cylinder_wake.png
    :width: 100%
    :alt: The vorticity behind the cylinder: the vortices shed alternately
 
 The benchmark 2D-2 of Schäfer and Turek: the channel and the cylinder of
-``cylinder_flow.json``, a faster inflow (``Um`` = 1.5 m/s, a mean velocity
+``cylinder_flow.gflab``, a faster inflow (``Um`` = 1.5 m/s, a mean velocity
 ``U`` = 1 m/s): :math:`Re = 100`, an unsteady flow. Vortices are shed
 alternately from both sides of the cylinder, a periodic wake. The transient
 solver goes from the fluid at rest to :math:`t` = 6 s by steps of 0.01 s
@@ -413,8 +413,8 @@ at a frequency :math:`f` giving the Strouhal number :math:`St = fD/U` =
 
 .. _lab-example-backward_step:
 
-Turbulent flow over a backward-facing step (``backward_step.json``)
--------------------------------------------------------------------
+Turbulent flow over a backward-facing step (``backward_step.gflab``)
+--------------------------------------------------------------------
 
 .. image:: images/backward_step.png
    :width: 100%
@@ -441,7 +441,7 @@ graphics: the velocity, the turbulent viscosity.
 
 .. _lab-example-natural_convection:
 
-Natural convection in a cavity (``natural_convection.json``)
+Natural convection in a cavity (``natural_convection.gflab``)
 -------------------------------------------------------------
 
 The benchmark of de Vahl Davis: a square cavity, its left side hot
@@ -463,8 +463,8 @@ plot: the velocity profiles across the middle of the cavity.
 
 .. _lab-example-tuning_fork:
 
-Tuning fork (``tuning_fork.json``)
-----------------------------------
+Tuning fork (``tuning_fork.gflab``)
+-----------------------------------
 
 The eigenmodes of a steel tuning fork (2D, plane stress, P2 elements on a
 mesh of the GetFEM mesher), held by the end of its stem: prongs of length

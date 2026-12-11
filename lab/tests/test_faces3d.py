@@ -183,7 +183,7 @@ def test_picking_in_the_window():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
         model = model_with(BLOCK, [TOP])
-        path = Path(tmp) / "m.json"
+        path = Path(tmp) / "m.gflab"
         M.save(model, path)
         win = MainWindow(path)
         try:

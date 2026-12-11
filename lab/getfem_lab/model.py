@@ -1013,6 +1013,10 @@ def default_model() -> dict:
     }
 
 
+MODEL_SUFFIX = ".gflab"                     # the model files (JSON)
+MODEL_SUFFIXES = (MODEL_SUFFIX, ".json")    # .json: the former suffix, still read
+
+
 def load(path: str | Path) -> dict:
     path = Path(path)
     with path.open(encoding="utf-8") as f:

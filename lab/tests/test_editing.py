@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from getfem_lab import editing as E, model as M  # noqa: E402
 
-EXAMPLES = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.json"))
+EXAMPLES = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.gflab"))
 
 
 def load(name):
@@ -81,7 +81,7 @@ def test_every_action_keeps_a_valid_model():
 
 
 def test_rename_selection_updates_its_uses():
-    model = load("plate_with_hole.json")
+    model = load("plate_with_hole.gflab")
     geom = next(i for i, g in enumerate(model["geometries"]) if "hole" in g["selections"])
     path = ("geometries", geom, "selections", "hole")
     f = next(f for f in E.fields(model, path) if f.op == "rename_selection")
@@ -100,7 +100,7 @@ def test_rename_selection_updates_its_uses():
 
 
 def test_rename_mesh_geometry_model_variable_material():
-    model = load("thermoelastic_plate.json")
+    model = load("thermoelastic_plate.gflab")
     E.apply(model, E.Field(("meshes", 0, "name"), "", "ident", op="rename_mesh"), "m1")
     E.apply(model, E.Field(("geometries", 0, "name"), "", "ident", op="rename_geometry"), "g1")
     E.apply(model, E.Field(("models", 0, "name"), "", "ident", op="rename_model"), "heat")
@@ -118,7 +118,7 @@ def test_rename_mesh_geometry_model_variable_material():
 
 
 def test_rename_a_local_parameter_stays_local():
-    model = load("thermoelastic_plate.json")
+    model = load("thermoelastic_plate.gflab")
     for md in model["models"]:
         md["parameters"] = [{"name": "c", "value": 1.0}]
         md["outputs"].append({"name": "q2", "expr": "c*2", "selection": "all"})
@@ -129,7 +129,7 @@ def test_rename_a_local_parameter_stays_local():
 
 
 def test_type_changes_reset_fields():
-    model = load("plate.json")
+    model = load("plate.gflab")
     bcs = MB() + ("conditions",)
     E.apply(model, E.Field(bcs + (0, "type"), "", "choice", op="mcond_type"), "convection")
     bc = E.get_at(model, bcs + (0,))
@@ -156,7 +156,7 @@ def test_type_changes_reset_fields():
 
 
 def test_modules_and_their_variables():
-    model = load("plate.json")
+    model = load("plate.gflab")
     md = model["models"][0]
     new = E.do_action(model, ("models", 0, "modules"), "add_module:thermal_expansion")
     # the expansion needs a displacement and an elasticity module: both added
@@ -184,7 +184,7 @@ def test_modules_and_their_variables():
 
 
 def test_new_models_from_the_root():
-    model = load("plate.json")
+    model = load("plate.gflab")
     p = E.do_action(model, (), "add_model:linear_elasticity")
     md = E.get_at(model, p)
     assert md["name"] == "mechanics" and md["variables"][0]["mesh"] == "mesh"
@@ -202,7 +202,7 @@ def test_new_models_from_the_root():
 def test_unfold_heat_module():
     from getfem_lab import runner
     import tempfile
-    model = load("plate_with_hole.json")
+    model = load("plate_with_hole.gflab")
     ref = model
     unfolded = copy.deepcopy(model)
     E.do_action(unfolded, MB(), "unfold")
@@ -218,7 +218,7 @@ def test_unfold_heat_module():
 
 
 def test_dimension_change_adapts_the_model():
-    model = load("plate.json")
+    model = load("plate.gflab")
     E.do_action(model, ("models", 0, "modules"), "add_module:linear_elasticity")
     md = model["models"][0]
     assert md["modules"][1]["plane"] == "strain"
@@ -230,7 +230,7 @@ def test_dimension_change_adapts_the_model():
 
 
 def test_csg_shapes():
-    model = load("plate_with_hole.json")
+    model = load("plate_with_hole.gflab")
     gi = next(i for i, g in enumerate(model["geometries"]) if g["source"]["type"] == "csg")
     shape = ("geometries", gi, "source", "shape")
     E.apply(model, E.Field(shape + ("of", 1, "type"), "", "choice", op="shape_type"), "union")
@@ -242,7 +242,7 @@ def test_csg_shapes():
 
 
 def test_errors_are_placed_on_nodes_and_fields():
-    model = load("plate.json")
+    model = load("plate.gflab")
     model["materials"][0]["properties"]["k"] = ""
     E.get_at(model, MB() + ("conditions", 0))["selection"] = "nowhere"
     errors = M.validate(model)
@@ -255,7 +255,7 @@ def test_errors_are_placed_on_nodes_and_fields():
 
 
 def test_graphics():
-    model = load("plate_hole_tension.json")
+    model = load("plate_hole_tension.gflab")
     md = model["models"][0]
     assert ("add_graphic", "Add a graphic") in E.actions(model, ("models", 0))
     p = E.add_graphic(md, None, ("models", 0))         # (that of the field node: named after it)
@@ -298,7 +298,7 @@ def test_material_libraries():
     assert "Copper" in names and len(names) > 20
     for _, m in library.materials(library.LIBRARY):
         assert set(m["properties"]) <= set(M.PROPERTIES), m["name"]
-    model = load("plate_inclusion.json")
+    model = load("plate_inclusion.gflab")
     p = E.do_action(model, ("materials",), "add_from_library:library:Stainless steel 304")
     mat = E.get_at(model, p)
     assert mat["name"] == "stainless_steel_304" and mat["from"] == "library:Stainless steel 304"
@@ -341,7 +341,7 @@ def test_values():
 
 
 def test_highlight():
-    model = load("plate_with_hole.json")
+    model = load("plate_with_hole.gflab")
     mesh = model["models"][0]["variables"][0]["mesh"]
     assert E.highlighted_selection(model, MB() + ("conditions", 0))[0] == mesh
     piece = MB() + ("properties", "k", 0)
@@ -500,7 +500,7 @@ def test_empty_project():
     assert [a for a, _ in E.actions(m, ())] == ["add_parameter", "add_material", "add_geometry", "add_field",
                                                 "add_solver"]
     with tempfile.TemporaryDirectory() as tmp:
-        f = f"{tmp}/empty.json"
+        f = f"{tmp}/empty.gflab"
         M.save(M.empty_model(), f)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

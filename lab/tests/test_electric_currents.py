@@ -150,7 +150,7 @@ def test_busbar():
     ends."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "busbar_joule.json")
+    m = M.load(EXAMPLES / "busbar_joule.gflab")
     r = run(m, "busbar")
     R = 0.03 / r["currents"]["right"]
     assert 0.1 / (5.8e7 * 0.02) < R < 1.25 * 0.1 / (5.8e7 * 0.02)

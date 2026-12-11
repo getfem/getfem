@@ -473,7 +473,7 @@ def command_line() -> str:
 def examples() -> str:
     out = HEADER
     rows = []
-    for f in sorted(EXAMPLES.glob("*.json")):
+    for f in sorted(EXAMPLES.glob("*" + M.MODEL_SUFFIX)):
         m = M.load(f)
         geoms = ", ".join(sorted({(g.get("source", {}).get("type", "?") +
                                    (f" {g['source'].get('dim')}D" if g.get("source", {}).get("dim") else ""))

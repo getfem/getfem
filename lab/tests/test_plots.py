@@ -182,13 +182,13 @@ def test_examples():
     axis interrupted by the hole, as the edge elsewhere)."""
     if not _getfem():
         return
-    R = run(M.load(EXAMPLES / "plate_heating.json"), "heat")
+    R = run(M.load(EXAMPLES / "plate_heating.gflab"), "heat")
     assert [c["label"] for c in R["plots"]["profiles"]["curves"]] == [f"T, t = {t}" for t in (10, 20, 30, 60)]
     hist = R["plots"]["history"]["curves"]
     assert [c["label"] for c in hist] == ["center", "far edge", "mean"] and len(hist[0]["x"]) == 13
     assert all(c["y"][0] == 20.0 or abs(c["y"][0] - 20) < 1e-9 for c in hist)
     assert all(95 < c["y"][-1] < 100 for c in hist) and hist[1]["y"][3] < hist[0]["y"][3]
-    R = run(M.load(EXAMPLES / "busbar_joule.json"), "busbar")
+    R = run(M.load(EXAMPLES / "busbar_joule.gflab"), "busbar")
     axis, edge = R["plots"]["temperature"]["curves"]
     gap = [x for x, y in zip(axis["x"], axis["y"]) if y is None]
     assert abs(min(gap) - 0.045) < 1e-3 and abs(max(gap) - 0.055) < 1e-3

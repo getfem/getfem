@@ -152,7 +152,7 @@ def test_curved_subdivision_control():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "disk.json"
+        path = Path(tmp) / "disk.gflab"
         M.save(disk_model(), path)
         win = MainWindow(path)
         try:
@@ -433,7 +433,7 @@ def test_layers_validation():
     g = {"name": "T", "field": "T", "layers": [{"type": "arrows", "field": "q"}]}
     E.set_graphic(g, {"layers": []})
     assert "layers" not in g
-    m = M.load(EXAMPLES / "busbar_joule.json")
+    m = M.load(EXAMPLES / "busbar_joule.gflab")
     assert M.validate(m) == [] and [lay["type"] for lay in m["models"][0]["graphics"][0]["layers"]] == \
         ["arrows", "isolines"]
 

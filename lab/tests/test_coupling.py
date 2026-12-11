@@ -83,7 +83,7 @@ def test_free_thermal_expansion():
 def test_monolithic_and_sequence_agree():
     """The thermo-elastic plate of the example (two models, a sequence) and
     the same problem in one model give the same displacement."""
-    two = M.load(EXAMPLES / "thermoelastic_plate.json")
+    two = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     one = copy.deepcopy(two)
     thermal, mech = one["models"]
     mech.pop("imports")
@@ -105,7 +105,7 @@ def test_staggered_two_way_coupling():
     """A conductivity that depends on the dilatation (two-way coupling): the
     staggered iterations between two models converge to the solution of the
     monolithic, nonlinear model (Newton)."""
-    two = M.load(EXAMPLES / "thermoelastic_plate.json")
+    two = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     thermal, mech = two["models"]
     thermal["imports"] = [{"name": "u", "model": "mechanical", "variable": "u"}]
     thermal["modules"][0]["properties"]["k"] = [{"selection": "all", "value": "237*(1 + 2000*Div_u)"}]
@@ -175,7 +175,7 @@ def test_nonlinear_user_term():
 
 
 def test_coupling_validation():
-    two = M.load(EXAMPLES / "thermoelastic_plate.json")
+    two = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     assert M.validate(two) == []
 
     def errs(mutate):

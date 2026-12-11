@@ -135,7 +135,7 @@ ellipse (the first one turns it); vertices, middles of the sides and center
 of a polygon (dragging the middle of a side adds a vertex). A value that is
 a number is changed; a value that is the name of a parameter changes the
 parameter (dragging the circle of the hole of
-``examples/plate_hole_tension.json`` changes ``a``); a value given by an
+``examples/plate_hole_tension.gflab`` changes ``a``); a value given by an
 expression (``"L/2"``) is locked, and the status bar says so.
 
 A right click on a handle of a polygon proposes what applies to it: on a
@@ -179,7 +179,7 @@ lines and arcs of circle for |gmsh| and Netgen; for the GetFEM mesher, the
 polygon cut or filled by disks and half planes (a reflex corner is filled
 by a polygon going about h into the shape, the disk then taken away), the ends of the arcs being
 given as vertices of the mesh (so that each face of the mesh lies on a side
-or on an arc). See ``examples/l_bracket.json``.
+or on an arc). See ``examples/l_bracket.gflab``.
 
 .. _lab-geometries-splines:
 
@@ -342,8 +342,8 @@ the primitives: ``xmin``... ``zmax`` of a box, ``sphere``, the ``side`` and the
 ends ``start`` and ``end`` of a cylinder, ``bottom`` and ``top`` of an
 extrusion, and the face swept by each side of the profile of an extrusion
 or a revolution. They are picked in the view to define selections (see
-:ref:`lab-selections-faces`). See ``examples/heat_sink_3d.json`` and
-``examples/pulley_3d.json``.
+:ref:`lab-selections-faces`). See ``examples/heat_sink_3d.gflab`` and
+``examples/pulley_3d.gflab``.
 
 .. _lab-geometries-work-planes:
 
@@ -451,7 +451,7 @@ turned rectangle is meshed as a polygon). In 3D, the GetFEM mesher places
 each copy with its ``placed`` object, |gmsh| and Netgen turn and move them.
 An extrusion or a revolution meshed in layers may be moved; copied in an
 array, it is meshed as a whole (the layers are dropped). See
-``examples/flange_2d.json`` and ``examples/pin_fin_heat_sink_3d.json``.
+``examples/flange_2d.gflab`` and ``examples/pin_fin_heat_sink_3d.gflab``.
 
 Curves and surfaces
 -------------------
@@ -514,7 +514,7 @@ than their space:
    flat domain that avoids it, or the ``boundary`` of a solid. The elements
    are of the element size on the surface: the flat domain is meshed scaled
    along u and v by the typical stretches of the map, with local sizes where
-   the stretch varies. See ``examples/heated_pipe.json``.
+   the stretch varies. See ``examples/heated_pipe.gflab``.
 ``swept_surface`` (3D)
    A 2D curve extruded along z between two values, or turned about the z
    axis between two angles (the curve, in the (r, z) half plane, must then
@@ -538,12 +538,12 @@ than their space:
    built-in selections of the surface (its parts), renamed with them; the
    selection ``boundary`` is the edge of an open surface. The preview is
    that of the solid, the faces taken highlighted. See
-   ``examples/heated_tray.json``.
+   ``examples/heated_tray.gflab``.
 
 Their meshes are built by the meshing script (see :ref:`lab-meshes`) and
 the models use them as any mesh, the gradients being then tangential. The
-modules for beams and shells are to come. See ``examples/heated_wire.json``
-and ``examples/heated_dish.json``.
+modules for beams and shells are to come. See ``examples/heated_wire.gflab``
+and ``examples/heated_dish.gflab``.
 
 CAD files and meshes
 --------------------

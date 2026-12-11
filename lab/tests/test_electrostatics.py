@@ -134,7 +134,7 @@ def test_coax_cable():
     tested by 1 on the conductor: as accurate), 2 pi eps0 eps_r / ln(b/a)."""
     if not _getfem():
         return
-    r = run(M.load(EXAMPLES / "coax_cable.json"), "cable")
+    r = run(M.load(EXAMPLES / "coax_cable.gflab"), "cable")
     exact = 2 * math.pi * EPS0 * 2.3 / math.log(3.5)
     assert abs(r["quantities"]["capacitance"] / exact - 1) < 1e-4
     assert abs(r["charges"]["inner"] / exact - 1) < 1e-4 and abs(r["charges"]["outer"] / exact + 1) < 1e-4

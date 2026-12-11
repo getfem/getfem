@@ -5,6 +5,8 @@ replaces the format v2 of `model.py`, without compatibility.
 
 ## Principles
 
+- A model is a JSON file with the suffix `.gflab` (the former `.json`
+  files are still read).
 - The format follows GetFEM: a file holds shared definitions, then one or
   several **models**; each model becomes one `gf.Model`, with its own
   parameters, data and variables. Strong (monolithic) couplings are written

@@ -17,7 +17,7 @@
 
 """Graphical interface (PySide6 for the window, PyVista for the 3D view).
 
-    getfem_lab [model.json]    or    python -m getfem_lab [model.json]    or    python -m getfem_lab.app
+    getfem_lab [model.gflab]    or    python -m getfem_lab [model.gflab]    or    python -m getfem_lab.app
 """
 
 from __future__ import annotations

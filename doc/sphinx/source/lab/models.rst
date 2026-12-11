@@ -109,7 +109,7 @@ Choosing ``anisotropic`` in the form of the module turns the numbers into
 the matrices they stand for (``1`` becomes ``[1, 0; 0, 1]``), the field
 being labelled as a matrix; back to ``isotropic``, a multiple of the
 identity becomes a number again (an expression is left as it is). In
-``examples/anisotropic_plate.json``, the conductivity tensor of a fibre
+``examples/anisotropic_plate.gflab``, the conductivity tensor of a fibre
 composite is built from the direction ``d`` of the fibres:
 
 .. code-block:: text
@@ -163,7 +163,7 @@ accurate as the energy (the flux :math:`D\cdot n` integrated on the
 boundary is less). A capacitance follows: :math:`C = Q/\Delta V = 2W/\Delta
 V^2`. The equation is written divided by :math:`\varepsilon_0` in the
 script (its matrix of order 1), so are the sources. In 2D, the quantities
-are per unit length along :math:`z`. ``examples/coax_cable.json`` computes
+are per unit length along :math:`z`. ``examples/coax_cable.gflab`` computes
 the capacitance of a coaxial cable.
 
 .. _lab-models-electric_currents:
@@ -214,7 +214,7 @@ a source of the heat conduction module of the same model, whose
 temperature is then a variable of the model: the conductivity may depend on
 it, ``sigma0/(1 + alpha_R*(T - T0))`` for instance (the resistivity of a
 metal increasing linearly), the problem being then solved by Newton's
-method. ``examples/busbar_joule.json`` heats a copper bar.
+method. ``examples/busbar_joule.gflab`` heats a copper bar.
 
 .. _lab-models-magnetostatics:
 
@@ -280,7 +280,7 @@ magnet in a uniform field is :math:`m B_0`: both found within
 :math:`4\,10^{-4}` (``tests/test_magnetostatics.py``). The equation
 is written multiplied by :math:`\mu_0` in the script (its matrix of order
 1), so are the sources. The quantities are per unit length along :math:`z`.
-``examples/electromagnet.json`` computes the force of an electromagnet on
+``examples/electromagnet.gflab`` computes the force of an electromagnet on
 its armature.
 
 .. _lab-models-eddy:
@@ -450,12 +450,12 @@ flow by Newton's method):
   varies with the temperature in this term only; the pressure is that
   without the hydrostatic part :math:`\rho\, g\cdot x`).
 
-``examples/cylinder_flow.json`` is
+``examples/cylinder_flow.gflab`` is
 the benchmark 2D-1 of Schäfer and Turek, the flow around a cylinder in a
 channel at :math:`Re = 20`: its drag and lift coefficients
 :math:`2F/(\rho U^2 D)` (500 times the components of the force on the
 cylinder), 5.5795 and 0.0106, within :math:`10^{-3}` on the mesh of the
-example. ``examples/cylinder_wake.json``, the benchmark 2D-2, is the
+example. ``examples/cylinder_wake.gflab``, the benchmark 2D-2, is the
 same flow at :math:`Re = 100`, in time: the von Kármán vortex street.
 
 Turbulence: the k-epsilon and k-omega SST models
@@ -561,7 +561,7 @@ wall functions are those above, with :math:`\omega =
 u_\tau/(\sqrt{\beta^*}\kappa\delta_w)` at the walls, :math:`\omega =
 \varepsilon/(\beta^* k)` at the inlets. Its friction on the channel above
 is 0.0038 (10 elements across), and it finds the reattachment behind the
-step at 6.5 step heights (``examples/backward_step.json``): the SST model
+step at 6.5 step heights (``examples/backward_step.gflab``): the SST model
 is meant for the separated flows.
 
 .. _lab-models-pde:
@@ -640,7 +640,7 @@ of them, a source ``f`` depending on the other unknowns...), solved
 together, each unknown with its order in time and its scheme. Their
 coefficients do not clash: ``K_u`` and ``K_w`` for two PDEs on ``u`` and
 ``w``. Its node in the tree reads *PDE on u*.
-``examples/convection_diffusion.json`` and ``examples/membrane_wave.json``
+``examples/convection_diffusion.gflab`` and ``examples/membrane_wave.gflab``
 use it.
 
 Materials
@@ -713,7 +713,7 @@ by an **import**, on the same mesh for now::
   {"name": "T", "model": "thermal", "variable": "T"}
 
 Without a global solver, the models are solved in an order compatible with
-their imports. See ``examples/thermoelastic_plate.json``.
+their imports. See ``examples/thermoelastic_plate.gflab``.
 
 **Several global solvers** run one after the other (*Compute*), in the
 order of the list. Each one starts from the initial values of the
@@ -875,7 +875,7 @@ difficulty, in one model or in coupled ones.
   (``"vtu": null``) saves its series without the fields, at every step
   with ``"save": {"every": 1}``.
 
-See ``examples/plate_heating.json`` and ``examples/beam_vibration.json``.
+See ``examples/plate_heating.gflab`` and ``examples/beam_vibration.gflab``.
 
 .. _lab-time-schemes:
 
@@ -1210,7 +1210,7 @@ When the ``getfem`` module has an eigensolver, ``gf.eigsh(K, M, nev,
 sigma)`` (that of getfem-rs: ARPACK-ng, the shifted matrix factorized by
 MUMPS; the same arguments as SciPy's), it is used for a symmetric problem;
 the results name the eigensolver used (``eigensolver``). See
-``examples/tuning_fork.json``.
+``examples/tuning_fork.gflab``.
 
 Outputs
 -------

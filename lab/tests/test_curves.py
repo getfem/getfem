@@ -284,7 +284,7 @@ def test_drawing():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
         m = model_with({"type": "curve", "dim": 2, "shape": HOOK})
-        path = Path(tmp) / "curve.json"
+        path = Path(tmp) / "curve.gflab"
         M.save(m, path)
         win = MainWindow(str(path))
         try:
@@ -327,7 +327,7 @@ def test_a_new_curve_or_swept_surface_drawn_first():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "model.json"
+        path = Path(tmp) / "model.gflab"
         M.save(M.default_model(), path)
         win = MainWindow(str(path))
         try:

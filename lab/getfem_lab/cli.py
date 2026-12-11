@@ -16,13 +16,13 @@
 
 """Command line interface.
 
-    getfem_lab [model.json]                   # the window (also: python -m getfem_lab)
-    python -m getfem_lab new model.json
-    python -m getfem_lab validate model.json
-    python -m getfem_lab mesh model.json [-m fine] [-w dir]   # all meshes by default
-    python -m getfem_lab generate model.json [-w dir] [-o solve.py]
-    python -m getfem_lab run model.json [-w dir]
-    getfem_lab install-desktop [--uninstall]  # Linux: among the applications, with its icon
+    getfem_lab [model.gflab]                   # the window (also: python -m getfem_lab)
+    python -m getfem_lab new model.gflab
+    python -m getfem_lab validate model.gflab
+    python -m getfem_lab mesh model.gflab [-m fine] [-w dir]   # all meshes by default
+    python -m getfem_lab generate model.gflab [-w dir] [-o solve.py]
+    python -m getfem_lab run model.gflab [-w dir]
+    getfem_lab install-desktop [--uninstall]   # Linux: among the applications, with its icon
 """
 
 from __future__ import annotations

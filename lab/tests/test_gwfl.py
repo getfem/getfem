@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from getfem_lab import gwfl, model as M, runner  # noqa: E402
 
-EXAMPLES = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.json"))
+EXAMPLES = sorted((Path(__file__).resolve().parents[1] / "examples").glob("*.gflab"))
 
 
 def load(name):
@@ -45,7 +45,7 @@ def test_examples_are_valid():
 
 
 def test_terms_and_imports_are_checked():
-    m = load("thermoelastic_plate.json")
+    m = load("thermoelastic_plate.gflab")
     m["models"][1]["terms"] = [{"name": "ok", "expr": "1e3*T*Div_Test_u", "selection": "all"},
                                {"name": "bad", "expr": "Grad_T.Test_u + foo", "selection": "all"}]
     e = by_path(gwfl.check(m))
@@ -58,7 +58,7 @@ def test_numbers_only_need_no_process():
 
 
 def test_errors_are_located_and_explained():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["materials"][0]["properties"]["E"] = "2e11*(1+X(1)"
     m["materials"][0]["properties"]["rho"] = "foo*2"
     md = m["models"][0]
@@ -87,14 +87,14 @@ def test_errors_are_located_and_explained():
 
 
 def test_error_inside_a_macro():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["materials"][0]["properties"]["nu"] = 1.0     # plane stress: 1 - nu^2 = 0
     e = by_path(gwfl.check(m))
     assert e and all(v.startswith("in the macro lambda_L:") for v in e.values())
 
 
 def test_heat_expressions_and_3d():
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["geometries"][0]["source"] = {"type": "box", "origin": [0, 0, 0], "size": [1, 1, 1]}
     m["meshes"][0]["divisions"] = [2, 2, 2]
     m["materials"][0]["properties"]["k"] = "1 + X(3)"
@@ -104,14 +104,14 @@ def test_heat_expressions_and_3d():
 
 
 def test_coordinates_x_y_z():
-    m = load("plate.json")                       # 2D
+    m = load("plate.gflab")                       # 2D
     m["materials"][0]["properties"]["k"] = "50*(1 + 0.1*x*y)"
     m["models"][0]["outputs"] = [{"name": "a", "expr": "x + X(2)", "selection": "all"},
                                  {"name": "b", "expr": "z", "selection": "all"}]
     e = by_path(gwfl.check(m))
     assert list(e) == ["models[0].outputs[1].expr"] and '"z"' in e["models[0].outputs[1].expr"]
     # reserved names
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["models"][0]["parameters"] = [{"name": "y", "value": 1.0}]
     m["models"][0]["variables"][0]["name"] = "x"
     errors = M.validate(m)
@@ -122,7 +122,7 @@ def test_coordinates_x_y_z():
 def test_coordinates_give_the_same_solution_as_X():
     results = []
     for value in ("20 + 100*X(1)*X(2)", "20 + 100*x*y"):
-        m = load("plate.json")
+        m = load("plate.gflab")
         m["models"][0]["modules"][0]["conditions"][0]["value"] = value
         with tempfile.TemporaryDirectory() as tmp:
             res = runner.run(m, tmp)
@@ -133,7 +133,7 @@ def test_coordinates_give_the_same_solution_as_X():
 
 
 def test_run_refuses_an_invalid_expression():
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["materials"][0]["properties"]["k"] = "1+"
     with tempfile.TemporaryDirectory() as tmp:
         try:

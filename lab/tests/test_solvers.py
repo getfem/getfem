@@ -157,7 +157,7 @@ def test_window():
         return
     from getfem_lab.app.window import MainWindow
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "three.json"
+        path = Path(tmp) / "three.gflab"
         M.save(three_solvers(), path)
         A.app()
         win = MainWindow(path)
@@ -182,7 +182,7 @@ def test_linear_solvers():
     the direct ones and GMRES, also for the elasticity; with convection only,
     symmetric positive definite: CG too); MUMPS: SuperLU if not available;
     editing."""
-    m = M.load(T.Path(__file__).resolve().parents[1] / "examples" / "plate.json")
+    m = M.load(T.Path(__file__).resolve().parents[1] / "examples" / "plate.gflab")
     md = m["models"][0]
     f = next(x for x in E.fields(m, ("models", 0, "solver")) if x.label == "Linear solver")
     assert E.field_value(m, f) == "auto" and "gmres/ilut" in dict(f.choices)
@@ -193,19 +193,19 @@ def test_linear_solvers():
     md["solver"]["linear_solver"] = "pardiso"
     assert any("linear_solver: auto, mumps" in e for e in M.validate(m))
     assert "lsolver" not in runner.export_script(M.load(T.Path(__file__).resolve().parents[1] / "examples"
-                                                        / "plate.json")).split("def _solver")[0].split(
+                                                        / "plate.gflab")).split("def _solver")[0].split(
         "= md.solve(*options)")[1][:200]          # (auto: GetFEM's choice, as before)
     if not _getfem():
         return
     import getfem
     examples = T.Path(__file__).resolve().parents[1] / "examples"
     direct_gmres = [ls for ls in M.LINEAR_SOLVERS if ls != "cg/ildlt"]
-    for name, solvers in (("plate.json", [ls for ls in direct_gmres if ls != "gmres/ilutp"]),
-                          ("plate_hole_tension.json", direct_gmres),
+    for name, solvers in (("plate.gflab", [ls for ls in direct_gmres if ls != "gmres/ilutp"]),
+                          ("plate_hole_tension.gflab", direct_gmres),
                           ("convection only", ["superlu", "cg/ildlt"])):
         ref = None
         for ls in solvers:
-            m = M.load(examples / ("plate.json" if name == "convection only" else name))
+            m = M.load(examples / ("plate.gflab" if name == "convection only" else name))
             if name == "convection only":
                 m["models"][0]["modules"][0]["conditions"].pop(0)        # (the temperature imposed)
             for mdl in m["models"]:
@@ -222,7 +222,7 @@ def test_linear_solvers():
                 assert mr["linear_solver"] == "superlu" and any("MUMPS" in w for w in mr["warnings"])
             elif ls != "auto":
                 assert mr["linear_solver"] == ls
-    m = M.load(examples / "plate.json")             # an iterative solver which does not converge: said so
+    m = M.load(examples / "plate.gflab")             # an iterative solver which does not converge: said so
     m["models"][0]["solver"] = {"linear_solver": "cg/ildlt"}    # (a non symmetric system)
     with tempfile.TemporaryDirectory() as tmp:
         r = runner.run(m, tmp)

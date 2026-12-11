@@ -149,7 +149,7 @@ def test_extrusion_on_a_face():
     """A boss on the top face of the block with a hole (its root, a
     difference, put in a union) and a pocket (subtracted): the plane of the
     face, the section of the rest under the profile."""
-    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "block_with_hole_3d.json")
+    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "block_with_hole_3d.gflab")
     root = ("geometries", 0, "source", "shape")
     assert ("pick_plane:boss" in dict(E.actions(m, root))) and ("pick_plane:pocket" in dict(E.actions(m, root)))
     lo, hi = G3.bounds(G3.shape_of(P.resolved(m)["geometries"][0]["source"]))
@@ -196,7 +196,7 @@ def test_section_and_snapping_in_the_window():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     examples = Path(__file__).resolve().parents[1] / "examples"
     with tempfile.TemporaryDirectory() as tmp:
-        win = MainWindow(shutil.copy(examples / "block_with_hole_3d.json", tmp))
+        win = MainWindow(shutil.copy(examples / "block_with_hole_3d.gflab", tmp))
         try:
             v = win.viewer
             root = ("geometries", 0, "source", "shape")
@@ -250,7 +250,7 @@ def test_drawing_on_the_plane_in_3d():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     examples = Path(__file__).resolve().parents[1] / "examples"
     with tempfile.TemporaryDirectory() as tmp:
-        win = MainWindow(shutil.copy(examples / "block_with_hole_3d.json", tmp))
+        win = MainWindow(shutil.copy(examples / "block_with_hole_3d.gflab", tmp))
         try:
             v = win.viewer
             D.work_plane(win)                          # a boss with a disk on the top face

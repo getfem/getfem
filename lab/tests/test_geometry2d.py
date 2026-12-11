@@ -91,7 +91,7 @@ def test_picking_and_toggling():
 
 
 def test_selections_evaluated_on_the_geometry():
-    m = P.resolved(load("plate_with_hole.json"))
+    m = P.resolved(load("plate_with_hole.gflab"))
     geom = m["geometries"][0]
     shape, table = G.shape_of(geom["source"]), M.selection_table(m, geom)
     assert sides_of(G.pieces_matching(shape, "hole", table)) == [((1,), "circle")]     # in_ball
@@ -106,7 +106,7 @@ def edges(*refs):
 
 
 def test_validation_of_edges():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     sels = m["geometries"][0]["selections"]
     sels["e1"] = edges(((3,), "xmin"))
     sels["e2"] = edges(((1,), "ymin"))
@@ -115,13 +115,13 @@ def test_validation_of_edges():
     assert any("e1.criteria.edges[0]: no such primitive" in e for e in errors)
     assert any("e2.criteria.edges[0]: a ball has no side 'ymin'" in e for e in errors)
     assert any("e3.criteria.edges: no edge" in e for e in errors)
-    m = load("plate.json")                                    # a box: its sides
+    m = load("plate.gflab")                                    # a box: its sides
     m["geometries"][0]["selections"]["west"] = edges(((), "xmin"))
     assert M.validate(m) == []
 
 
 def test_edges_select_the_same_faces_and_follow_the_parameters():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     sels = m["geometries"][0]["selections"]
     sels["left_e"] = edges(((0,), "xmin"))
     sels["right_e"] = edges(((0,), "xmax"))
@@ -142,7 +142,7 @@ def test_edges_select_the_same_faces_and_follow_the_parameters():
 
 
 def test_changing_a_selection_does_not_mesh_again():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         first = mesher.ensure_mesh(m, "coarse", tmp)
         script = Path(tmp) / mesher.MESH_DIR / "coarse.py"
@@ -167,7 +167,7 @@ def test_drawn_shapes_and_grid():
 
 
 def test_adding_a_shape_keeps_the_selections():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     geom = m["geometries"][0]
     geom["selections"]["hole_e"] = edges(((1,), "circle"))
     def targets():
@@ -185,7 +185,7 @@ def test_adding_a_shape_keeps_the_selections():
 
 def test_drawing_on_a_box_and_solving():
     from getfem_lab import runner
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["geometries"][0]["selections"]["west"] = edges(((), "xmin"))
     uses = {bc["selection"] for bc in m["models"][0]["modules"][0]["conditions"]}
     path, notes = E.add_shape_2d(m, 0, ball(0.1, 0.05, 0.02), "difference")
@@ -206,7 +206,7 @@ def test_drawing_on_a_box_and_solving():
 
 
 def test_handles_numbers_parameters_and_locked_values():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     ball_p = ("geometries", 0, "source", "shape", "of", 1)
     rect_p = ("geometries", 0, "source", "shape", "of", 0)
     assert dict(E.shape_handles(m, ball_p)) == {"center": [0.0, 0.0], "radius": [0.01, 0.0]}
@@ -224,7 +224,7 @@ def test_handles_numbers_parameters_and_locked_values():
         assert "'2*H'" in str(exc)
     assert m == before
     # numbers; a corner dragged beyond the opposite one
-    m = load("plate_with_hole.json")
+    m = load("plate_with_hole.gflab")
     r = ("geometries", 0, "source", "shape", "of", 0)
     E.move_handle(m, r, "min", [0.3, 0.2])
     assert E.get_at(m, r) == {"type": "rectangle", "min": [0.2, 0.1], "max": [0.3, 0.2]}
@@ -243,7 +243,7 @@ def test_a_hole_drawn_in_a_difference_is_meshed():
     a third operand: all of them must reach the mesher (and a condition on
     the new hole, picked from a new condition, must select its faces)."""
     from getfem_lab import runner
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         before = mesher.ensure_mesh(m, "coarse", tmp).info["nb_elements"]
         E.add_shape_2d(m, 0, ball(0.06, 0.025, 0.01), "difference")
@@ -262,7 +262,7 @@ def test_a_hole_drawn_in_a_difference_is_meshed():
 
 
 def test_picking_from_a_condition_edits_its_support():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     bc = ("models", 0, "modules", 0, "conditions", 2)
     assert E.can_pick_edges(m, bc) and not E.can_pick_edges(m, ("models", 0, "modules", 0, "properties", "E", 0))
     assert E.selection_uses(m, m["geometries"][0], "loaded_edge") == 2     # the condition and an output
@@ -283,7 +283,7 @@ def test_picking_from_a_condition_edits_its_support():
     assert m["geometries"][0]["selections"][name]["criteria"]["edges"] == [
         {"shape": [0], "side": "xmin"}, {"shape": [1], "side": "circle"}]
     # a built-in selection (box): starts from its side
-    m = load("plate.json")
+    m = load("plate.gflab")
     bc = ("models", 0, "modules", 0, "conditions", 0)
     side = m["models"][0]["modules"][0]["conditions"][0]["selection"]
     name, created = E.pick_edge_for_item(m, bc, {"shape": [], "side": "ymin"})
@@ -340,7 +340,7 @@ def test_toggle_region_and_domain_level():
     c = G.toggle_region(c, [[0]])
     assert c["regions"] == [[[0], [1]], [[0]]]
     assert G.toggle_region(c, [[1], [0]])["regions"] == [[[0]]]
-    m = load("plate_inclusion.json")
+    m = load("plate_inclusion.gflab")
     r = P.resolved(m)
     geom = r["geometries"][0]
     shape, table = G.shape_of(geom["source"]), M.selection_table(r, geom)
@@ -354,7 +354,7 @@ def test_toggle_region_and_domain_level():
 def test_regions_follow_the_geometry_edits():
     """Regions are paths of primitives: they follow when the root of the
     geometry is wrapped by a drawn shape, and validation checks them."""
-    m = load("plate_inclusion.json")
+    m = load("plate_inclusion.gflab")
     sels = m["geometries"][0]["selections"]
     E.add_shape_2d(m, 0, ball(0.0, 0.0, 0.01), "difference")
     assert sels["inclusion"]["criteria"]["regions"] == [[[0, 0], [0, 1]]]
@@ -369,14 +369,14 @@ def test_regions_follow_the_geometry_edits():
 
 
 def test_mesh_script_has_interface_vertices():
-    m = load("plate_inclusion.json")
+    m = load("plate_inclusion.gflab")
     r = P.resolved(m)
     script = mesher.mesh_script(r, r["meshes"][0], "mesh")
     assert "interface_vertices = np.array(" in script
     assert "cvs_in_regions(PRIMITIVES, [[True, True]])" in script
-    m = load("plate_with_hole.json")
+    m = load("plate_with_hole.gflab")
     r = P.resolved(m)
     assert "interface_vertices" not in mesher.mesh_script(r, r["meshes"][0], "mesh")
-    m = load("plate_inclusion.json")
+    m = load("plate_inclusion.gflab")
     new = E.do_action(m, ("geometries", 0, "source", "shape"), "add_shape:ball")
     assert E.get_at(m, new) == {"type": "ball", "center": [0.05, 0.05], "radius": 0.0125}

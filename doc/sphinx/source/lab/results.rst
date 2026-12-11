@@ -28,7 +28,7 @@ result field selected, its form sets:
   the longest side, their length), isolines of any field (a component or the
   magnitude of a vector, the number of levels evenly spaced in its range; on
   the boundary in 3D), each in its color (black, white, gray, red, blue,
-  green, magenta). The temperature of ``busbar_joule.json``, for instance,
+  green, magenta). The temperature of ``busbar_joule.gflab``, for instance,
   is shown with the arrows of the current density and the equipotentials
   (the isolines of ``V``) around the hole. In the file, a graphic has
   ``"layers": [{"type": "arrows", "field": "current_density", "count": 25,
@@ -112,9 +112,9 @@ stay up to date. Selecting a plot (*profile (plot along a line)*) shows it
 in place of the view, its curves of different colors with their legend (in
 the corner the curves leave free), its form being that of the plot (its
 curves are its nodes); **CSV…** saves the values of the curves (curve, abscissa,
-value; empty outside the domain). The examples ``plate_heating.json`` (the
+value; empty outside the domain). The examples ``plate_heating.gflab`` (the
 temperature across the plate at four times, and in time at three places) and
-``busbar_joule.json`` (the temperature along the axis, interrupted by the
+``busbar_joule.gflab`` (the temperature along the axis, interrupted by the
 hole, and along the edge; the current density across the bar) have plots.
 
 The fields are also in the |vtu| files of the working folder, to be opened

@@ -236,7 +236,7 @@ def test_stabilization():
                      "schemes": {"flow/u": {"type": "theta", "theta": 1.0}}}]
     r = run(m)
     assert abs(r["max_velocity"] - 1) < 1e-8 and abs(r["max_p"] - 6) < 1e-6 and abs(r["min_p"]) < 1e-6
-    m = M.load(EXAMPLES / "cylinder_flow.json")
+    m = M.load(EXAMPLES / "cylinder_flow.gflab")
     next(p for p in m["parameters"] if p["name"] == "h")["value"] = 0.05
     m["models"][0]["modules"][0]["stabilization"] = "supg_pspg"
     m["models"][0]["variables"][1]["degree"] = 2
@@ -318,7 +318,7 @@ def test_boussinesq():
     r = run(m)
     p = [2 * (y * y / 2 - 0.25 * y) for y in (0.0, 0.25, 1.0)]       # (its minimum at y = T_ref)
     assert r["max_velocity"] < 1e-10 and abs(r["max_p"] - r["min_p"] - (max(p) - min(p))) < 1e-10
-    m = M.load(EXAMPLES / "natural_convection.json")
+    m = M.load(EXAMPLES / "natural_convection.gflab")
     next(p for p in m["parameters"] if p["name"] == "n")["value"] = 16
     q = run(m, "convection")["quantities"]
     assert abs(q["Nu_hot"] - 2.243) < 0.02 and abs(q["Nu_hot"] - q["Nu_cold"]) < 1e-8
@@ -396,7 +396,7 @@ def test_backward_step():
     """The backward-facing step (its first steps, on a coarse mesh)."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "backward_step.json")
+    m = M.load(EXAMPLES / "backward_step.gflab")
     next(p for p in m["parameters"] if p["name"] == "hm")["value"] = 0.8
     m["solvers"][0]["time"].update(end=2.0)
     r = run(m)
@@ -408,7 +408,7 @@ def test_cylinder_wake():
     cylinder at each step, the fields every 5 steps."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "cylinder_wake.json")
+    m = M.load(EXAMPLES / "cylinder_wake.gflab")
     next(p for p in m["parameters"] if p["name"] == "h")["value"] = 0.08
     m["solvers"][0]["time"]["end"] = 0.1
     S = run(m)["series"]
@@ -422,7 +422,7 @@ def test_cylinder():
     force on the cylinder (on a coarse mesh)."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "cylinder_flow.json")
+    m = M.load(EXAMPLES / "cylinder_flow.gflab")
     next(p for p in m["parameters"] if p["name"] == "h")["value"] = 0.05
     r = run(m)
     cd, cl = (500 * f for f in r["forces"]["cylinder"])            # (2/(rho U^2 D) = 500)

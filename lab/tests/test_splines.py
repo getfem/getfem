@@ -221,7 +221,7 @@ def test_vertex_table():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "square.json"
+        path = Path(tmp) / "square.gflab"
         M.save(model_with(SQUARE), path)
         win = MainWindow(path)
         try:
@@ -281,7 +281,7 @@ def test_drag_preview():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "square.json"
+        path = Path(tmp) / "square.gflab"
         M.save(model_with(SQUARE), path)
         win = MainWindow(path)
         try:

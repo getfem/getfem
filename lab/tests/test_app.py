@@ -51,7 +51,7 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-def window(example="plate.json", tmp=None):
+def window(example="plate.gflab", tmp=None):
     from getfem_lab.app.window import MainWindow
     app()
     path = EXAMPLES / example
@@ -177,7 +177,7 @@ def test_main_with_splash_screen():
                           if isinstance(w, MainWindow) and w not in before]
     QTimer.singleShot(1500, early)
     QTimer.singleShot(4500, check)
-    assert A.main([str(EXAMPLES / "plate.json")]) == 0
+    assert A.main([str(EXAMPLES / "plate.gflab")]) == 0
     assert True not in hidden["main"] and seen["splash"] == [False]   # closed after about 3 s
     import getfem
     assert seen["version"] == getfem.util_version()
@@ -203,11 +203,11 @@ def test_command_line_default():
     installed by pip from pyproject.toml); the other commands unchanged."""
     from getfem_lab import cli
     assert cli.with_command([]) == ["gui"]
-    assert cli.with_command(["m.json", "--no-splash"]) == ["gui", "m.json", "--no-splash"]
-    assert cli.with_command(["run", "m.json"]) == ["run", "m.json"]
+    assert cli.with_command(["m.gflab", "--no-splash"]) == ["gui", "m.gflab", "--no-splash"]
+    assert cli.with_command(["run", "m.gflab"]) == ["run", "m.gflab"]
     assert cli.with_command(["--help"]) == ["--help"]
-    args = cli.parser().parse_args(cli.with_command(["m.json"]))
-    assert args.cmd == "gui" and args.model == "m.json"
+    args = cli.parser().parse_args(cli.with_command(["m.gflab"]))
+    assert args.cmd == "gui" and args.model == "m.gflab"
     try:
         import tomllib
     except ImportError:                     # Python < 3.11
@@ -229,6 +229,9 @@ def test_install_desktop_file():
         assert files[0] == desktop and all(f.is_file() for f in files)
         text = desktop.read_text()
         assert "StartupWMClass=GetFEM Lab\n" in text and "Icon=getfem-lab\n" in text
+        assert "MimeType=application/x-getfem-lab;application/json;\n" in text
+        mime = (Path(d) / "mime/packages/getfem-lab.xml").read_text()
+        assert 'type="application/x-getfem-lab"' in mime and '<glob pattern="*.gflab"/>' in mime
         exec_ = next(line for line in text.splitlines() if line.startswith("Exec="))
         assert "/opt/getfem/site" in exec_ and "-m getfem_lab --python /usr/bin/python3 %f" in exec_
         assert str(Path(cli.__file__).resolve().parents[1]) in exec_     # the package, as now
@@ -257,7 +260,7 @@ def test_main_window_failing():
     stop.start(20000)                                 # not forever, if it fails
     original, window.MainWindow = window.MainWindow, failing
     try:
-        assert A.main([str(EXAMPLES / "plate.json")]) == 1
+        assert A.main([str(EXAMPLES / "plate.gflab")]) == 1
     finally:
         window.MainWindow = original
         stop.stop()
@@ -470,7 +473,7 @@ def test_invalid_expressions_are_found_in_the_background():
 
 
 def test_parameters_and_fields_in_the_window():
-    win = window("plate_hole_tension.json")
+    win = window("plate_hole_tension.gflab")
     ball = ("geometries", 0, "source", "shape", "of", 1)
     win.select(ball)
     edit(win.props.editor(ball + ("radius",)), "a/2")
@@ -516,7 +519,7 @@ def test_parameters_and_fields_in_the_window():
 
 def test_vector_parameters_in_the_window():
     """A matrix typed in the table; a point given by a vector parameter."""
-    win = window("plate_hole_tension.json")
+    win = window("plate_hole_tension.gflab")
     n = len(win.model["parameters"])
     win.select(("parameters",))
     win._panel_action("add_parameter")
@@ -541,7 +544,7 @@ def test_vector_parameters_in_the_window():
 
 
 def test_vector_parameter_for_a_vertex_in_the_window():
-    win = window("l_bracket.json")
+    win = window("l_bracket.gflab")
     win.model["parameters"].append({"name": "V", "value": [0.0, 0.0]})
     poly = ("geometries", 0, "source", "shape", "of", 0)
     win.select(poly)
@@ -560,7 +563,7 @@ def test_vector_parameter_for_a_vertex_in_the_window():
 def test_add_a_geometry_from_its_menu():
     """+ on Geometries: a submenu of the kinds of geometry; so does the button
     of the panel."""
-    win = window("plate.json")
+    win = window("plate.gflab")
     win.select(("geometries",))
     win._fill_add_menu()
     sub = next(a.menu() for a in win.add_button.menu().actions() if a.menu() is not None)
@@ -586,7 +589,7 @@ def test_constructive_geometry_from_nothing_in_the_window():
     """An empty 2D and 3D constructive geometry, an extrusion of an empty
     profile: their root (or profile) selected, to fill; shapes and booleans
     added. An extrusion added in a 3D solid: its empty profile selected."""
-    win = window("plate.json")
+    win = window("plate.gflab")
     for kind in ("csg2", "csg3", "extrusion"):
         win.select(("geometries",))
         win._panel_action(f"add_geometry:{kind}")
@@ -626,7 +629,7 @@ def test_variants_of_an_action_in_one_menu():
     from getfem_lab.app.properties import group_label
     assert group_label(["Add a rectangle", "Add an ellipse"]) == "Add…"
     assert group_label(["Put in a union", "Put in an intersection"]) == "Put in…"
-    win = window("plate_hole_tension.json")
+    win = window("plate_hole_tension.gflab")
     root = ("geometries", 0, "source", "shape")
     win.select(root)
     buttons = [b.objectName() for b in win.props.findChildren(QPushButton)]
@@ -648,7 +651,7 @@ def test_sections_of_a_module_form():
     the variables, the parameters, the GWFL terms (closed); a section
     opened or closed stays so for the other modules; a section with a
     wrong field is open."""
-    win = window("thermoelastic_plate.json")
+    win = window("thermoelastic_plate.gflab")
     path = ("models", 0, "modules", 0)
     labels = [f.label for f in E.fields(win.model, path) if f.kind == "section"]
     assert labels == ["Equation", "Variable", "Parameters", "GWFL terms"]
@@ -696,7 +699,7 @@ def test_add_and_remove_with_buttons():
 
 
 def test_rename_a_selection_from_the_form():
-    win = window("plate_with_hole.json")
+    win = window("plate_with_hole.gflab")
     gi = next(i for i, g in enumerate(win.model["geometries"]) if "hole" in g["selections"])
     path = ("geometries", gi, "selections", "hole")
     win.select(path)
@@ -709,7 +712,7 @@ def test_rename_a_selection_from_the_form():
 
 def test_compute_shows_results_and_reloads_them():
     with tempfile.TemporaryDirectory() as tmp:
-        win = window("plate.json", tmp)
+        win = window("plate.gflab", tmp)
         win.compute()                       # after the check of the expressions
         assert wait(lambda: win.jobs.running or win.results is not None, 60)
         assert wait(lambda: win.results is not None and not win.jobs.running), win.log.toPlainText()
@@ -736,7 +739,7 @@ def test_compute_shows_results_and_reloads_them():
 
 def test_elasticity_results_and_display_settings():
     with tempfile.TemporaryDirectory() as tmp:
-        win = window("plate_hole_tension.json", tmp)
+        win = window("plate_hole_tension.gflab", tmp)
         win.compute()
         assert wait(lambda: win.results is not None and not win.jobs.running), win.log.toPlainText()
         assert win.current_path() == (E.RESULTS, "mechanics", "von_mises")
@@ -765,7 +768,7 @@ def test_elasticity_results_and_display_settings():
 
 def test_mesh_then_view_status():
     with tempfile.TemporaryDirectory() as tmp:
-        win = window("plate_with_hole.json", tmp)
+        win = window("plate_with_hole.gflab", tmp)
         win.select(("meshes", 0))
         button(win, "cmd:build_mesh").click()
         assert wait(lambda: not win.jobs.running and "elements" in win.state.text() + win.log.toPlainText())
@@ -775,7 +778,7 @@ def test_mesh_then_view_status():
 
 def test_stop_a_computation():
     with tempfile.TemporaryDirectory() as tmp:
-        win = window("plate.json", tmp)
+        win = window("plate.gflab", tmp)
         win.model["meshes"][0]["divisions"] = [400, 400]   # long enough to be interrupted
         win.compute()
         assert wait(lambda: win.jobs.running, 60)
@@ -799,7 +802,7 @@ def test_progress_in_time():
     assert seen == [{"solver": "main", "k": 1, "n": 4, "t": 0.25, "kind": "step"}]
     assert "".join(shown) == "Model flow: 10 unknowns\nsolved\n"
     with tempfile.TemporaryDirectory() as tmp:
-        win = window("cylinder_wake.json", tmp)
+        win = window("cylinder_wake.gflab", tmp)
         next(p for p in win.model["parameters"] if p["name"] == "h")["value"] = 0.12
         win.model["solvers"][0]["time"]["end"] = 0.1
         win.a_live.setChecked(True)
@@ -844,7 +847,7 @@ def test_export_python_script():
 def test_save_as_and_new():
     with tempfile.TemporaryDirectory() as tmp:
         win = window()
-        win.path = Path(tmp) / "copy.json"
+        win.path = Path(tmp) / "copy.gflab"
         assert win.save()
         assert M.load(win.path)["name"] == win.model["name"]
         win.new_model()
@@ -915,7 +918,7 @@ def test_changing_the_mesher_from_its_combo_box():
     """The form is rebuilt from the signal of its own combo box: it must not
     be deleted while the signal runs (this crashed now and then), and the
     element size is kept."""
-    win = window("plate_with_hole.json")
+    win = window("plate_with_hole.gflab")
     i = next(k for k, m in enumerate(win.model["meshes"]) if m["mesher"] == "getfem")
     win.select(("meshes", i))
     h = win.model["meshes"][i]["h"]
@@ -932,7 +935,7 @@ def test_a_combo_box_changed_twice_without_rebuilding_the_form():
     """With the focus in the form, a change that keeps the same fields does
     not rebuild it: the second change of the same combo box (a curve open,
     closed, open again) must still apply."""
-    win = window("heated_wire.json")
+    win = window("heated_wire.gflab")
     path = ("geometries", 0, "source", "shape")
     win.select(path)
     win._focus_outside_panel = lambda: False          # (the focus in the form: not rebuilt)
@@ -946,7 +949,7 @@ def test_a_combo_box_changed_twice_without_rebuilding_the_form():
 
 
 def test_materials_from_the_library_in_the_window():
-    win = window("plate_inclusion.json")
+    win = window("plate_inclusion.gflab")
     win.select(("materials",))
     menu = button(win, "add_from_library").menu()
     metals = next(a.menu() for a in menu.actions() if a.text() == "Metals")
@@ -971,7 +974,7 @@ def test_action_buttons_wrapped():
     from PySide6.QtWidgets import QPushButton
     from getfem_lab.app.window import MainWindow
     a = app()
-    win = MainWindow(EXAMPLES / "l_bracket.json")
+    win = MainWindow(EXAMPLES / "l_bracket.gflab")
     try:
         win.resize(1200, 800)
         win.show()
@@ -1039,7 +1042,7 @@ def test_export_view():
     from getfem_lab.app.window import MainWindow
     app()
     os.environ.update(GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
-    win = MainWindow(EXAMPLES / "plate.json")
+    win = MainWindow(EXAMPLES / "plate.gflab")
     try:
         v = win.viewer
         if v.plotter is None:

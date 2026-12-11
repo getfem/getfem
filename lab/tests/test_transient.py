@@ -219,8 +219,8 @@ def test_upgrade():
         old = bar()
         old["solvers"][0]["schemes"] = {"heat": {"type": "theta", "theta": 1.0}}
         old["models"][0]["modules"][0]["transient"] = True
-        M.save(old, Path(tmp) / "old.json")
-        new = M.load(Path(tmp) / "old.json")
+        M.save(old, Path(tmp) / "old.gflab")
+        new = M.load(Path(tmp) / "old.gflab")
         assert new["solvers"][0]["schemes"] == {"heat/T": {"type": "theta", "theta": 1.0}}
 
 
@@ -346,7 +346,7 @@ def test_example():
         import getfem  # noqa: F401
     except ImportError:
         return
-    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "plate_heating.json")
+    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "plate_heating.gflab")
     results, files = run(m)
     S = results["models"]["heat"]["series"]
     assert len(S["t"]) == 13 and abs(S["mean_T"][0] - 20) < 1e-9 and 95 < S["mean_T"][-1] < 100
@@ -381,8 +381,8 @@ def test_window():
             time.sleep(0.01)
         return False
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "plate_heating.json"
-        shutil.copy(Path(__file__).resolve().parents[1] / "examples" / "plate_heating.json", path)
+        path = Path(tmp) / "plate_heating.gflab"
+        shutil.copy(Path(__file__).resolve().parents[1] / "examples" / "plate_heating.gflab", path)
         win = MainWindow(str(path))
         try:
             v = win.viewer

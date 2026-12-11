@@ -11,8 +11,9 @@ What it is
 ----------
 
 GetFEM Lab (``getfem_lab``) is a pure |py| package. A model is a file in the JSON
-format which follows the logic of |gf|: shared definitions (parameters,
-materials, geometries, meshes, fields), then *models*, each of them a
+format (suffix ``.gflab``; former ``.json`` files are still read) which
+follows the logic of |gf|: shared definitions (parameters, materials,
+geometries, meshes, fields), then *models*, each of them a
 ``gf.Model`` with its variables, modules (predefined physics), weak form
 terms and conditions, then global solvers chaining the models. The
 interface edits this file; two steps, each in a separate process, compute
@@ -62,19 +63,19 @@ Starting
 
   # the getfem module must be importable, e.g. after a build:
   export PYTHONPATH=<prefix>/lib/python3.X/site-packages
-  getfem_lab                                       # the window, an empty project
-  getfem_lab lab/examples/plate_hole_tension.json  # with a model
-  getfem_lab run lab/examples/plate.json -w /tmp/plate   # without window
+  getfem_lab                                        # the window, an empty project
+  getfem_lab lab/examples/plate_hole_tension.gflab  # with a model
+  getfem_lab run lab/examples/plate.gflab -w /tmp/plate   # without window
 
 Without installing it, ``python -m getfem_lab`` from the ``lab`` directory
-does the same (``python -m getfem_lab examples/plate.json``).
+does the same (``python -m getfem_lab examples/plate.gflab``).
 
 Without a file (and with *File ▸ New*), the window opens an empty project:
 no geometry, no mesh, no model. The status bar gives the next step (a
 geometry, then a mesh of it, then a model on the mesh); *Add a mesh* is
 offered once there is a geometry, *Add a model* once there is a mesh. An
 empty project is valid, but there is nothing to compute: *Build mesh* and
-*Compute* say what is missing. ``getfem_lab new model.json`` writes a
+*Compute* say what is missing. ``getfem_lab new model.gflab`` writes a
 starting model instead (heat conduction on the unit square).
 
 ``--python /path/to/python`` selects the interpreter that runs the
@@ -104,8 +105,11 @@ by the bar of the running applications:
     getfem_lab install-desktop --uninstall
 
   writes ``~/.local/share/applications/getfem-lab.desktop`` and the icons
-  in ``~/.local/share/icons/hicolor``. The interface is then also among
-  the applications (it can be pinned to the dash), and opens as it is
+  in ``~/.local/share/icons/hicolor``, and declares the model files
+  (``*.gflab``, MIME type ``application/x-getfem-lab``) in
+  ``~/.local/share/mime``. The interface is then also among the
+  applications (it can be pinned to the dash), opens the model files
+  (double click), and opens as it is
   started now: the same interpreter, the same ``PYTHONPATH`` (where
   ``getfem`` is found), and the package from the same place. Run it again
   when one of them changes. The desktop file finds the windows by their

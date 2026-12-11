@@ -56,7 +56,7 @@ def _arrays(path: Path) -> dict:
 
 
 def test_stationary():
-    model = json.load(open(EXAMPLES / "plate_inclusion.json", encoding="utf-8"))
+    model = json.load(open(EXAMPLES / "plate_inclusion.gflab", encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         wd = Path(tmp)
         r = runner.run(model, wd)
@@ -82,7 +82,7 @@ def test_stationary():
 
 
 def test_in_time_and_modes():
-    model = json.load(open(EXAMPLES / "plate_heating.json", encoding="utf-8"))
+    model = json.load(open(EXAMPLES / "plate_heating.gflab", encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         wd = Path(tmp)
         r = runner.run(model, wd)
@@ -97,7 +97,7 @@ def test_in_time_and_modes():
         T1, T0 = _arrays(wd / S["vtu"][-1])["T"], _arrays(wd / S["vtu"][-2])["T"]
         rate = np.abs(T1 - T0).max() / (t[-1] - t[-2])
         assert 0.5 * rate < np.abs(_arrays(outs[-1])["dT"]).max() < 2 * rate
-    model = json.load(open(EXAMPLES / "tuning_fork.json", encoding="utf-8"))
+    model = json.load(open(EXAMPLES / "tuning_fork.gflab", encoding="utf-8"))
     with tempfile.TemporaryDirectory() as tmp:
         wd = Path(tmp)
         r = runner.run(model, wd)
@@ -121,7 +121,7 @@ def test_quantities_and_plots():
     """Computed again from the saved states: the same as by the solve (a
     state at each saved time, also those of the scalars only)."""
     from getfem_lab import codegen
-    for example, mname in (("plate_heating.json", "heat"), ("busbar_joule.json", "busbar")):
+    for example, mname in (("plate_heating.gflab", "heat"), ("busbar_joule.gflab", "busbar")):
         model = json.load(open(EXAMPLES / example, encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             wd = Path(tmp)
@@ -146,7 +146,7 @@ def test_quantities_and_plots():
 
 
 def test_graphics_of_expressions():
-    model = json.load(open(EXAMPLES / "plate_heating.json", encoding="utf-8"))
+    model = json.load(open(EXAMPLES / "plate_heating.gflab", encoding="utf-8"))
     md = model["models"][0]
     gp = E.do_action(model, ("models", 0), "add_graphic")
     g = E.get_at(model, gp)

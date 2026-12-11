@@ -95,7 +95,7 @@ def test_structure():
     for p in _pages():
         for ref in re.findall(r":ref:`(?:[^`<]*<)?(lab-[\w-]+)>?`", p.read_text(encoding="utf-8")):
             assert ref in labels, (p, ref)
-    for ex in EXAMPLES.glob("*.json"):
+    for ex in EXAMPLES.glob("*.gflab"):
         assert f"lab-example-{ex.stem}" in labels, f"examples.rst: no section for {ex.name}"
     # the documentation of the library links to it
     assert "lab/index.rst" in (SOURCE / "contents.rst").read_text(encoding="utf-8")
@@ -115,34 +115,34 @@ def _close(a, b, rel):
 
 def test_examples_quoted_results():
     """Every example solves; the balances stated in examples.rst hold."""
-    q = _solve("plate.json")["heat"]
+    q = _solve("plate.gflab")["heat"]
     assert _close(q["injected_power"], q["outflow_xmin"] + q["outflow_convection"], 1e-3)
-    q = _solve("plate_hole_tension.json")["mechanics"]
+    q = _solve("plate_hole_tension.gflab")["mechanics"]
     assert _close(q["applied_force"], 1e8 * 0.05, 1e-3)               # S times the half height
     assert _close(q["applied_force"], -q["reaction_symmetry_x"], 2e-3)
-    q = _solve("l_bracket.json")["mechanics"]
+    q = _solve("l_bracket.gflab")["mechanics"]
     assert _close(q["applied_force"], -2e6 * 0.1, 2e-3)                # F times W
     assert _close(q["applied_force"], -q["reaction"], 2e-2)
-    q = _solve("heat_sink_3d.json")["heat"]
+    q = _solve("heat_sink_3d.gflab")["heat"]
     assert _close(q["injected_power"], 1e4 * 0.06 * 0.05, 1e-4)        # qin times the base: 30 W
     assert _close(q["injected_power"], q["convected_power"], 1e-4)
-    q = _solve("heated_dish.json")["heat"]
+    q = _solve("heated_dish.gflab")["heat"]
     f, r0, r1 = 0.4, 0.2, 0.5                                           # area of the paraboloid
     area = 2 * math.pi * (2 * f) ** 2 / 3 * ((1 + (r1 / (2 * f)) ** 2) ** 1.5 - (1 + (r0 / (2 * f)) ** 2) ** 1.5)
     assert _close(q["area"], area, 1e-3), (q["area"], area)
-    q = _solve("heated_wire.json")["heat"]
+    q = _solve("heated_wire.gflab")["heat"]
     L, R = 0.3, 0.05                                                    # the wire: its sides less the
     length = 4 * L - 4 * (2 * R - math.pi * R / 2)                      # corners, plus its four arcs
     assert _close(q["length"], length, 1e-6), (q["length"], length)
     assert _close(q["heat_out"], 2000 * length, 1e-6)                  # the heat generated leaves by the ends
-    q = _solve("heated_tray.json")["heat"]
+    q = _solve("heated_tray.gflab")["heat"]
     L, W, H = 0.4, 0.3, 0.1                                             # the faces of the box but its top
     assert _close(q["area"], L * W + 2 * H * (L + W), 1e-8) and _close(q["bottom"], L * W, 1e-8)
     assert _close(q["heat_out"], 500 * L * W, 1e-3)                    # the heat received leaves by the rim
-    q = _solve("plate_heating.json")["heat"]                          # in time: the final values
+    q = _solve("plate_heating.gflab")["heat"]                          # in time: the final values
     assert 95 < q["mean_T"] < 100 and q["heat_in"] > 0
     with tempfile.TemporaryDirectory() as tmp:                        # elastodynamics
-        res = runner.run(M.load(EXAMPLES / "beam_vibration.json"), tmp)
+        res = runner.run(M.load(EXAMPLES / "beam_vibration.gflab"), tmp)
     assert res.ok, res.error
     S = res.results["models"]["beam"]["series"]
     t, d, e = (np.array(S[k]) for k in ("t", "tip_deflection", "energy"))
@@ -152,7 +152,7 @@ def test_examples_quoted_results():
     w1 = 3.516 * math.sqrt(E * h ** 3 / 12 / (rho * h * L ** 4))
     assert _close(2 * np.mean(np.diff(cross)), 2 * math.pi / w1, 3e-2)
     assert abs(e[-1] / e[after][0] - 1) < 1e-3
-    m = M.load(EXAMPLES / "thermal_shock_strip.json")                 # thermally induced vibrations
+    m = M.load(EXAMPLES / "thermal_shock_strip.gflab")                 # thermally induced vibrations
     series = []
     for sc in (None, {"type": "stationary"}):
         if sc:
@@ -172,23 +172,23 @@ def test_examples_quoted_results():
     E, rho, h, L = 70e9 / (1 - 0.33 ** 2), 2700, 1e-3, 0.05
     w1 = 3.516 * math.sqrt(E * h ** 2 / 12 / (rho * L ** 4))
     assert _close(2 * np.mean(np.diff(cross)), 2 * math.pi / w1, 3e-2)
-    q = _solve("heated_pipe.json")["heat"]
+    q = _solve("heated_pipe.gflab")["heat"]
     R, L = 0.05, 0.6                                                    # the tube; heated on a half
     assert _close(q["area"], 2 * math.pi * R * L, 1e-4) and _close(q["heated_area"], math.pi * R * L, 1e-4)
     assert _close(q["heat_out_inlet"] + q["heat_out_outlet"], 1000 * math.pi * R * L, 1e-3)
-    q = _solve("anisotropic_plate.json")["heat"]
+    q = _solve("anisotropic_plate.gflab")["heat"]
     assert _close(q["injected_power"], q["outflow"], 1e-3)
     assert q["flux_along_fibres"] > 3 * q["flux_across_fibres"]
-    q = _solve("flange_2d.json")["heat"]
+    q = _solve("flange_2d.gflab")["heat"]
     assert _close(q["bolt_holes_length"], 6 * 2 * math.pi * 0.004, 1e-3)    # the n holes of the array
     assert _close(q["power_in"], q["power_bolts"] + q["power_rim"], 1.5e-2)
-    q = _solve("pin_fin_heat_sink_3d.json")["heat"]
+    q = _solve("pin_fin_heat_sink_3d.gflab")["heat"]
     assert _close(q["injected_power"], 2e4 * 0.03 ** 2, 1e-2)              # qin times the base: 18 W
     assert _close(q["injected_power"], q["convected_power"], 1e-2)
     r, F = 0.0025, 0.02                                                    # the 9 pins in the air
     assert _close(q["pins_area"], 9 * (2 * math.pi * r * F + math.pi * r ** 2), 6e-2)
-    for name in ("plate_with_hole.json", "plate_inclusion.json", "thermoelastic_plate.json",
-                 "block_with_hole_3d.json", "pulley_3d.json"):
+    for name in ("plate_with_hole.gflab", "plate_inclusion.gflab", "thermoelastic_plate.gflab",
+                 "block_with_hole_3d.gflab", "pulley_3d.gflab"):
         assert all(v for v in _solve(name).values())
 
 
