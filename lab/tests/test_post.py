@@ -106,6 +106,44 @@ def test_in_time_and_modes():
         assert all(_arrays(f)["e"].max() > 0 for f in outs)
 
 
+def _close(a, b) -> bool:
+    if isinstance(a, dict):
+        return isinstance(b, dict) and a.keys() == b.keys() and all(_close(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return isinstance(b, list) and len(a) == len(b) and all(_close(x, y) for x, y in zip(a, b))
+    if isinstance(a, float) and isinstance(b, float):
+        return abs(a - b) <= 1e-6 * max(abs(a), abs(b)) + 1e-12
+    return a == b
+
+
+def test_quantities_and_plots():
+    """Computed again from the saved states: the same as by the solve (a
+    state at each saved time, also those of the scalars only)."""
+    from getfem_lab import codegen
+    for example, mname in (("plate_heating.json", "heat"), ("busbar_joule.json", "busbar")):
+        model = json.load(open(EXAMPLES / example, encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            wd = Path(tmp)
+            r = runner.run(model, wd)
+            assert r.ok, r.stderr
+            mr = r.results["models"][mname]
+            S = mr.get("series")
+            if S:
+                assert len(S["state"]) == len(S["t"]) and all((wd / f).exists() for f in S["state"])
+                shown = set(S.get("t_vtu", S["t"]))
+                states = [[t, f, t in shown] for t, f in zip(S["t"], S["state"])]
+            else:
+                states = [[None, mr["state"], True]]
+            request = {"model": mname, **codegen.scalar_request(model, mname), "states": states, "out": "out.json"}
+            (wd / "req.json").write_text(json.dumps(request))
+            proc = subprocess.run([sys.executable, "post_getfem.py", "req.json"], cwd=wd, capture_output=True,
+                                  text=True)
+            assert proc.returncode == 0, proc.stderr
+            R = json.loads((wd / "out.json").read_text())
+            assert R["plots"] and _close(mr["plots"], R["plots"]) and _close(mr["quantities"], R["quantities"])
+            assert not S or all(_close(S[q], R["series"][q]) for q in R["series"])
+
+
 def test_graphics_of_expressions():
     model = json.load(open(EXAMPLES / "plate_heating.json", encoding="utf-8"))
     md = model["models"][0]

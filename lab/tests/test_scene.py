@@ -22,6 +22,7 @@ Skipped when PyVista is not installed.
 """
 
 import sys
+import json
 import tempfile
 from pathlib import Path
 
@@ -502,6 +503,24 @@ def test_graphic_of_an_expression():
             win.undo()
             wait(lambda: not win.post.running)
             assert win.result_fields["heat"]["T2"] == 3
+            # an integrated quantity added, a plot removed: computed again, not solving again
+            win.select(("models", 0, "outputs"))
+            win._panel_action("add_quantity")
+            md = win.model["models"][0]
+            md["outputs"][-1]["expr"] = "2"
+            win._changed()
+            plot = md["plots"][0]["name"]
+            del md["plots"][0]
+            win._changed()
+            assert not win.results_stale
+            wait(lambda: not win.post.running)
+            mr = win.results["models"]["heat"]
+            area = 0.05 * 0.05
+            assert abs(mr["quantities"]["quantity"] - 2 * area) < 1e-12 and plot not in mr["plots"]
+            assert len(mr["series"]["quantity"]) == len(mr["series"]["t"])
+            used = json.loads((win.workdir / "model_used.json").read_text())["models"][0]
+            assert used["outputs"][-1]["expr"] == "2" and json.loads(
+                (win.workdir / "results.json").read_text())["models"]["heat"]["quantities"]["quantity"] > 0
         finally:
             win.setWindowModified(False)
             win.close()

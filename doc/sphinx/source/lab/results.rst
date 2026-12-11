@@ -46,8 +46,7 @@ fields: *Add a graphic* (right click on a model, on its node in the results
 or on a field) gives another view of a field, with bands or its own cut
 line, say. Added before a computation, a graphic is shown grayed until the
 results have its field. The graphics come back when the file is reopened,
-and changing them does not make the results out of date (unlike the plots,
-computed with the solution).
+and changing them does not make the results out of date.
 
 Results in time (a ``transient`` solver, see :ref:`lab-models`) show the
 last saved time first; a **time bar** under the view chooses another one
@@ -61,9 +60,10 @@ Graphics of expressions
 The field of a graphic may also be a GWFL **expression** of the variables and
 of the macros of the model (its *Expression*, under its field): ``Grad_u``,
 ``Norm(Grad_T)``, ``sigma(1,1)`` (a component of the stress), ``Dot_T``...
-It is computed from the results, without solving again: with each |vtu|
-file, the solve saves the **state** of the model (its time, its variables
-and the data of their time schemes, in a ``.npz`` file of the same name), and
+It is computed from the results, without solving again: at each saved time
+(with each |vtu| file, and at the times of the scalar results), the solve
+saves the **state** of the model (its time, its variables and the data of
+their time schemes, in a ``.npz`` file), and
 writes a second script, ``post_getfem.py``, which declares the models as the
 solve script does, but does not solve them; it sets each saved state and
 interpolates the expressions, on discontinuous elements of a degree less
@@ -74,8 +74,9 @@ each solve, for every saved time; the field is then shown as any other one
 (a vector one: its magnitude, its components, arrows), and is available to
 the layers of the other graphics. Changing an expression does not make the
 results out of date; an expression GWFL does not accept is reported (the
-graphic then has no field). Results of a version of the Lab without saved
-states have to be computed again.
+graphic then has no field). The integrated quantities and the plots are
+computed again so too (see :ref:`lab-plots`). Results of a version of the
+Lab without saved states have to be computed again.
 
 .. _lab-plots:
 
@@ -101,8 +102,10 @@ plot is
 The curves are computed by the script at each saved time (the GWFL
 expression interpolated at the points of the mesh with
 ``md.interpolation(expr, points, mesh)``), and stored in the results
-(``plots`` of the model in ``results.json``); a change of a plot makes the
-results out of date. In the *Results*, each plot of a model is a node
+(``plots`` of the model in ``results.json``). A plot or an integrated
+quantity added or changed after the solve is computed again from the saved
+states (see below), at every saved time, without solving again; the results
+stay up to date. In the *Results*, each plot of a model is a node
 (*profile (plot)*): selecting it shows the plot in place of the view, its
 curves of different colors with their legend (in the corner the curves
 leave free), its form being that of the plot (selecting the plot in the

@@ -2433,6 +2433,7 @@ def _modal_code(model: dict, solver: dict, c: Ctx, w: ScriptWriter) -> None:
     w("S['t'].append(j + 1)")
     if stem:
         w("S['vtu'].append(Rj['vtu'])")
+        w("S.setdefault('state', []).append(Rj['state'])")
     w(f"S['labels'].append({label})")
     if order == 2:
         w(f"S[{series!r}].append(R['frequencies'][j])")
@@ -2445,7 +2446,7 @@ def _modal_code(model: dict, solver: dict, c: Ctx, w: ScriptWriter) -> None:
     w(f"results['models'][{name!r}] = R")
     w("R['series'] = S")
     w("if len(lam):")
-    w("    R.update({key: v for key, v in Rj.items() if isinstance(v, str) and key != 'vtu'})   # (warp)")
+    w("    R.update({key: v for key, v in Rj.items() if isinstance(v, str) and key not in ('vtu', 'state')})")
     w(f"R['mesh'] = {{'name': {c.mesh!r}, 'nb_elements': int({c.m}.nbcvs())}}")
     if stem:
         w("R['vtu'] = S['vtu'][0] if S['vtu'] else None")
@@ -2582,12 +2583,14 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
         name = c.md["name"]
         stem = Path(c.md["vtu"]).stem if c.md.get("vtu") else None
         vtu = f"f'{stem}_{{k:05d}}.vtu' if fields else None" if stem else "None"
-        w(f"    post_{ident(name)}({vtu})")
+        state = f"f'{stem}_{{k:05d}}.npz'" if stem else "None"
+        w(f"    post_{ident(name)}({vtu}, {state})       # (the state: at every saved time)")
         if c.md.get("plots"):     # (a time listed: the nearest saved one, within half the saving interval)
             w(f"    plot_{ident(name)}(t, k == N_STEPS, {0.5 * every * (t1 - t0) / n!r}, fields)")
         w(f"    R, S = results['models'][{name!r}], SERIES[{name!r}]")
         w("    S['t'].append(t)")
         if stem:
+            w("    S.setdefault('state', []).append(R['state'])")
             w("    if fields:")
             w("        S['vtu'].append(R['vtu'])")
             if often != every:
@@ -2812,7 +2815,7 @@ def _post(c: Ctx, w: ScriptWriter) -> None:
     VTU file vtu (None: not written); called after the solve, or at each
     saved time."""
     md, name = c.py, c.md["name"]
-    w(f"def post_{ident(name)}(vtu):")
+    w(f"def post_{ident(name)}(vtu, state=None):")
     w.indent = "    "
     w(f"R = results['models'][{name!r}]")
     w(f"R['mesh'] = {{'name': {c.mesh!r}, 'nb_elements': int({c.m}.nbcvs())}}")
@@ -2837,8 +2840,11 @@ def _post(c: Ctx, w: ScriptWriter) -> None:
             exports += [mfv, f"{md}.interpolation({f['name']!r}, {mfv})", repr(f["name"])]
     w("if vtu:")
     w(f"    {exports[0]}.export_to_vtu(vtu, " + ", ".join(exports) + ")")
-    w(f"    save_state({md}, {state_names(c, w.text())!r}, vtu[:-4] + '.npz')")
     w("    R['vtu'] = vtu")
+    w("state = state or (vtu[:-4] + '.npz' if vtu else None)")
+    w("if state:")
+    w(f"    save_state({md}, {state_names(c, w.text())!r}, state)")
+    w("    R['state'] = state")
     w.indent = ""
 
 
@@ -2858,7 +2864,7 @@ def state_names(c: Ctx, script: str) -> list[str]:
 
 POST_MAIN = '''
 REQUEST = json.load(open(sys.argv[1], encoding='utf-8'))
-md, mesh, mf_export, degree = BUILD[REQUEST.get('solver') or DEFAULT]()[REQUEST['model']]
+md, mesh, mim, RG, mf_export, degree = BUILD[REQUEST.get('solver') or DEFAULT]()[REQUEST['model']]
 MF_POST = {}
 
 
@@ -2870,23 +2876,110 @@ def mf_post(q):
     return MF_POST[q]
 
 
-for state, out in REQUEST['files']:
+def load(state):
+    """A saved state set in the model."""
     S = np.load(state)
     md.set_time(float(S['__t']))
     md.set_time_step(float(S['__dt']))
     for name in S.files:
         if not name.startswith('__'):
             md.set_variable(name, S[name])
+
+
+def failed(what, exc):
+    sys.exit(f"{what}: {' '.join(str(exc).split())}")
+
+
+for state, out in REQUEST.get('files', []):            # the fields of expressions
+    load(state)
     args = []
     for name, expr in REQUEST['fields'].items():
         try:
             values = md.interpolation(expr, mf_post(1))
         except RuntimeError as exc:
-            sys.exit(f"{name} = {expr}: {' '.join(str(exc).split())}")
+            failed(f'{name} = {expr}', exc)
         args += [mf_post(values.size // mf_post(1).nbdof()), values, name]
     mf_export.export_to_vtu(out, *args)
-print(f"post-processed: {', '.join(REQUEST['fields'])} at {len(REQUEST['files'])} saved state(s)")
+
+if 'states' in REQUEST:            # the quantities and the plots, at each saved state [t, file, fields]
+    states = REQUEST['states']
+    timed = len(states) > 1 or states[0][0] is not None
+    R = {'quantities': {}, 'series': {}, 'plots': {}}
+    times = [t for t, _, fields in states if fields]
+    tol = 0.5 * min(np.diff(times), default=np.inf) if timed else 0.0
+    for k, (t, state, fields) in enumerate(states):
+        load(state)
+        for q in REQUEST['quantities']:
+            try:
+                v = float(gf.asm('generic', mim, 0, q['expr'], RG[q['selection']], md))
+            except RuntimeError as exc:
+                failed(f"{q['name']} = {q['expr']}", exc)
+            R['quantities'][q['name']] = v
+            R['series'].setdefault(q['name'], []).append(v)
+        for p in REQUEST['plots']:
+            Q = R['plots'].setdefault(p['name'], {'type': p['type'], 'title': p['title'],
+                                                   'xlabel': 'distance from A' if p['type'] == 'line' else 't',
+                                                   'curves': []})
+            try:
+                for j, cv in enumerate(p['curves']):
+                    if p['type'] == 'line':
+                        when = cv['times']
+                        listed = isinstance(when, list) and (not timed or fields and any(
+                            abs(t - s) <= tol for s in when))
+                        if when == 'last' and k == len(states) - 1 or when == 'all' and fields or listed:
+                            many = timed and when != 'last'
+                            Q['curves'].append(line_curve(md, mesh, cv['expr'], cv['from'], cv['to'], cv['points'],
+                                                          cv['label'] + (f', t = {t:g}' if many else '')))
+                        continue
+                    while len(Q['curves']) <= j:
+                        Q['curves'].append(None)
+                    if Q['curves'][j] is None:
+                        Q['curves'][j] = {'label': cv['label'], 'x': [], 'y': []}
+                    if cv['at'] == 'point':
+                        v = point_value(md, mesh, cv['expr'], cv['point'])
+                    else:
+                        v = float(gf.asm('generic', mim, 0, cv['expr'], RG[cv['selection']], md))
+                        if cv['at'] == 'average':
+                            v /= float(gf.asm('generic', mim, 0, '1', RG[cv['selection']], md))
+                    Q['curves'][j]['x'].append(0.0 if t is None else float(t))
+                    Q['curves'][j]['y'].append(v)
+            except RuntimeError as exc:
+                failed(f"plot {p['name']}", exc)
+    with open(REQUEST['out'], 'w', encoding='utf-8') as f:
+        json.dump(R, f)
+done = list(REQUEST.get('fields', {})) + [q['name'] for q in REQUEST.get('quantities', [])]
+print('post-processed: ' + ', '.join(done + [p['name'] for p in REQUEST.get('plots', [])]))
 '''
+
+
+def scalar_request(model: dict, mname: str) -> dict:
+    """The integrated quantities and the plots of a model, for the
+    post-processing script (the values of the parameters given)."""
+    model = P.resolved(M.with_defaults(model))
+    md = M.model_by_name(model, mname)
+    vals, _ = P.values(model)
+    plots = []
+    for p in md.get("plots") or []:
+        kind = p.get("type", "line")
+        curves = []
+        for cv in p.get("curves", []):
+            c = {"expr": str(cv.get("expr")), "label": cv.get("label") or str(cv.get("expr"))}
+            if kind == "line":
+                times = cv.get("times", "last")
+                c.update({"from": [P.scalar(x, vals) for x in cv["from"]], "to": [P.scalar(x, vals) for x in cv["to"]],
+                          "points": int(cv.get("points", M.PLOT_POINTS)),
+                          "times": [float(x) for x in times] if isinstance(times, list) else times})
+            else:
+                c["at"] = cv.get("at", "point")
+                if c["at"] == "point":
+                    c["point"] = [P.scalar(x, vals) for x in cv["point"]]
+                else:
+                    c["selection"] = cv.get("selection", M.ALL)
+            curves.append(c)
+        plots.append({"name": p["name"], "type": kind, "title": p.get("title", ""), "curves": curves})
+    quantities = [{"name": q["name"], "expr": str(q["expr"]), "selection": q.get("selection", M.ALL)}
+                  for q in md.get("outputs") or []]
+    return {"quantities": quantities, "plots": plots}
 
 
 def generate_post(model: dict, meshes: dict[str, tuple[str | Path | None, dict]]) -> str:
@@ -2923,12 +3016,13 @@ def generate_post(model: dict, meshes: dict[str, tuple[str | Path | None, dict]]
                 inner(f"MULTIPLIERS[{c.md['name']!r}] = {{}}")
             setup_model(c, inner)
         deg = {c.md["name"]: max(int(v.get("degree", 1)) for v in c.md["variables"]) for c in vctxs}
-        inner("return {" + ", ".join(f"{c.md['name']!r}: ({c.py}, {c.m}, {c.mfs[c.md['variables'][0]['name']]}, "
-                                     f"{deg[c.md['name']]})" for c in vctxs) + "}")
+        inner("return {" + ", ".join(f"{c.md['name']!r}: ({c.py}, {c.m}, {c.mim}, RG_{ident(c.mesh)}, "
+                                     f"{c.mfs[c.md['variables'][0]['name']]}, {deg[c.md['name']]})"
+                                     for c in vctxs) + "}")
         w("")
         w(f"def build_{ident(name or 'main')}():")
-        w('    """The models of this global solver, declared: {model: (gf.Model, mesh, MeshFem of the VTU')
-        w('    files, degree of the variables)}."""')
+        w('    """The models of this global solver, declared: {model: (gf.Model, mesh, integration method,')
+        w('    regions, MeshFem of the VTU files, degree of the variables)}."""')
         for line in inner.lines:
             w(("    " + line) if line else "")
     w("")
@@ -3036,8 +3130,11 @@ def generate(model: dict, meshes: dict[str, tuple[str | Path | None, dict]] | No
     w("    for mr in r['models'].values():           # (the files: in the folder of the solver)")
     w("        if mr.get('vtu'):")
     w("            mr['vtu'] = f\"{name}/{mr['vtu']}\"")
-    w("        if mr.get('series', {}).get('vtu'):")
-    w("            mr['series']['vtu'] = [f'{name}/{f}' for f in mr['series']['vtu']]")
+    w("        if mr.get('state'):")
+    w("            mr['state'] = f\"{name}/{mr['state']}\"")
+    w("        for key in ('vtu', 'state'):")
+    w("            if mr.get('series', {}).get(key):")
+    w("                mr['series'][key] = [f'{name}/{f}' for f in mr['series'][key]]")
     w("    r['solver_name'] = name")
     w("    everything[name] = r")
     w("results = dict(everything[run[-1]])     # the last one run; each one in 'solvers'")

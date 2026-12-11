@@ -762,7 +762,7 @@ class MainWindow(QMainWindow):
             if len(t) < 2:
                 continue
             for key, values in series.items():
-                if key not in ("t", "vtu", "labels") and isinstance(values, list) and len(values) == len(t):
+                if key not in ("t", "vtu", "labels", "state") and isinstance(values, list) and len(values) == len(t):
                     out[key if len(models) == 1 else f"{m}.{key}"] = (t, values)
         return out
 
@@ -1561,7 +1561,7 @@ class MainWindow(QMainWindow):
         self.setWindowModified(True)
         self._schedule_gwfl_check()
         if self.results is not None:
-            self.results_stale = _results_key(self.model) != self.results_model
+            self.results_stale = _solution_key(self.model) != _solution_key(self.results_model)
         self._update_title()
         self.refresh(select=select, rebuild_panel=rebuild_panel)
         self._update_post()
@@ -1579,21 +1579,40 @@ class MainWindow(QMainWindow):
             return {}
 
     def _post_request(self, mname) -> dict | None:
-        """The computation of the fields of the graphics of expressions of a
-        model, None if done (or impossible: results without saved states)."""
+        """What to compute again from the saved states of a model: the fields
+        of the graphics of expressions (not computed yet), its integrated
+        quantities and plots (changed since the solve); None if nothing (or
+        impossible: results without saved states)."""
+        from .. import codegen
         from .scene import post_file
         md = M.model_by_name(self.model, mname)
-        fields = E.derived_fields(md) if md else {}
+        if md is None or not (self._results_dir / "post_getfem.py").exists():
+            return None
+        request = {"solver": (self.results or {}).get("solver_name"), "model": mname}
+        fields = E.derived_fields(md)
         files = [f for _, f in self.result_series.get(mname, [])] or \
             ([self.result_files[mname]] if mname in self.result_files else [])
         pairs = [[str(f.with_suffix(".npz")), str(post_file(f))] for f in files]
-        if not fields or not pairs or not Path(pairs[0][0]).exists() or \
-                not (self._results_dir / "post_getfem.py").exists():
-            return None
-        if self._post_done().get(self._post_key(mname)) == fields and all(Path(p).exists() for _, p in pairs):
-            return None
-        return {"solver": (self.results or {}).get("solver_name"), "model": mname, "fields": fields,
-                "files": pairs}
+        if fields and pairs and Path(pairs[0][0]).exists() and not (
+                self._post_done().get(self._post_key(mname)) == fields and all(Path(p).exists() for _, p in pairs)):
+            request.update(fields=fields, files=pairs)
+        used = M.model_by_name(self.results_model or {}, mname) or {}
+        mr = (self.results or {}).get("models", {}).get(mname, {})
+        S = mr.get("series") or {}
+        if S.get("state"):
+            shown = set(S.get("t_vtu", S["t"]))
+            states = [[t, str(self._results_dir / f), t in shown] for t, f in zip(S["t"], S["state"])]
+        else:
+            states = [[None, str(self._results_dir / mr["state"]), True]] if mr.get("state") else []
+        if states and Path(states[0][1]).exists() and any(
+                json.loads(json.dumps(md.get(k) or [])) != (used.get(k) or []) for k in ("outputs", "plots")):
+            try:
+                request.update(codegen.scalar_request(self.model, mname), states=states,
+                               out=str(self._results_dir / "post_results.json"),
+                               defined={k: json.loads(json.dumps(md.get(k) or [])) for k in ("outputs", "plots")})
+            except (ValueError, KeyError, TypeError, P.ParameterError):
+                pass                          # (an invalid plot: reported by the validation)
+        return request if "files" in request or "states" in request else None
 
     def _update_post(self) -> None:
         """The fields of expressions to compute (the models in turn)."""
@@ -1607,16 +1626,21 @@ class MainWindow(QMainWindow):
         while self._post_queue:
             request = self._post_request(self._post_queue.pop(0))
             if request is not None:
-                self.state.setText(f"Computing {', '.join(request['fields'])} ({request['model']})...")
+                what = list(request.get("fields", {})) + (["quantities and plots"] if "states" in request else [])
+                self.state.setText(f"Computing {', '.join(what)} ({request['model']})...")
                 self.post.run(self._results_dir, request)
                 return
 
     def _post_finished(self, request, ok: bool, message: str) -> None:
         mname, key = request["model"], self._post_key(request["model"])
         if ok:
-            done = self._post_done()
-            done[key] = request["fields"]
-            (self._results_dir / "post.json").write_text(json.dumps(done, indent=1), encoding="utf-8")
+            if "fields" in request:
+                done = self._post_done()
+                done[key] = request["fields"]
+                (self._results_dir / "post.json").write_text(json.dumps(done, indent=1), encoding="utf-8")
+            if "states" in request:
+                self._take_scalars(mname, json.loads(Path(request["out"]).read_text(encoding="utf-8")),
+                                   request["defined"])
             self._post_errors.pop(key, None)
             self._log(message)
             self.state.setText(message)
@@ -1629,6 +1653,24 @@ class MainWindow(QMainWindow):
             self.__dict__.pop("_time_ranges", None)
         self.refresh(rebuild_panel=True)
         self._next_post()
+
+    def _take_scalars(self, mname, R: dict, defined: dict) -> None:
+        """The integrated quantities and the plots of a model computed again
+        (defined: their definitions): in its results, those of the file too."""
+        mr = self.results["models"][mname]
+        used = M.model_by_name(self.results_model, mname)
+        S = mr.get("series")
+        if S is not None and len(S.get("t", [])) > 1:
+            for q in used.get("outputs") or []:
+                S.pop(q["name"], None)
+            S.update(R["series"])
+        mr["quantities"] = R["quantities"]
+        mr["plots"] = R["plots"]
+        used.update(defined)
+        (self._results_dir / "results.json").write_text(json.dumps(self.results_all, indent=2, ensure_ascii=False),
+                                                       encoding="utf-8")
+        (self._results_dir / "model_used.json").write_text(json.dumps(self.results_model, indent=1),
+                                                           encoding="utf-8")
 
     def change(self, f: E.Field, value):
         """Apply a field change coming from the properties panel."""
@@ -2010,7 +2052,7 @@ class MainWindow(QMainWindow):
         self._results_dir = res.workdir
         self._read_result_files(res.workdir)
         self.results_model = _results_key(self.jobs.model)
-        self.results_stale = _results_key(self.model) != self.results_model
+        self.results_stale = _solution_key(self.model) != _solution_key(self.results_model)
         (res.workdir / "model_used.json").write_text(json.dumps(self.results_model, indent=1),
                                                      encoding="utf-8")
         solver = r.get("solver", {})
@@ -2147,7 +2189,7 @@ class MainWindow(QMainWindow):
         self.results = r
         self.results_all, self._results_dir = r, self.workdir
         self.results_model = used_model
-        self.results_stale = _results_key(self.model) != used_model
+        self.results_stale = _solution_key(self.model) != _solution_key(used_model)
         self._read_result_files(self.workdir)
 
     def export_script(self, path: str | Path | None = None) -> bool:
@@ -2378,6 +2420,15 @@ def _results_key(model: dict) -> dict:
     m = {k: v for k, v in model.items() if not k.startswith("_") and k not in ("name", "graphics")}
     m["models"] = [{k: v for k, v in md.items() if k != "graphics"} for md in m.get("models", [])]
     return json.loads(json.dumps(m))
+
+
+def _solution_key(model: dict) -> dict:
+    """The part of the model that determines the solution: the results go out
+    of date when it changes (not the integrated quantities and the plots,
+    computed again from the saved states)."""
+    m = _results_key(model)
+    m["models"] = [{k: v for k, v in md.items() if k not in ("outputs", "plots")} for md in m.get("models", [])]
+    return m
 
 
 _POST_NAMES: dict = {}
