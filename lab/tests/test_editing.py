@@ -258,7 +258,7 @@ def test_graphics():
     model = load("plate_hole_tension.json")
     md = model["models"][0]
     assert ("add_graphic", "Add a graphic") in E.actions(model, ("models", 0))
-    p = E.do_action(model, ("models", 0), "add_graphic")
+    p = E.add_graphic(md, None, ("models", 0))         # (that of the field node: named after it)
     assert p == ("models", 0, "graphics", 0) and md["graphics"][0] == {"name": "von_mises", "field": "von_mises"}
     g = md["graphics"][0]
     E.set_graphic(g, {"isolines": 8, "cmap": "jet", "warp": False, "cut": [[0, 0], [0.1, 0.05]]})
@@ -275,8 +275,9 @@ def test_graphics():
     assert E.find_node(root, p).kind == "graphic_pending"
     fields = {md["name"]: ["u", "von_mises"]}
     assert E.find_node(E.tree(model, fields), p) is None
-    p2 = E.add_graphic(md, "von_mises", ("models", 0))
-    assert md["graphics"][1]["name"] != "von_mises" and E.find_node(E.tree(model, fields), p2).kind == "graphic"
+    p2 = E.do_action(model, ("models", 0), "add_graphic")      # another view: a node of its own
+    assert md["graphics"][1] == {"name": "von_mises2", "field": "von_mises"}
+    assert E.find_node(E.tree(model, fields), p2).kind == "graphic"
     assert E.do_action(model, p2, "remove") == (E.RESULTS, md["name"]) and len(md["graphics"]) == 1
     for bad, msg in (({"isolines": -1}, "isolines"), ({"cmap": "rainbow"}, "cmap"),
                      ({"range": [1]}, "range"), ({"cut": [[0, 0]]}, "cut"), ({"foo": 1}, "unknown setting")):

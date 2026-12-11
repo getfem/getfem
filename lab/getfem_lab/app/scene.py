@@ -40,14 +40,31 @@ CMAP = "viridis"
 _cache: dict[tuple[str, float], pv.DataSet] = {}
 
 
-def read(path: str | Path) -> pv.DataSet:
-    """Read a VTU file, cached as long as the file is not modified."""
+def post_file(path: str | Path) -> Path:
+    """The fields computed afterwards from the saved state of a VTU file
+    (post_getfem.py), in a VTU file next to it."""
     path = Path(path)
-    key = (str(path.resolve()), path.stat().st_mtime)
+    return path.with_name(path.stem + ".post.vtu")
+
+
+def read(path: str | Path) -> pv.DataSet:
+    """Read a VTU file with the fields computed afterwards (post_file),
+    cached as long as the files are not modified."""
+    path = Path(path)
+    post = post_file(path)
+    stamp = post.stat().st_mtime if post.exists() else None
+    key = (str(path.resolve()), path.stat().st_mtime, stamp)
     if key not in _cache:
         for k in [k for k in _cache if k[0] == key[0]]:
             del _cache[k]
-        _cache[key] = oriented(pv.read(str(path)))
+        ds = oriented(pv.read(str(path)))
+        if stamp is not None:
+            extra = pv.read(str(post))
+            if extra.n_points == ds.n_points:          # (the same export: the same points)
+                for name in extra.point_data.keys():
+                    if name not in ds.point_data.keys():
+                        ds.point_data[name] = extra.point_data[name]
+        _cache[key] = ds
     return _cache[key]
 
 

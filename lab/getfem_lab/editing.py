@@ -690,11 +690,13 @@ def tree(model: dict, result_fields: dict | None = None, has_results: bool = Fal
         for mname in list(result_fields) + [n for n in with_graphics if n not in result_fields]:
             names = result_fields.get(mname, [])
             mn = Node((RESULTS, mname), mname, "result_model")
-            for name in names:
-                mn.children.append(Node((RESULTS, mname, name), name, "result_field"))
             k = index.get(mname)
+            derived = derived_fields(model["models"][k]) if k is not None else {}
+            for name in names:
+                if name not in derived:          # (a field of an expression: its graphic)
+                    mn.children.append(Node((RESULTS, mname, name), name, "result_field"))
             for i, g in enumerate(model["models"][k].get("graphics", []) if k is not None else []):
-                if g.get("name") not in names:       # (else: the settings of the field node)
+                if g.get("expr") or not (g.get("name") == g.get("field") and g.get("name") in names):
                     kind = "graphic" if g.get("field") in names else "graphic_pending"
                     mn.children.append(Node(("models", k, "graphics", i), graphic_label(g), kind))
             for name in (result_plots or {}).get(mname, []):
@@ -3964,7 +3966,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
                    "expr": "1", "selection": M.ALL})
         return base + ("outputs", len(qs) - 1)
     if action == "add_graphic":
-        return add_graphic(md, None, path[:2])
+        return add_graphic(md, None, path[:2], new_view=True)
     if action == "add_plot":
         plots = md.setdefault("plots", [])
         plots.append({"name": unique_name(name or "plot", [p.get("name") for p in plots]), "type": "line",
@@ -4009,15 +4011,40 @@ def default_graphic_field(md: dict) -> str:
 
 def find_graphic(md: dict, field: str) -> int | None:
     """Index of the graphic named after a field (the one a result node shows)."""
-    return next((i for i, g in enumerate(md.get("graphics", [])) if g.get("name") == field), None)
+    return next((i for i, g in enumerate(md.get("graphics", []))
+                 if g.get("name") == field and g.get("field") == field), None)
 
 
-def add_graphic(md: dict, field: str | None, base: Path = ()) -> Path:
-    """A graphic of a field with the default settings, named after it."""
+def add_graphic(md: dict, field: str | None, base: Path = (), new_view: bool = False) -> Path:
+    """A graphic of a field with the default settings, named after it (that
+    of the field node of the results), or another view of it (new_view: a
+    graphic of its own, "T2")."""
     field = field or default_graphic_field(md)
     graphics = md.setdefault("graphics", [])
-    graphics.append({"name": unique_name(field, [g.get("name") for g in graphics]), "field": field})
+    used = [g.get("name") for g in graphics] + ([field] if new_view else [])
+    graphics.append({"name": unique_name(field, used), "field": field})
     return base + ("graphics", len(graphics) - 1)
+
+
+def set_graphic_expr(md: dict, graphic: dict, expr: str, taken=()) -> None:
+    """A graphic of a GWFL expression (a field computed from the saved states
+    of the results, named after the graphic, other than the names taken), or
+    (empty) of a result field again."""
+    expr = expr.strip()
+    if not expr:
+        if graphic.pop("expr", None) is not None:
+            graphic["field"] = default_graphic_field(md)
+        return
+    if "expr" not in graphic:
+        used = set(taken) | {v.get("name") for v in md.get("variables", [])} | \
+            {g.get("field") for g in md.get("graphics", []) if g is not graphic}
+        graphic["field"] = unique_name(re.sub(r"\W+", "_", graphic.get("name", "")).strip("_") or "field", used)
+    graphic["expr"] = expr
+
+
+def derived_fields(md: dict) -> dict[str, str]:
+    """The fields computed from the saved states: {field: GWFL expression}."""
+    return {g["field"]: g["expr"] for g in md.get("graphics", []) if g.get("expr") and g.get("field")}
 
 
 def graphic_settings(graphic: dict | None) -> dict:
@@ -4029,6 +4056,8 @@ def graphic_settings(graphic: dict | None) -> dict:
 
 def set_graphic(graphic: dict, change: dict) -> None:
     """Change settings of a graphic; a default value is not stored."""
+    if "field" in change and change["field"] != graphic.get("field"):
+        graphic.pop("expr", None)                 # (another field: no longer that of an expression)
     for k, v in change.items():
         if k in ("name", "field"):
             graphic[k] = v

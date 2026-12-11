@@ -186,7 +186,10 @@ file of the exported fields; later: extrema, global outputs and `history`
 "coolwarm", "range": [20, null], "arrows": "heat_flux", "cut": [[0, 0.05],
 [0.1, 0.05]]}` (other keys: `component`, `warp`, `scale`, `edges` (the edges of
 the elements over the field, false by default); a missing key takes
-its default value). Global graphics (later): curves of histories.
+its default value). A graphic of an expression (`"expr"`: GWFL) shows the
+field `"field"`, computed from the saved states of the results (`.npz` files
+next to the VTU files) by the post-processing script (`post_getfem.py`),
+without solving again. Global graphics (later): curves of histories.
 
 ## Interface
 

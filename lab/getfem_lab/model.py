@@ -186,7 +186,9 @@ Models
               the export (variables, module fields, fields), null for none
 - graphics  : saved views of the result fields, {"name", "field", and the
               display settings of GRAPHIC_DEFAULTS: component, warp, scale,
-              isolines, bands, cmap, range, arrows, cut}
+              isolines, bands, cmap, range, arrows, cut; "expr": a GWFL
+              expression, the field then computed from the saved states of
+              the results, named "field")
 Global solvers: {"name", "type": "sequence" | "staggered", "steps":
 [steps], "max_iter", "tolerance", "relaxation"}; without any, the models are
 solved in an order compatible with their imports. Several global solvers run
@@ -3266,9 +3268,15 @@ def _validate_graphics(graphics, where, errors) -> None:
                 not isinstance(p, list) or not 2 <= len(p) <= 3 or any(
                     isinstance(x, bool) or not isinstance(x, (int, float)) for x in p) for p in cut)):
             errors.append(f"{w}.cut: two points [[xA, yA], [xB, yB]] expected")
+        if "expr" in g and (not isinstance(g["expr"], str) or not g["expr"].strip()):
+            errors.append(f"{w}.expr: GWFL expression expected")
         for key in g:
-            if key not in ("name", "field") and key not in GRAPHIC_DEFAULTS:
+            if key not in ("name", "field", "expr") and key not in GRAPHIC_DEFAULTS:
                 errors.append(f"{w}.{key}: unknown setting")
+    derived = [g.get("field") for g in graphics if isinstance(g, dict) and "expr" in g]
+    for f in set(derived):
+        if derived.count(f) > 1:
+            errors.append(f"{where}: field {f!r} computed by several graphics")
 
 
 def convected(md: dict, mod: dict) -> bool:

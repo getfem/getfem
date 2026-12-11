@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDia
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .. import EXPERIMENTAL, editing as E, geometry2d as G, mesher, model as M, parameters as P
-from .jobs import GwflChecker, JobRunner
+from .jobs import GwflChecker, JobRunner, PostRunner
 from .plot import PlotPanel
 from .properties import PropertiesPanel
 from .viewer import Viewer
@@ -70,6 +70,11 @@ class MainWindow(QMainWindow):
         # GWFL check in the background, a moment after the last change
         self.checker = GwflChecker(python, self)
         self.checker.finished.connect(self._gwfl_checked)
+        # the fields of the graphics of expressions, computed from the saved states
+        self.post = PostRunner(python, self)
+        self.post.finished.connect(self._post_finished)
+        self._post_queue: list[str] = []
+        self._post_errors: dict[str, str] = {}
         self.gwfl_errors: list[str] = []
         self._gwfl_key = None              # model for which gwfl_errors hold
         self._gwfl_failure_logged = False
@@ -650,6 +655,13 @@ class MainWindow(QMainWindow):
             self._show_field(md["name"], g["field"], g)
         elif self.results is None:
             self.viewer.show_message(f"Graphic {g.get('name')!r}: no results yet (Compute, F8)")
+        elif g.get("expr"):
+            key = self._post_key(md["name"])
+            self.viewer.show_message(
+                f"Graphic {g.get('name')!r}: {self._post_errors[key]}" if key in self._post_errors else
+                f"Graphic {g.get('name')!r}: computing {g['expr']}..." if self.post.running else
+                f"Graphic {g.get('name')!r}: no saved states in these results to compute {g['expr']} "
+                "(Compute again)")
         else:
             self.viewer.show_message(f"Graphic {g.get('name')!r}: the results of {md['name']!r} have no "
                                      f"field {g.get('field')!r} ({', '.join(fields) or 'none'})")
@@ -858,6 +870,10 @@ class MainWindow(QMainWindow):
                 return
             change["name"] = name
         self._layers_before = len(graphic.get("layers", []))
+        if "expr" in change:
+            md = E.get_at(self.model, gpath[:2])
+            E.set_graphic_expr(md, graphic, change["expr"], taken=self.result_fields.get(md["name"], {}))
+            change = {k: v for k, v in change.items() if k != "expr"} | {"field": graphic["field"]}
         E.set_graphic(graphic, change)
         if self.model == before:
             return
@@ -868,14 +884,19 @@ class MainWindow(QMainWindow):
         self.setWindowModified(True)
         self._update_title()
         path = self.current_path()
-        rebuild = bool({"name", "field"} & set(change)) or len(E.get_at(before, gpath[:3], [])) != \
+        rebuild = bool({"name", "field", "expr"} & set(change)) or len(E.get_at(before, gpath[:3], [])) != \
             len(E.get_at(self.model, gpath[:3], [])) or "layers" in change and \
             len(change["layers"]) != self._layers_before
+        if "expr" in change or "field" in change:
+            mname = E.get_at(self.model, gpath[:2])["name"]
+            if mname in self.result_files:
+                self.result_fields[mname] = self._read_fields(self.result_files[mname], mname)
         self.refresh(select=path, rebuild_panel=False)
         if rebuild or path[0] != E.RESULTS:
             self._node_selected()
         else:
             self._show_field(path[1], path[2])
+        self._update_post()
 
     def _set_cut(self, ab):
         """A cut line drawn in the view (or removed): saved in the graphic."""
@@ -1543,6 +1564,71 @@ class MainWindow(QMainWindow):
             self.results_stale = _results_key(self.model) != self.results_model
         self._update_title()
         self.refresh(select=select, rebuild_panel=rebuild_panel)
+        self._update_post()
+
+    # ================================================================ fields of expressions
+
+    def _post_key(self, mname) -> str:
+        return f"{(self.results or {}).get('solver_name') or ''}/{mname}"
+
+    def _post_done(self) -> dict:
+        """{solver/model: {field: expression}} computed (post.json of the results)."""
+        try:
+            return json.loads((self._results_dir / "post.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
+
+    def _post_request(self, mname) -> dict | None:
+        """The computation of the fields of the graphics of expressions of a
+        model, None if done (or impossible: results without saved states)."""
+        from .scene import post_file
+        md = M.model_by_name(self.model, mname)
+        fields = E.derived_fields(md) if md else {}
+        files = [f for _, f in self.result_series.get(mname, [])] or \
+            ([self.result_files[mname]] if mname in self.result_files else [])
+        pairs = [[str(f.with_suffix(".npz")), str(post_file(f))] for f in files]
+        if not fields or not pairs or not Path(pairs[0][0]).exists() or \
+                not (self._results_dir / "post_getfem.py").exists():
+            return None
+        if self._post_done().get(self._post_key(mname)) == fields and all(Path(p).exists() for _, p in pairs):
+            return None
+        return {"solver": (self.results or {}).get("solver_name"), "model": mname, "fields": fields,
+                "files": pairs}
+
+    def _update_post(self) -> None:
+        """The fields of expressions to compute (the models in turn)."""
+        if self.results is None or getattr(self, "_results_dir", None) is None:
+            return
+        self._post_queue = [m for m in self.result_files if self._post_request(m) is not None]
+        if self._post_queue and not self.post.running:
+            self._next_post()
+
+    def _next_post(self) -> None:
+        while self._post_queue:
+            request = self._post_request(self._post_queue.pop(0))
+            if request is not None:
+                self.state.setText(f"Computing {', '.join(request['fields'])} ({request['model']})...")
+                self.post.run(self._results_dir, request)
+                return
+
+    def _post_finished(self, request, ok: bool, message: str) -> None:
+        mname, key = request["model"], self._post_key(request["model"])
+        if ok:
+            done = self._post_done()
+            done[key] = request["fields"]
+            (self._results_dir / "post.json").write_text(json.dumps(done, indent=1), encoding="utf-8")
+            self._post_errors.pop(key, None)
+            self._log(message)
+            self.state.setText(message)
+        else:
+            self._post_errors[key] = message or "the computation failed"
+            self._log(f"Fields of {mname!r} not computed: {self._post_errors[key]}", error=True)
+            self.state.setText(f"Not computed: {self._post_errors[key]}")
+        if mname in self.result_files:
+            self.result_fields[mname] = self._read_fields(self.result_files[mname], mname)
+            self.__dict__.pop("_time_ranges", None)
+        self.refresh(rebuild_panel=True)
+        self._next_post()
 
     def change(self, f: E.Field, value):
         """Apply a field change coming from the properties panel."""
@@ -1599,7 +1685,7 @@ class MainWindow(QMainWindow):
         md = M.model_by_name(self.model, path[1])
         k = self.model["models"].index(md)
         self._snapshot()
-        new = E.add_graphic(md, path[2] if len(path) == 3 else None, ("models", k))
+        new = E.add_graphic(md, path[2] if len(path) == 3 else None, ("models", k), new_view=True)
         self._changed(select=new)
 
     def menu_actions(self, path, adding_only=False) -> list[tuple[str, str]]:
@@ -1743,13 +1829,20 @@ class MainWindow(QMainWindow):
             self._redo.append(copy.deepcopy(self.model))
             self.model = self._undo.pop()
             self._update_undo()
+            self._reread_fields()
             self._changed()
+
+    def _reread_fields(self):
+        """The fields of the results again (those of expressions may have changed)."""
+        for mname, file in self.result_files.items():
+            self.result_fields[mname] = self._read_fields(file, mname)
 
     def redo(self):
         if self._redo:
             self._undo.append(copy.deepcopy(self.model))
             self.model = self._redo.pop()
             self._update_undo()
+            self._reread_fields()
             self._changed()
 
     def _update_undo(self):
@@ -1952,12 +2045,14 @@ class MainWindow(QMainWindow):
         the saved times (the last one shown first)."""
         self.result_files, self.result_fields = {}, {}
         self.result_series, self.time_index, self.result_labels = {}, None, {}
+        self.post.cancel()
+        self._post_errors.clear()
         for mname, mr in (self.results or {}).get("models", {}).items():
             if not mr.get("vtu"):
                 continue
             file = workdir / mr["vtu"]
             self.result_files[mname] = file
-            self.result_fields[mname] = self._read_fields(file)
+            self.result_fields[mname] = self._read_fields(file, mname)
             series = mr.get("series", {})
             if len(series.get("vtu", [])) > 1:
                 self.result_series[mname] = [(t, workdir / f) for t, f in
@@ -1966,6 +2061,7 @@ class MainWindow(QMainWindow):
                     self.result_labels[mname] = list(series["labels"])
                     self.time_index = 0
                     self.result_files[mname] = self.result_series[mname][0][1]
+        QTimer.singleShot(0, self._update_post)       # (once the results are all set)
 
     def result_times(self, mname=None) -> list[float]:
         """The saved times of the results (of a model; of the first one in
@@ -2007,16 +2103,30 @@ class MainWindow(QMainWindow):
         elif path and path[:1] == ("models",) and len(path) == 4 and path[2] == "graphics":
             self._show_graphic_node(path)
 
-    def _read_fields(self, file: Path) -> dict[str, int]:
+    def _read_fields(self, file: Path, mname=None) -> dict[str, int]:
+        """The fields of a result file: those of the solve, and those computed
+        afterwards of the graphics of expressions of the model (not the others
+        left in its post_file)."""
         if not file.exists():
             return {}
+        from .scene import post_file
         if self.viewer.available:
             from . import scene
             try:
-                return scene.field_names(scene.read(file))
+                fields = scene.field_names(scene.read(file))
             except Exception:  # noqa: BLE001
                 return {}
-        return _vtu_field_names(file)
+        else:
+            fields = _vtu_field_names(file)
+        post = post_file(file)
+        if post.exists():          # (the fields of the expressions as they are, computed)
+            md = M.model_by_name(self.model, mname) if mname else None
+            derived = E.derived_fields(md) if md else {}
+            done = self._post_done().get(self._post_key(mname), {})
+            extra = _post_field_names(post)
+            fields = {n: c for n, c in fields.items()
+                      if n not in extra or derived.get(n) is not None and derived[n] == done.get(n)}
+        return fields
 
     def _load_previous_results(self):
         """Results of an earlier session (marked out of date if the model changed since)."""
@@ -2270,9 +2380,23 @@ def _results_key(model: dict) -> dict:
     return json.loads(json.dumps(m))
 
 
+_POST_NAMES: dict = {}
+
+
+def _post_field_names(path: Path) -> dict[str, int]:
+    """The fields of a post_file (cached while it is not modified)."""
+    key = (str(path), path.stat().st_mtime)
+    if key not in _POST_NAMES:
+        _POST_NAMES[key] = _vtu_field_names(path)
+    return _POST_NAMES[key]
+
+
 def _vtu_field_names(path: Path) -> dict[str, int]:
-    """Array names of a VTU file without VTK (used when PyVista is missing)."""
+    """Array names of a VTU file (and of the fields computed afterwards, next
+    to it) without VTK (used when PyVista is missing)."""
     import re
+    post = path.with_name(path.stem + ".post.vtu")
+    extra = _vtu_field_names(post) if post.exists() and not path.name.endswith(".post.vtu") else {}
     text = path.read_text(encoding="utf-8", errors="replace")
     piece = text.split("<PointData", 1)[-1]
     out = {}
@@ -2281,4 +2405,4 @@ def _vtu_field_names(path: Path) -> dict[str, int]:
         ncomp = re.search(r'NumberOfComponents="(\d+)"', tag)
         if name and name.group(1) != "Points":
             out[name.group(1)] = int(ncomp.group(1)) if ncomp else 1
-    return out
+    return {**extra, **out}

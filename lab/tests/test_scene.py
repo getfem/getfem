@@ -453,6 +453,60 @@ def test_field_display_options():
             win.close()
 
 
+def test_graphic_of_an_expression():
+    """A graphic of a GWFL expression: computed from the saved states after
+    the solve (each saved time), not solving again; an error reported."""
+    import os
+    import shutil
+    import time
+    try:
+        from PySide6.QtWidgets import QApplication, QLineEdit
+    except ImportError:
+        return
+    os.environ.update(QT_QPA_PLATFORM="offscreen", GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
+    from getfem_lab import editing as E
+    from getfem_lab.app.window import MainWindow
+    app = QApplication.instance() or QApplication([])
+
+    def wait(done, limit=120):
+        t0 = time.time()
+        while not done() and time.time() - t0 < limit:
+            app.processEvents()
+            time.sleep(0.01)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = shutil.copy(EXAMPLES / "plate_heating.json", tmp)
+        win = MainWindow(path)
+        try:
+            win.compute()
+            wait(lambda: win.results is not None and not win.jobs.running)
+            assert win.results is not None, win.log.toPlainText()
+            win.select((E.RESULTS, "heat"))
+            win._panel_action("cmd:add_graphic")
+            gp = win.current_path()
+            assert gp == ("models", 0, "graphics", 0)
+            expr = win.props.findChild(QLineEdit, "graphic_expr")
+            expr.setText("Grad_T")
+            expr.editingFinished.emit()
+            assert win.model["models"][0]["graphics"][0] == {"name": "T2", "field": "T2", "expr": "Grad_T"}
+            wait(lambda: not win.post.running)
+            assert win.result_fields["heat"]["T2"] == 3 and not win.results_stale
+            assert win.current_path() == gp and "heat: T2" in win.viewer.status.text()
+            win._time_changed(2)
+            assert "t = 10" in win.viewer.status.text()
+            expr = win.props.findChild(QLineEdit, "graphic_expr")
+            expr.setText("Grad_X")
+            expr.editingFinished.emit()
+            wait(lambda: not win.post.running)
+            assert "Grad_X: Unknown variable" in win.viewer.status.text() and "T2" not in win.result_fields["heat"]
+            win.undo()
+            wait(lambda: not win.post.running)
+            assert win.result_fields["heat"]["T2"] == 3
+        finally:
+            win.setWindowModified(False)
+            win.close()
+
+
 def test_3d_geometry_preview():
     """3D box and CSG geometries are previewed without meshing (implicit
     surface), with their boundary selections and the selected shape."""

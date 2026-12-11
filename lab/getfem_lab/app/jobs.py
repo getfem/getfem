@@ -290,3 +290,64 @@ class GwflChecker(QObject):
         except (RuntimeError, ValueError) as exc:
             result = str(exc)
         self.finished.emit(self._key, result)
+
+
+class PostRunner(QObject):
+    """Computes fields from the saved states of the results, in the
+    background (post_getfem.py of the working folder, written with the solve
+    script). `finished(request, ok, message)`; a new request replaces the
+    one running."""
+    finished = Signal(object, bool, str)
+
+    def __init__(self, python: str | None = None, parent=None):
+        super().__init__(parent)
+        self.python = python
+        self._proc: QProcess | None = None
+        self._request = None
+
+    @property
+    def running(self) -> bool:
+        return self._proc is not None
+
+    def run(self, workdir: str | Path, request: dict) -> None:
+        """request: {"solver", "model", "fields": {name: expr}, "files": [[state, VTU file]]}."""
+        import sys
+        self.cancel()
+        workdir = Path(workdir)
+        file = workdir / "post_request.json"
+        file.write_text(json.dumps(request), encoding="utf-8")
+        self._request = request
+        proc = QProcess(self)
+        proc.setWorkingDirectory(str(workdir))
+        proc.finished.connect(lambda code, status, p=proc: self._done(p, code))
+        proc.errorOccurred.connect(lambda err, p=proc: err == QProcess.ProcessError.FailedToStart
+                                   and self._done(p, -1))
+        self._proc = proc
+        start(proc, self.python or sys.executable, ["post_getfem.py", file.name])
+
+    def cancel(self) -> None:
+        if self._proc is not None:
+            proc, self._proc = self._proc, None
+            proc.finished.disconnect()
+            proc.kill()
+            proc.waitForFinished(1000)
+            proc.deleteLater()
+
+    def _done(self, proc, code):
+        if proc is not self._proc:
+            return
+        self._proc = None
+        try:
+            out = bytes(proc.readAllStandardOutput()).decode("utf-8", "replace")
+            err = bytes(proc.readAllStandardError()).decode("utf-8", "replace")
+            proc.deleteLater()
+        except RuntimeError:
+            return
+        ok = code == 0
+        lines = [x for x in (out if ok else err).strip().splitlines() if x.strip()]
+        message = lines[-1] if lines else ""
+        # GetFEM writes the expression, a caret under the error, its message: that one
+        caret = next((k for k, x in enumerate(lines) if "^" in x and set(x.strip()) <= set("-^")), None)
+        if not ok and caret is not None and caret + 1 < len(lines) - 1:
+            message = f"{message.split(': (', 1)[0]}: {lines[caret + 1].strip()}"
+        self.finished.emit(self._request, ok, message)

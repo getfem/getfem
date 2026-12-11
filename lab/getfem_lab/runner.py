@@ -87,8 +87,9 @@ def prepare_solve(model: dict, workdir: str | Path, meshes: dict[str, mesher.Mes
     workdir = Path(workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     script = workdir / "run_getfem.py"
-    script.write_text(codegen.generate(model, {n: (r.path, r.info) for n, r in meshes.items()}),
-                      encoding="utf-8")
+    files = {n: (r.path, r.info) for n, r in meshes.items()}
+    script.write_text(codegen.generate(model, files), encoding="utf-8")
+    (workdir / "post_getfem.py").write_text(codegen.generate_post(model, files), encoding="utf-8")
     args = ["--solver", solver] if solver is not None and len(model.get("solvers", [])) > 1 else []
     job = SolveJob(workdir, script, [python or sys.executable, script.name] + args, meshes)
     job.results_file.unlink(missing_ok=True)

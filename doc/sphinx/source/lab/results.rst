@@ -55,6 +55,28 @@ last saved time first; a **time bar** under the view chooses another one
 The table of the *Results* node then gives the values at that time, and
 *In time* plots a scalar result (an output, an extremum) against the time.
 
+Graphics of expressions
+^^^^^^^^^^^^^^^^^^^^^^^
+
+The field of a graphic may also be a GWFL **expression** of the variables and
+of the macros of the model (its *Expression*, under its field): ``Grad_u``,
+``Norm(Grad_T)``, ``sigma(1,1)`` (a component of the stress), ``Dot_T``...
+It is computed from the results, without solving again: with each |vtu|
+file, the solve saves the **state** of the model (its time, its variables
+and the data of their time schemes, in a ``.npz`` file of the same name), and
+writes a second script, ``post_getfem.py``, which declares the models as the
+solve script does, but does not solve them; it sets each saved state and
+interpolates the expressions, on discontinuous elements of a degree less
+than the variables (a gradient is discontinuous between the elements), in a
+``.post.vtu`` file next to the |vtu| file. This runs in a separate process,
+in a few seconds, as soon as an expression is given or changed, and after
+each solve, for every saved time; the field is then shown as any other one
+(a vector one: its magnitude, its components, arrows), and is available to
+the layers of the other graphics. Changing an expression does not make the
+results out of date; an expression GWFL does not accept is reported (the
+graphic then has no field). Results of a version of the Lab without saved
+states have to be computed again.
+
 .. _lab-plots:
 
 Plots
@@ -92,7 +114,8 @@ hole, and along the edge; the current density across the bar) have plots.
 
 The fields are also in the |vtu| files of the working folder, to be opened
 with ParaView, for instance; in time, one per saved time, gathered by a
-``.pvd`` collection.
+``.pvd`` collection (the fields of the expressions: in the ``.post.vtu``
+files).
 
 Exporting the view
 ^^^^^^^^^^^^^^^^^^

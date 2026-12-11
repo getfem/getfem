@@ -63,6 +63,7 @@ LAB_TESTS =                                     \
     tests/test_explicit.py                      \
     tests/test_runge_kutta.py                   \
     tests/test_plots.py                         \
+    tests/test_post.py                          \
     tests/test_partial_steps.py                 \
     tests/test_pde.py                           \
     tests/test_solvers.py                       \

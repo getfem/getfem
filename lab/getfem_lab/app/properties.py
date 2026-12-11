@@ -935,6 +935,16 @@ class PropertiesPanel(QScrollArea):
             fcombo.activated.connect(lambda i: fcombo.itemData(i) != graphic.get("field")
                                      and self.viewChanged.emit({"field": fcombo.itemData(i)}))
             form.addRow("Field", fcombo)
+            expr = QLineEdit(graphic.get("expr", ""))
+            expr.setObjectName("graphic_expr")
+            expr.setPlaceholderText("or an expression: Grad_u, sigma(1,1), Norm(Grad_T)...")
+            expr.setToolTip("A GWFL expression of the variables and of the macros of the model, computed "
+                            "from the saved states of the results (at each saved time), without solving "
+                            "again; empty: the field chosen above")
+            expr.editingFinished.connect(
+                lambda: expr.text().strip() != graphic.get("expr", "")
+                and self.viewChanged.emit({"expr": expr.text().strip()}))
+            form.addRow("Expression", expr)
         if ncomp > 1:
             combo = QComboBox()
             combo.setObjectName("component")
