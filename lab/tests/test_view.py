@@ -540,6 +540,16 @@ def test_section_scene():
     ds.point_data["u"] = np.c_[np.ones(ds.n_points), np.zeros((ds.n_points, 2))]
     scene.show_field(pl, ds, "T", warp="u", scale=1.0, section=clip)
     assert np.isclose(pl.actors["field"].mapper.dataset.bounds[1], 1.3)        # (cut, then deformed)
+    # a quadratic prism of VTK (not subdivided by VTK): cut as it is
+    tri = np.array([[0, 0], [1, 0], [0, 1]], float)
+    mid = 0.5 * (tri + np.roll(tri, -1, axis=0))
+    p = np.vstack([np.c_[tri, np.zeros(3)], np.c_[tri, np.ones(3)], np.c_[mid, np.zeros(3)],
+                   np.c_[mid, np.ones(3)], np.c_[tri, np.full(3, 0.5)], np.c_[mid, np.full(3, 0.5)]])
+    prism = pv.UnstructuredGrid({pv.CellType.BIQUADRATIC_QUADRATIC_WEDGE: np.arange(18)[None]}, p)
+    prism.point_data["T"] = p[:, 2]
+    assert scene.sectioned(prism, dict(clip, origin=[0.0, 0.0, 0.3], normal=[0, 0, 1])).n_cells
+    scene.show_field(pl, prism, "T", section=dict(clip, mode="slice", normal=[0, 0, 1]))
+    assert "section_note" not in pl.actors and np.allclose(pl.actors["field"].mapper.dataset.points[:, 2], 0.5)
     pl.close()
 
 

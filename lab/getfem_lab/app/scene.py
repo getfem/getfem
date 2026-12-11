@@ -702,11 +702,18 @@ def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.D
     parallel planes, evenly spaced across ds, the middle one through the
     origin, their index in "_slice"), the plane in the undeformed
     configuration and the data interpolated; quadratic cells first
-    subdivided `level` times. None: ds."""
+    subdivided `level` times (if all of them can be: not the quadratic
+    prisms of VTK, cut then as they are). None: ds."""
     if not section:
         return ds
     origin, normal = (np.asarray(section[k], float) for k in ("origin", "normal"))
-    src = ds.tessellate(max_n_subdivide=max(1, int(level))) if is_curved(ds) else ds.copy()
+    src = ds.copy()
+    if is_curved(ds):
+        src.cell_data["_cell"] = np.arange(src.n_cells)
+        fine = src.tessellate(max_n_subdivide=max(1, int(level)))
+        if fine.n_cells and np.unique(fine.cell_data["_cell"]).size == src.n_cells:
+            src = fine
+        src.cell_data.pop("_cell", None)
     src.point_data["_side"] = (np.asarray(src.points) - origin) @ normal
     if section.get("mode") == "slice":
         side, count = src.point_data["_side"], int(section.get("count", 1))
