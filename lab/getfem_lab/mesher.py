@@ -51,7 +51,7 @@ SCRIPT_VERSION = 18
 MESH_DIR = "meshes"
 
 GF_SHAPES = {"union": "union", "intersection": "intersect", "difference": "set minus"}
-OCC_BOOLEANS = {"union": "fuse", "intersection": "intersect", "difference": "cut"}
+OCC_BOOLEANS = {"union": "fragment", "intersection": "intersect", "difference": "cut"}
 
 
 class _W:
@@ -428,8 +428,12 @@ def _occ_shape(shape, dim, w) -> str:
         w(f"{v} = {parts[0]}")
         for q in parts[1:]:
             w(f"{v}, _ = {occ}.intersect({v}, {q})")
-    else:          # fuse(a, b + c), cut(a, b + c): a with or without b and c
-        w(f"{v}, _ = {occ}.{OCC_BOOLEANS[t]}({parts[0]}, {' + '.join(parts[1:])})")
+    elif t == "union":
+        # fragmented, not fused: the interfaces of the parts kept, so that the
+        # mesh follows them (the selections of their domains then exact)
+        w(f"{v}, _ = {occ}.fragment({parts[0]}, {' + '.join(parts[1:])})")
+    else:          # cut(a, b + c): a without b and c
+        w(f"{v}, _ = {occ}.cut({parts[0]}, {' + '.join(parts[1:])})")
     if t not in OCC_BOOLEANS and dim == 3:
         _occ_place(shape, v, w)
     return v
@@ -860,7 +864,7 @@ def _build_param_flat(model, geom, mesh, w, basename):
         w("# The seams: each side meshed as its other side (periodic), so that they match once mapped")
         for sm in seams:
             axis, (a0, a1), (t0, t1) = sm["axis"], sm["at"], sm["range"]
-            eps = 1e-7 * float(max(Q.max(axis=1) - Q.min(axis=1)))
+            eps = 1e-5 * float(max(Q.max(axis=1) - Q.min(axis=1)))   # (above the tolerance of OCC)
             box = lambda a: [a - eps, t0 - eps, -1, a + eps, t1 + eps, 1] if axis == 0 \
                 else [t0 - eps, a - eps, -1, t1 + eps, a + eps, 1]                     # noqa: E731
             Tr = np.eye(4)
@@ -1544,14 +1548,14 @@ def mesh_script(model: dict, mesh: dict, basename: str, raw_key: str | None = No
     else:
         _selections_code(geom, table, list(table), w)
     user = [n for n, s in table.items() if not s["builtin"]]
-    if geom.get("source", {}).get("type") == "surface":
+    w("for rg in imported:")
+    w("    m.delete_region(rg)")
+    if geom.get("source", {}).get("type") == "surface":     # (a new mesh, without regions)
         _map_flat(model, geom, w)
     w("")
     w(f"for name in {user!r}:")
     w("    if SEL[name][1].size == 0:")
     w("        raise RuntimeError(f\"selection '{name}' is empty on this mesh\")")
-    w("for rg in imported:")
-    w("    m.delete_region(rg)")
     w("REGIONS = {'all': -1}")
     w("KINDS = {'all': 'domain'}")
     w("for i, (name, (kind, ids)) in enumerate(SEL.items(), start=1):")
