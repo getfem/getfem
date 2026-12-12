@@ -925,7 +925,9 @@ namespace getfem {
       }
 
       // The variables whose equations carried a significant residual (at
-      // least 1e-6 of the largest |R|) but were reduced less than rtol
+      // least 1e-6 of the largest |R|) but were reduced less than sqrt(rtol):
+      // left far behind the others (not a variable converged a little less
+      // far, as the stiff body of a contact)
       void weak_variables() {
         if (opt.rtol == 0. || parts.empty() || !hint.empty()) return;
         scalar_type gmax(0);
@@ -935,13 +937,13 @@ namespace getfem {
           scalar_type vmax(0);
           for (const auto &p : parts) vmax = std::max(vmax, p[k]);
           scalar_type fin = parts.back()[k];
-          if (vmax >= 1e-6 * gmax && fin > opt.rtol * vmax)
+          if (vmax >= 1e-6 * gmax && fin > sqrt(opt.rtol) * vmax)
             weak += (weak.empty() ? "" : ", ") + vars[k].first + " ("
               + sci(fin / vmax) + ")";
         }
         if (!weak.empty())
           hint = "the global test passed, but the equations of " + weak
-            + " were reduced less than rtol relative to their largest "
+            + " were reduced less than sqrt(rtol) relative to their largest "
             "residual in this solve";
       }
 
