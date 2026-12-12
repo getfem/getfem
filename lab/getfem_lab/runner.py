@@ -74,6 +74,27 @@ class SolveJob:
         return RunResult(ok, self.workdir, self.script, results, stdout, stderr, returncode, self.mesh)
 
 
+NEWTON_METHODS = ("Newton with a line search", "Newton with step control", "full Newton",
+                  "NLEQ-ERR", "NLEQ-RES")       # (the codes of the history of GetFEM)
+
+
+def newton_summary(newton: dict) -> str:
+    """The history of a nonlinear solve (the results' "newton") in a line:
+    its steps by method, in turn, and its residual from the first to the last."""
+    runs = []                                   # [method, steps]
+    for m in newton["method"]:
+        if runs and runs[-1][0] == int(m):
+            runs[-1][1] += 1
+        else:
+            runs.append([int(m), 1])
+    methods = ", then ".join(f"{NEWTON_METHODS[m]} {n}" for m, n in runs)
+    scaled = min(newton["scaled_residual"]) >= 0
+    r = newton["scaled_residual" if scaled else "residual"]
+    n = len(newton["method"])
+    return (f"{n} step{'s' if n > 1 else ''} ({methods}), {'scaled residual' if scaled else 'residual'} "
+            f"{r[0]:.1e} to {r[-1]:.1e}")
+
+
 def meshes_needed(model: dict) -> list[str]:
     """The meshes used by the variables of the models."""
     return codegen.used_meshes(model)

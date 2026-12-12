@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDia
                                QTabWidget,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import EXPERIMENTAL, editing as E, geometry2d as G, mesher, model as M, parameters as P
+from .. import EXPERIMENTAL, editing as E, geometry2d as G, mesher, model as M, parameters as P, runner
 from .jobs import GwflChecker, JobRunner, PostRunner
 from .plot import PlotPanel
 from .properties import PropertiesPanel
@@ -2063,6 +2063,8 @@ class MainWindow(QMainWindow):
                       + (f", relative residual {res_:.1e}" if res_ is not None else "")
                       + (f", {mr.get('iterations')} linear solves (Newton)" if res_ is None
                          and mr.get('iterations') else ""))
+            if mr.get("newton"):
+                self._log(f"  Newton: {runner.newton_summary(mr['newton'])}")
             for note in mr.get("notes", []):
                 self._log(f"  Newton: {note}")
             if mr.get("eigensolver"):
@@ -2191,7 +2193,6 @@ class MainWindow(QMainWindow):
 
     def export_script(self, path: str | Path | None = None) -> bool:
         """Write the standalone script (meshing then solving) of the model."""
-        from .. import runner
         if not self._check() or not self._check_gwfl():
             return False
         if path is None:

@@ -2204,12 +2204,17 @@ def write_pvd(name, series):
         f.write('</Collection>\\n</VTKFile>\\n')
 
 
+NEWTON_COLUMNS = ('method', 'residual', 'scaled_residual', 'increment', 'step', 'load',
+                  'evaluations', 'linear_solves')
+
+
 def solve(md, R, max_iter=100, rtol=1e-8, max_res=0., check_linear=True, lsolver='auto'):
     """Solve a model and check the result (check_linear: the linear system);
     R: its results entries. Newton's method with a scaled residual norm:
     rtol, its relative tolerance, max_res an absolute one (0: none),
     max_iter a cap on its linear solves; lsolver: the solver of the linear
-    systems."""
+    systems. The history of a nonlinear solve (one row a step) in
+    R['newton'], by columns (a GetFEM with the option 'history')."""
     t = time.perf_counter()
     options = ['rtol', rtol, 'atol', max_res, 'max_iter', max_iter]
     if lsolver != 'auto':
@@ -2218,7 +2223,15 @@ def solve(md, R, max_iter=100, rtol=1e-8, max_res=0., check_linear=True, lsolver
             lsolver = 'superlu'
         options += ['lsolver', lsolver]
         R['linear_solver'] = lsolver
-    nbit, converged, message = md.solve(*options)
+    try:
+        nbit, converged, message, history = md.solve(*options, 'history')
+        history = np.reshape(history, (-1, len(NEWTON_COLUMNS)))
+        if len(history):
+            R['newton'] = {c: history[:, j].tolist() for j, c in enumerate(NEWTON_COLUMNS)}
+    except RuntimeError as e:          # (a GetFEM without the history: options parsed first)
+        if "bad option: history" not in str(e):
+            raise
+        nbit, converged, message = md.solve(*options)
     R['nb_dofs'] = int(md.nbdof())
     R['iterations'] = int(nbit)
     converged = bool(converged)

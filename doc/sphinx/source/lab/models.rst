@@ -686,7 +686,13 @@ level; full Newton steps first, then damped ones (NLEQ-ERR, NLEQ-RES) if
 they fail. ``max_iter`` caps its linear solves (100 by default),
 ``max_res`` adds an absolute tolerance on the norm of the residual (none by
 default). A remark of the solver, a convergence at the rounding level for
-instance, is in the ``notes`` of the results of the model. For a linear model, the solve script checks the relative
+instance, is in the ``notes`` of the results of the model, and the history
+of the solve (the last one, in time) in its ``newton``: for each step, its
+method, the residual and the scaled residual after it, the norm of the
+Newton direction, the fraction of it taken, the evaluations of the
+residual and the linear solves (see :ref:`ud-model-solvers-scaled`); the
+log sums it up ("6 steps (full Newton 6), scaled residual 2.9e+01 to
+1.5e-09"). For a linear model, the solve script checks the relative
 residual :math:`|KU - F|/|F|` and stops with an explicit error when it
 exceeds :math:`10^{-6}` (a singular system); when the system is singular but
 compatible, it is solved, with a warning.

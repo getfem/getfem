@@ -172,6 +172,14 @@ def test_nonlinear_user_term():
     r = run(m)["models"]["heat"]
     assert r["iterations"] >= 2 and "relative_residual" not in r
     assert math.sqrt(r["quantities"]["err2"]) < 1e-4
+    # the history of the solve (a GetFEM with it): a step a linear solve (full Newton)
+    h = r.get("newton")
+    if h is not None:
+        assert len(h["method"]) == r["iterations"] and set(h["method"]) == {2}
+        assert h["scaled_residual"][-1] < 1e-8 * h["scaled_residual"][0]
+        assert runner.newton_summary(h).startswith(f"{r['iterations']} steps (full Newton {r['iterations']})")
+    two = {"method": [2, 2, 3], "residual": [1, 0.5, 1e-9], "scaled_residual": [-1, -1, -1]}
+    assert runner.newton_summary(two) == "3 steps (full Newton 2, then NLEQ-ERR 1), residual 1.0e+00 to 1.0e-09"
 
 
 def test_coupling_validation():
