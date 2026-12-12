@@ -224,6 +224,24 @@ namespace getfem {
 
 
   /* ***************************************************************** */
+  /*     History of a Newton solve                                     */
+  /* ***************************************************************** */
+
+  /** A step of a Newton solve, as recorded in its history. */
+  struct newton_step {
+    enum method_type { NEWTON, STEP_CONTROL, FULL_NEWTON, NLEQ_ERR, NLEQ_RES };
+    method_type method;
+    scalar_type residual;        ///< |R| (2-norm) after the step
+    scalar_type scaled_residual; ///< |R|_D after the step (scaled solver; else -1)
+    scalar_type increment;       ///< |dx| (2-norm), the Newton direction
+    scalar_type step;            ///< the fraction of dx taken (line search, damping)
+    scalar_type load;            ///< the load factor (step control; else 1)
+    size_type evaluations;       ///< evaluations of the residual in the step
+    size_type linear_solves;     ///< linear solves in the step
+  };
+  typedef std::vector<newton_step> newton_history;
+
+  /* ***************************************************************** */
   /*     Newton Line search definition                                 */
   /* ***************************************************************** */
 
@@ -419,7 +437,8 @@ namespace getfem {
   /*********************************************************************/
 
   template <typename PB>
-  void Newton_with_step_control(PB &pb, gmm::iteration &iter)
+  void Newton_with_step_control(PB &pb, gmm::iteration &iter,
+                                newton_history *history = nullptr)
   {
     typedef typename gmm::linalg_traits<typename PB::VECTOR>::value_type T;
     typedef typename gmm::number_traits<T>::magnitude_type R;
@@ -456,7 +475,9 @@ namespace getfem {
         gmm::iteration iter_linsolv = iter_linsolv0;
 
         int is_singular = 1;
+        size_type solves = 0, evaluations = 1;
         while (is_singular) { // Linear system solve
+          ++solves;
           gmm::clear(dr);
           pb.add_to_residual(b0, alpha-R(1)); // canceled at next compute_residual
           iter_linsolv.init();
@@ -488,20 +509,26 @@ namespace getfem {
         gmm::add(dr, pb.state_vector());
         pb.compute_residual(); // cancels add_to_residual
         R res = gmm::vect_dist1(pb.residual(), gmm::scaled(b0, R(1)-alpha));
-        R dec = R(1)/R(2), coeff2 = coeff * R(1.5);
+        R dec = R(1)/R(2), coeff2 = coeff * R(1.5), taken(1);
 
         while (dec > R(1E-5) && res >= res0 * coeff) {
           gmm::add(gmm::scaled(dr, -dec), pb.state_vector());
-          pb.compute_residual();
+          pb.compute_residual(); ++evaluations; taken -= dec;
           R res2 = gmm::vect_dist1(pb.residual(), gmm::scaled(b0, R(1)-alpha));
           if (res2 < res*R(0.95) || res2 >= res0 * coeff2) {
             dec /= R(2); res = res2; coeff2 *= R(1.5);
           } else {
             gmm::add(gmm::scaled(dr, dec), pb.state_vector());
+            taken += dec; // (the residual is not evaluated again)
             break;
           }
         }
         dec *= R(2);
+        if (history)
+          history->push_back({newton_step::STEP_CONTROL,
+                              gmm::vect_dist2(pb.residual(), gmm::scaled(b0, R(1)-alpha)),
+                              -1., gmm::vect_norm2(dr), taken, alpha,
+                              evaluations, solves});
 
         nit++;
         coeff = std::max(R(1.05), coeff*R(0.93));
@@ -549,10 +576,12 @@ namespace getfem {
 
   /* ***************************************************************** */
   /*     Classical Newton(-Raphson) algorithm.                         */
+  /*     (with a history: PB::line_search_evaluations() needed)        */
   /* ***************************************************************** */
 
   template <typename PB>
-  void classical_Newton(PB &pb, gmm::iteration &iter)
+  void classical_Newton(PB &pb, gmm::iteration &iter,
+                        newton_history *history = nullptr)
   {
     typedef typename gmm::linalg_traits<typename PB::VECTOR>::value_type T;
     typedef typename gmm::number_traits<T>::magnitude_type R;
@@ -572,7 +601,9 @@ namespace getfem {
       gmm::iteration iter_linsolv = iter_linsolv0;
 
       int is_singular = 1;
+      size_type solves = 0;
       while (is_singular) {
+        ++solves;
         gmm::clear(dr);
         iter_linsolv.init();
         if (iter.get_noisy() > 1)
@@ -603,6 +634,10 @@ namespace getfem {
       R alpha = pb.line_search(dr, iter); //it is assumed that the linesearch
                                           //executes a pb.compute_residual();
       if (iter.get_noisy()) cout << "alpha = " << std::setw(6) << alpha << " ";
+      if (history)
+        history->push_back({newton_step::NEWTON, gmm::vect_norm2(pb.residual()),
+                            -1., gmm::vect_norm2(dr), alpha, 1.,
+                            pb.line_search_evaluations(), solves});
       ++iter;
       crit = std::min(pb.residual_norm() / approx_eln,
                       gmm::vect_norm1(dr) / std::max(1E-25, pb.state_norm()));
@@ -758,11 +793,13 @@ namespace getfem {
   */
   void standard_solve(model &md, gmm::iteration &iter,
                       rmodel_plsolver_type lsolver,
-                      abstract_newton_line_search &ls);
+                      abstract_newton_line_search &ls,
+                      newton_history *history = nullptr);
 
   void standard_solve(model &md, gmm::iteration &iter,
                       cmodel_plsolver_type lsolver,
-                      abstract_newton_line_search &ls);
+                      abstract_newton_line_search &ls,
+                      newton_history *history = nullptr);
 
   void standard_solve(model &md, gmm::iteration &iter,
                       rmodel_plsolver_type lsolver);
@@ -794,6 +831,7 @@ namespace getfem {
     scalar_type scale = 0;    ///< |R_0|_D, the scaled residual at the start
     /** |R| and |R|_D at each evaluation of the residual. */
     std::vector<scalar_type> residuals, scaled_residuals;
+    newton_history history;   ///< the accepted steps of all the methods
   };
 
   /** Newton's method with a residual norm scaled by the diagonal of the

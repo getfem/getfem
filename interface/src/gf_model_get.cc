@@ -84,6 +84,18 @@ static void filter_lawname(std::string &lawname) {
     { if (c == ' ') c = '_'; if (c >= 'A' && c <= 'Z') c = char(c+'a'-'A'); }
 }
 
+// The history of a Newton solve, a row per step (see 'solve')
+static void history_output(mexargs_out &out, const getfem::newton_history &h) {
+  darray a = out.pop().create_darray(unsigned(h.size()), 8);
+  for (size_type i = 0; i < h.size(); ++i) {
+    const getfem::newton_step &s = h[i];
+    scalar_type row[8] = {scalar_type(s.method), s.residual, s.scaled_residual,
+                          s.increment, s.step, s.load,
+                          scalar_type(s.evaluations), scalar_type(s.linear_solves)};
+    for (unsigned j = 0; j < 8; ++j) a(i, j) = row[j];
+  }
+}
+
 
 static void
 build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
@@ -391,7 +403,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@GET @CELL{nbit, converged, info} = ('solve'[, ...])
+  /*@GET @CELL{nbit, converged, info, history} = ('solve'[, ...])
     Run the standard getfem solver.
 
     Note that you should be able to use your own solver if you want
@@ -436,10 +448,21 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        Deuflhard, error and residual oriented). Default
        'newton,nleq_err,nleq_res'. `max_iter` is then a cap on the linear
        solves of all the methods (default 1000).
+    - 'history'
+       also return the history of the nonlinear solve: an array of one row
+       per accepted step (of all the methods for the scaled solver), with
+       the columns: the method (0: Newton with a line search, 1: Newton with
+       step control, 2: full Newton, 3: NLEQ-ERR, 4: NLEQ-RES), the residual
+       :math:`\|R\|` (2-norm) after the step, the scaled residual
+       :math:`\|R\|_D` (scaled solver, -1 otherwise), :math:`\|dx\|` of the
+       Newton direction, the fraction of it taken (line search, damping),
+       the load factor (step control, 1 otherwise), the evaluations of the
+       residual and the linear solves in the step. Empty for a linear
+       problem; `info` is then returned too (empty for the standard solver).
 
       Return the number of iterations (with the scaled solver: of linear
-      solves), whether the solver converged and, with the scaled solver,
-      a message: why it did not converge, or a remark on a converged solve
+      solves), whether the solver converged, with the scaled solver
+      a message (and the history if asked): why it did not converge, or a remark on a converged solve
       (for instance a convergence at the rounding level), empty otherwise. For a linear problem, `converged` is 0
       when the linear solver failed: singular matrix detected by the solver
       (zero pivot), or computed solution whose normwise backward error
@@ -457,7 +480,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
       disabled variables are then considered as data) for instance to
       replace the global Newton strategy with a fixed point one.@*/
   sub_command
-    ("solve", 0, 23, 0, 3,
+    ("solve", 0, 24, 0, 4,
      getfemint::interruptible_iteration iter;
      std::string lsolver = "auto";
      std::string lsearch = "default";
@@ -465,6 +488,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      bool scaled = false; // the scaled Newton solver
      bool newton_options = false; // options of the other one
      bool max_iter = false;
+     bool history = false;
      scalar_type alpha_max_ratio(-1);
      scalar_type alpha_min(-1);
      scalar_type alpha_mult(-1);
@@ -474,6 +498,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        if (cmd_strmatch(opt, "noisy")) iter.set_noisy(1);
        else if (cmd_strmatch(opt, "very noisy") ||
                 cmd_strmatch(opt, "very_noisy")) iter.set_noisy(3);
+       else if (cmd_strmatch(opt, "history")) history = true;
        else if (cmd_strmatch(opt, "max_iter")) {
          if (in.remaining()) iter.set_maxiter(in.pop().to_integer());
          else THROW_BADARG("missing value for " << opt);
@@ -547,6 +572,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        if (out.remaining())
          out.pop().from_string(rep.converged ? rep.hint.c_str()
                                              : rep.message.c_str());
+       if (history && out.remaining()) history_output(out, rep.history);
        return;
      }
 
@@ -579,16 +605,21 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        ls = &quadratic_ls;
      else GMM_ASSERT1(false, "unknown line search");
 
+     getfem::newton_history steps;
      if (!md->is_complex())
        getfem::standard_solve(*md, iter,
                               getfem::rselect_linear_solver(*md,
-                                                            lsolver), *ls);
+                                                            lsolver), *ls, &steps);
      else
        getfem::standard_solve(*md, iter,
                               getfem::cselect_linear_solver(*md,
-                                                            lsolver), *ls);
+                                                            lsolver), *ls, &steps);
      if (out.remaining()) out.pop().from_integer(int(iter.get_iteration()));
      if (out.remaining()) out.pop().from_integer(int(iter.converged()));
+     if (history) {
+       if (out.remaining()) out.pop().from_string("");
+       if (out.remaining()) history_output(out, steps);
+     }
      );
 
 

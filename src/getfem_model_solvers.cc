@@ -144,6 +144,7 @@ namespace getfem {
     abstract_newton_line_search &ls;
   private:
     VECTOR stateinit; // just a temp used in line_search, could also be mutable
+    size_type ls_evaluations = 0;
   public:
     using pb_base<PLSOLVER>::residual;
     using pb_base<PLSOLVER>::residual_norm;
@@ -157,6 +158,9 @@ namespace getfem {
     using pb_base<PLSOLVER>::system_rhs;
 
     virtual R approx_external_load_norm() { return md.approx_external_load(); }
+
+    // The evaluations of the residual by the last line search
+    size_type line_search_evaluations() const { return ls_evaluations; }
 
     // The internal dofs: K_QQ^-1 R_Q, after a condensed assembly (none here)
     virtual const VECTOR *internal_correction() const { return nullptr; }
@@ -200,8 +204,9 @@ namespace getfem {
         gmm::add(stateinit, gmm::scaled(dr, alpha), state_vector());
         res = ls.converged_residual();
         compute_residual();
+        ++nit;
       }
-
+      ls_evaluations = nit;
       return alpha;
     }
 
@@ -467,7 +472,8 @@ namespace getfem {
   template <typename PLSOLVER>
   void standard_solve(model &md, gmm::iteration &iter,
                       PLSOLVER lsolver,
-                      abstract_newton_line_search &ls) {
+                      abstract_newton_line_search &ls,
+                      newton_history *history) {
 
     auto solve = [&]() { gmm::iteration iter1 = iter;
                          standard_solve(md, iter1, lsolver, ls); };
@@ -483,23 +489,25 @@ namespace getfem {
       else
         mdpb = std::make_unique<nonlin_model_pb<PLSOLVER>>(md, ls, lsolver);
       if (dynamic_cast<newton_search_with_step_control *>(&ls))
-        Newton_with_step_control(*mdpb, iter);
+        Newton_with_step_control(*mdpb, iter, history);
       else
-        classical_Newton(*mdpb, iter);
+        classical_Newton(*mdpb, iter, history);
       md.to_variables(mdpb->state_vector()); // copy the state vector into the model variables
     }
   }
 
   void standard_solve(model &md, gmm::iteration &iter,
                       rmodel_plsolver_type lsolver,
-                      abstract_newton_line_search &ls) {
-    standard_solve<rmodel_plsolver_type>(md, iter, lsolver, ls);
+                      abstract_newton_line_search &ls,
+                      newton_history *history) {
+    standard_solve<rmodel_plsolver_type>(md, iter, lsolver, ls, history);
   }
 
   void standard_solve(model &md, gmm::iteration &iter,
                       cmodel_plsolver_type lsolver,
-                      abstract_newton_line_search &ls) {
-    standard_solve<cmodel_plsolver_type>(md, iter, lsolver, ls);
+                      abstract_newton_line_search &ls,
+                      newton_history *history) {
+    standard_solve<cmodel_plsolver_type>(md, iter, lsolver, ls, history);
   }
 
 
@@ -589,6 +597,7 @@ namespace getfem {
       std::vector<std::vector<scalar_type>> parts; // |R| of each variable
       scalar_type tolerance = 0;
       size_type iters = 0;
+      size_type evaluations = 0, linear_solves = 0; // (for the history)
       std::string why, hint;      // of an abandoned method, of a converged one
 
       void log(const std::string &msg) const
@@ -599,6 +608,7 @@ namespace getfem {
       // the residual and the tangent matrix at the current state (false:
       // not finite, or the assembly failed)
       bool evaluate() {
+        ++evaluations;
         try { pb.evaluate(); }
         catch (const std::exception &) { return false; }
         return finite(pb.state_vector()) && finite(pb.residual());
@@ -608,6 +618,7 @@ namespace getfem {
 
       // K dx = rhs (K0 in place of the tangent matrix if given)
       bool solve_once(rvector &dx, const rmatrix *K0) {
+        ++linear_solves;
         gmm::resize(dx, gmm::vect_size(pb.state_vector())); gmm::clear(dx);
         gmm::iteration it = linear_iteration(opt);
         try {
@@ -728,6 +739,15 @@ namespace getfem {
         return failing;
       }
 
+      // An accepted step in the history: dx, the fraction of it taken, the
+      // evaluations and linear solves counted from e0 and s0
+      void record(newton_step::method_type m, const rvector &dx,
+                  scalar_type taken, size_type e0, size_type s0) {
+        rep.history.push_back({m, rep.residuals.back(),
+                               rep.scaled_residuals.back(), gmm::vect_norm2(dx),
+                               taken, 1., evaluations - e0, linear_solves - s0});
+      }
+
       // Full Newton steps, halved only while the state or the residual are
       // not finite; abandoned when |R|_D grows after NEWTON_FREE steps; a
       // step that does not halve |R|_D is accepted when only |R|_D fails and
@@ -741,6 +761,7 @@ namespace getfem {
         for (;;) {
           if (iters >= opt.max_iter)
             { why = "the safety cap max_iter"; return ABANDONED; }
+          size_type e0 = evaluations, s0 = linear_solves;
           if (!step(dx))
             { why = "the linear solve failed at step " + std::to_string(iters+1);
               return ABANDONED; }
@@ -764,6 +785,7 @@ namespace getfem {
                 + sci(alpha) + " to keep the residual finite");
           gmm::copy(xt, x);
           std::vector<failing_test> failing = test();
+          record(newton_step::FULL_NEWTON, dx, alpha, e0, s0);
           if (failing.empty()) return CONVERGED;
           scalar_type nd = dnorm(prhs());
           // no progress, only the relative test failing: rounding?
@@ -828,6 +850,7 @@ namespace getfem {
               + std::to_string(STALL_WINDOW) + " steps";
             return ABANDONED;
           }
+          size_type e0 = evaluations, s0 = linear_solves;
           if (!step(dx)) {
             set_state(x);
             why = "the linear solve failed at step " + std::to_string(k);
@@ -893,7 +916,10 @@ namespace getfem {
             prev_ndx = ndx; prev_lambda = lambda; has_prev = true;
           } else { mu = mup * nf / nt; has_mu = true; }
           gmm::copy(xt, x); nf = nt;
-          if (test().empty()) return CONVERGED;
+          bool converged = test().empty();
+          record(err ? newton_step::NLEQ_ERR : newton_step::NLEQ_RES, dx, lambda,
+                 e0, s0);
+          if (converged) return CONVERGED;
           if (nf < 0.5 * best) { best = nf; best_k = k; }
         }
       }

@@ -116,3 +116,29 @@ In the Python, Matlab and Scilab interfaces, the options ``'rtol'``,
 solver, for instance ``md.solve('rtol', 1e-10)`` or ``md.solve('rtol',
 1e-8, 'methods', 'newton,nleq_res')``; the third output is the message of
 the solver.
+
+.. index:: Newton's method (history)
+
+History of a solve
+++++++++++++++++++
+
+To follow a nonlinear solve, or to compare strategies on a difficult
+problem, both solvers record their accepted steps, each a
+``getfem::newton_step``: the method, the residual :math:`\|R\|` (2-norm)
+after the step, the scaled residual :math:`\|R\|_D` (scaled solver, -1
+otherwise), the norm of the Newton direction :math:`h`, the fraction of it
+taken (line search, damping factor), the load factor of the Newton method
+with step control (1 otherwise), the evaluations of the residual and the
+linear solves in the step::
+
+  getfem::newton_history history;
+  getfem::standard_solve(md, iter, getfem::rselect_linear_solver(md, "auto"),
+                         ls, &history);   // ls: a line search
+
+``rep.history`` holds that of ``scaled_newton_solve``, the steps of all the
+methods tried. In the interfaces, the option ``'history'`` adds a fourth
+output, an array of one row per step with these eight columns (the
+method: 0 for Newton with a line search, 1 with step control, 2 for full
+Newton steps, 3 for NLEQ-ERR, 4 for NLEQ-RES)::
+
+  nit, converged, info, history = md.solve('rtol', 1e-10, 'history')
