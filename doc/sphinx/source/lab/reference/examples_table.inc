@@ -28,7 +28,7 @@
    * - :ref:`block_with_hole_3d.gflab <lab-example-block_with_hole_3d>`
      - Block with a hole, heated inside (3D)
      - csg 3D
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`busbar_joule.gflab <lab-example-busbar_joule>`
      - Copper busbar with a bolt hole: the current, its Joule heat, the temperature (electric currents and heat conduction in one model, the conductivity depending on the temperature)
@@ -73,22 +73,22 @@
    * - :ref:`heat_sink_3d.gflab <lab-example-heat_sink_3d>`
      - Heat sink: extruded finned profile (3D)
      - csg 3D
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`heated_dish.gflab <lab-example-heated_dish>`
      - Heated dish: a thin paraboloid surface (shell geometry)
      - surface
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`heated_pipe.gflab <lab-example-heated_pipe>`
      - Heated pipe: a thin tube (a parametric surface, its seam closed), heated on one side, its ends held at 20 degrees
      - surface
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`heated_tray.gflab <lab-example-heated_tray>`
      - Heated tray: a sheet-metal tray (the boundary of a box, its lid off), heated at its bottom, its rim held at 20 degrees (boundary geometry)
      - boundary, box
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`heated_wire.gflab <lab-example-heated_wire>`
      - Heated wire: a bent wire, its ends held at fixed temperatures (curve geometry)
@@ -113,7 +113,7 @@
    * - :ref:`pin_fin_heat_sink_3d.gflab <lab-example-pin_fin_heat_sink_3d>`
      - Pin fin heat sink: an array of pins (3D)
      - csg 3D
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`plate.gflab <lab-example-plate>`
      - Heated plate cooled by convection
@@ -143,7 +143,7 @@
    * - :ref:`pulley_3d.gflab <lab-example-pulley_3d>`
      - Grooved pulley heated from its bore: solid of revolution (3D)
      - csg 3D
-     - getfem
+     - gmsh
      - heat_conduction
    * - :ref:`thermal_shock_strip.gflab <lab-example-thermal_shock_strip>`
      - Thermal shock of a strip: an aluminium strip clamped at one end, heated on one face, bends and vibrates (thermally induced vibrations: heat in time, elastodynamics)

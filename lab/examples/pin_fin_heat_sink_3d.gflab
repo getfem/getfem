@@ -61,7 +61,7 @@
       }
     }
   ],
-  "meshes": [{"name": "mesh", "geometry": "sink", "mesher": "getfem", "h": 0.0018, "order": 1}],
+  "meshes": [{"name": "mesh", "geometry": "sink", "mesher": "gmsh", "size": 0.0018, "order": 1}],
   "models": [
     {
       "name": "heat",

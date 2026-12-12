@@ -39,7 +39,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from getfem_lab import docref, model as M, runner  # noqa: E402
+from getfem_lab import docref, editing as E, model as M, runner  # noqa: E402
 
 DOC = docref.DEFAULT_DIR.parent
 SOURCE = DOC.parent
@@ -103,8 +103,13 @@ def test_structure():
 
 
 def _solve(name):
+    m = M.load(EXAMPLES / name)
+    if importlib.util.find_spec("gmsh") is None:                 # meshed by GetFEM then
+        for mesh in m["meshes"]:
+            if mesh["mesher"] == "gmsh":
+                E._change_mesher(m, mesh, "getfem")
     with tempfile.TemporaryDirectory() as tmp:
-        res = runner.run(M.load(EXAMPLES / name), tmp)
+        res = runner.run(m, tmp)
         assert res.ok, f"{name}: {res.error}\n{res.stderr[-2000:]}"
         return {k: v.get("quantities", {}) for k, v in res.results["models"].items()}
 
@@ -124,8 +129,8 @@ def test_examples_quoted_results():
     assert _close(q["applied_force"], -2e6 * 0.1, 2e-3)                # F times W
     assert _close(q["applied_force"], -q["reaction"], 2e-2)
     q = _solve("heat_sink_3d.gflab")["heat"]
-    assert _close(q["injected_power"], 1e4 * 0.06 * 0.05, 1e-4)        # qin times the base: 30 W
-    assert _close(q["injected_power"], q["convected_power"], 1e-4)
+    assert _close(q["injected_power"], 1e4 * 0.06 * 0.05, 1e-3)        # qin times the base: 30 W
+    assert _close(q["injected_power"], q["convected_power"], 1e-3)     # (a flux of degree 0)
     q = _solve("heated_dish.gflab")["heat"]
     f, r0, r1 = 0.4, 0.2, 0.5                                           # area of the paraboloid
     area = 2 * math.pi * (2 * f) ** 2 / 3 * ((1 + (r1 / (2 * f)) ** 2) ** 1.5 - (1 + (r0 / (2 * f)) ** 2) ** 1.5)

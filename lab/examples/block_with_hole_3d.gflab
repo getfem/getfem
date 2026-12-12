@@ -23,7 +23,7 @@
     }
   ],
   "meshes": [
-    {"name": "mesh", "geometry": "block", "mesher": "getfem", "h": 0.012, "order": 1}
+    {"name": "mesh", "geometry": "block", "mesher": "gmsh", "size": 0.012, "order": 1}
   ],
   "models": [
     {
