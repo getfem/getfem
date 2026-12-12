@@ -63,6 +63,8 @@ for lsearch in ('simplest', 'basic', 'systematic', 'quadratic'):
     nit, converged, info, h = nonlinear().solve('max_res', 1e-10, 'lsearch', lsearch, 'history')
     assert converged
     check(h, nit, 0, False)
+    if lsearch == 'quadratic':          # the step found is taken, after 10 tries at most
+        assert h[0, STEP] < 1 and h[:, EVALS].max() <= 11
 nit, converged = nonlinear().solve('max_res', 1e-10)    # (no history: as before)
 assert converged
 

@@ -288,16 +288,18 @@ namespace getfem {
     }
     virtual double next_try(void) {
       ++it;
-      if (it == 1) return double(1);
+      if (it == 1) return conv_alpha = double(1);
       GMM_ASSERT1(R1_ != 0.0, "You have to specify R1");
       double a = R0_ / R1_;
-      return (a < 0) ? (a*0.5 + sqrt(a*a*0.25-a)) : a*0.5;
+      // (the step tried is the one taken when the search stops)
+      return conv_alpha = (a < 0) ? (a*0.5 + sqrt(a*a*0.25-a)) : a*0.5;
     }
     virtual bool is_converged(double r, double R1 = 0.0) {
       conv_r = r;
       R1_ = R1; return ((gmm::abs(R1_) < gmm::abs(R0_*0.5)) || it >= itmax);
     }
-    quadratic_newton_line_search(size_t imax = size_t(-1))  { itmax = imax; }
+    // (a finite number of tries: the test above may never pass)
+    quadratic_newton_line_search(size_t imax = 10)  { itmax = imax; }
   };
 
 

@@ -590,7 +590,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
                                                      alpha_min, alpha_mult, alpha_threshold_res);
      getfem::systematic_newton_line_search systematic_ls(size_type(-1), alpha_min, alpha_mult);
      getfem::basic_newton_line_search basic_ls(size_type(-1), alpha_max_ratio, alpha_min, alpha_mult);
-     getfem::quadratic_newton_line_search quadratic_ls(size_type(-1));
+     getfem::quadratic_newton_line_search quadratic_ls;
 
      getfem::abstract_newton_line_search *ls = 0;
      if (lsearch == "default")
