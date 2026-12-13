@@ -21,7 +21,12 @@ can also be taken as an example to build your own solver. It is defined in
 where ``md`` is the model object and ``iter`` is an iteration object from |gmm|.
 See also the next section for an example of use.
 
-Note that |sLU| is used as a default linear solver on "small" problems. You can also link |mumps| with |gf| (see section :ref:`ud-linalg`) and use the parallel version. For nonlinear problems, a Newton method (also called Newton-Raphson method) is used.
+Note that |sLU| is used as a default linear solver on "small" problems. You can also link |mumps| with |gf| (see section :ref:`ud-linalg`) and use the parallel version. For a real nonlinear problem, it is Newton's method with a scaled residual norm (see :ref:`ud-model-solvers-scaled`), the tolerance of ``iter`` its relative tolerance ``rtol`` and its maximum number of iterations a cap on the linear solves. With a line search, ::
+
+  getfem::newton_search_with_step_control ls;
+  getfem::standard_solve(md, iter, getfem::rselect_linear_solver(md, "auto"), ls);
+
+it is Newton's method with this line search (the default before GetFEM 6.0, and for complex problems), with the stopping criterion below.
 
 Note also that it is possible to disable some variables
 (with the method md.disable_variable(varname) of the model object) in order to

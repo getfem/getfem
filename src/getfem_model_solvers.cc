@@ -511,10 +511,34 @@ namespace getfem {
   }
 
 
+  // The default solver of a real nonlinear model: the scaled Newton solver,
+  // the resmax of iter its relative tolerance; iter gets the number of
+  // linear solves and a residual consistent with the convergence.
+  static void scaled_standard_solve(model &md, gmm::iteration &iter,
+                                    rmodel_plsolver_type lsolver) {
+    scaled_newton_options opt;
+    opt.rtol = iter.get_resmax();
+    opt.max_iter = std::min(iter.get_maxiter(), opt.max_iter);
+    opt.noisy = iter.get_noisy();
+    scaled_newton_report rep = scaled_newton_solve(md, lsolver, opt);
+    if (opt.noisy && !rep.converged) cout << rep.message << endl;
+    iter.set_iteration(rep.iterations);
+    scalar_type res = rep.residuals.empty() ? 0. : rep.residuals.back();
+    if (rep.converged) res = std::min(res, iter.get_resmax());
+    else if (!(res > iter.get_resmax()))           // (NaN kept)
+      res = std::numeric_limits<scalar_type>::infinity();
+    iter.converged(res);
+  }
+
   void standard_solve(model &md, gmm::iteration &iter,
                       rmodel_plsolver_type lsolver) {
-    default_newton_line_search ls;
-    standard_solve(md, iter, lsolver, ls);
+    bool scaled = !md.is_linear() && GETFEM_PARA_LEVEL <= 1;
+    if (scaled)
+      scaled_standard_solve(md, iter, lsolver);
+    else {
+      default_newton_line_search ls;
+      standard_solve(md, iter, lsolver, ls);
+    }
   }
 
   void standard_solve(model &md, gmm::iteration &iter,
@@ -525,12 +549,11 @@ namespace getfem {
   }
 
   void standard_solve(model &md, gmm::iteration &iter) {
-    newton_search_with_step_control ls;
-    // default_newton_line_search ls;
-    if (md.is_complex())
+    if (md.is_complex()) {
+      newton_search_with_step_control ls;
       standard_solve(md, iter, cdefault_linear_solver(md), ls);
-    else
-      standard_solve(md, iter, rdefault_linear_solver(md), ls);
+    } else
+      standard_solve(md, iter, rdefault_linear_solver(md));
   }
 
 

@@ -801,6 +801,14 @@ namespace getfem {
   disabled variables are the considered as data) for instance to
   replace the global Newton strategy with a fixed point one.
 
+  With a line search `ls`, Newton's method with this line search (with
+  step control for newton_search_with_step_control). Without, for a real
+  nonlinear model, scaled_newton_solve (full Newton steps with a watchdog,
+  then NLEQ-ERR and NLEQ-RES) with the resmax of `iter` as relative
+  tolerance rtol, at most its maxiter linear solves; `iter` then gets the
+  number of linear solves. A complex model: Newton's method with step
+  control.
+
   @ingroup bricks
   */
   void standard_solve(model &md, gmm::iteration &iter,
