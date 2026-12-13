@@ -557,6 +557,11 @@ namespace getfem {
     // full Newton (watchdog): the increases of |R|_D in a row allowed, and
     // the steps allowed above the last checkpoint
     const size_type WATCHDOG = 1, WATCHDOG_SPAN = 10;
+    // full Newton: from the checkpoint without decrease, a step of
+    // FORCED_STEP taken anyway (off a kink of a nonsmooth residual: the
+    // contact), at most MAX_FORCED times without a decrease
+    const scalar_type FORCED_STEP = 1e-3;
+    const size_type MAX_FORCED = 3;
     // damped methods: abandoned when |R|_D is not halved in this many steps
     const size_type STALL_WINDOW = 20;
     // full Newton: |R|_D at most FLOOR eps || |K| |x| ||_D is rounding
@@ -755,7 +760,8 @@ namespace getfem {
       // decreased it), nor out of the domain (residual not finite); then
       // back to the checkpoint and a Newton step from it halved until |R|_D
       // decreases (an overshooting step, corrected by the next one, as at a
-      // change of contact status, is kept; a diverging one is not). A step that does not halve |R|_D is accepted
+      // change of contact status, is kept; a diverging one is not), or a
+      // small step anyway (FORCED_STEP, MAX_FORCED). A step that does not halve |R|_D is accepted
       // when only |R|_D fails and it is at the rounding floor, not above the
       // start.
       end_type full_newton() {
@@ -764,6 +770,7 @@ namespace getfem {
         scalar_type start_bound
           = std::max(prev, FLOOR * std::numeric_limits<scalar_type>::epsilon() * rounding_scale());
         size_type ups = 0, span = 0;    // increases in a row, steps above
+        size_type nforced = 0;          // forced steps since a decrease
         bool back = false;
         size_type e0 = evaluations, s0 = linear_solves;
         for (;;) {
@@ -779,18 +786,19 @@ namespace getfem {
           ++iters;
           gmm::copy(pb.state_vector(), x); // (perturbed if K was singular)
           scalar_type alpha(back ? 0.5 : 1.);
-          bool ok = false;
+          bool ok = false, forced = false;
           while (alpha >= 1e-6) {
             gmm::add(x, gmm::scaled(dx, alpha), xt);
             set_state(xt);
-            ok = evaluate();
-            if (ok && (!back || dnorm(prhs()) <= (1. - 1e-4 * alpha) * fc)) break;
-            ok = false;
+            bool finite = evaluate();
+            if (finite && (!back || dnorm(prhs()) <= (1. - 1e-4 * alpha) * fc))
+              { ok = true; break; }
             if (!back) {                        // out of the domain
               log("step " + std::to_string(iters) + ": out of the domain");
               back = true;
               if (span > 0) break;              // (a step from the checkpoint)
-            }
+            } else if (finite && alpha < 2. * FORCED_STEP && nforced < MAX_FORCED)
+              { ok = forced = true; break; }
             alpha /= 2.;
           }
           if (!ok && back && span > 0 && alpha == 1.)
@@ -803,7 +811,8 @@ namespace getfem {
           }
           if (back)
             log("step " + std::to_string(iters) + ": back to the checkpoint, "
-                "update scaled by " + sci(alpha));
+                "update scaled by " + sci(alpha)
+                + (forced ? " without decrease" : ""));
           gmm::copy(xt, x);
           std::vector<failing_test> failing = test();
           record(newton_step::FULL_NEWTON, dx, alpha, e0, s0);
@@ -825,6 +834,7 @@ namespace getfem {
           }
           if (back || nd <= (1. - 1e-4) * fc) {  // a new checkpoint
             gmm::copy(x, xc); fc = nd; ups = span = 0;
+            nforced = forced ? nforced + 1 : 0;
           } else {
             ups = (nd > prev) ? ups + 1 : 0;
             ++span;
