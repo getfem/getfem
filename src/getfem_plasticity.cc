@@ -2068,8 +2068,14 @@ namespace getfem {
       build_Simo_Miehe_elastoplasticity_expressions
         (md, unknowns_type, varnames, params, expr, dummy1, dummy2, dummy3);
       // (not symmetric: the equation of the plastic multiplier)
-      return add_nonlinear_term
+      size_type ib = add_nonlinear_term
         (md, mim, expr, region, false, false, "Simo Miehe elastoplasticity brick");
+      // admissibility limits: det F > 0, deviatoric factor 1-2 ksi > 0
+      const std::string u = sup_previous_and_dot_to_varname(varnames[0]);
+      const std::string ksi = sup_previous_and_dot_to_varname(varnames[1]);
+      add_admissibility_brick(md, mim, "Det(Id(meshdim)+Grad_"+u+")", region);
+      add_admissibility_brick(md, mim, "1-2*"+ksi, region);
+      return ib;
     } else
       GMM_ASSERT1(false, lawname << " is not a known elastoplastic law");
   }

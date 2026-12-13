@@ -2141,7 +2141,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     coefficients. `region` is an optional mesh region on which the term
     is added. If it is not specified, it is added on the whole mesh.
     Since GetFEM 6.0, this brick is a GWFL term (the variable should have
-    the same dimension as the mesh).
+    the same dimension as the mesh). It also adds an admissibility brick
+    (det F > 0, see 'add admissibility brick'), the next index.
     Returns the brick index in the model.@*/
   sub_command
     ("add nonlinear elasticity brick", 4, 5, 0, 1,
@@ -2180,7 +2181,9 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     vector field described on a finite element method for variable
     coefficients. `region` is an optional mesh region on which the term
     is added. If it is not specified, it is added on the whole mesh.
-    This brick use the high-level generic assembly.
+    This brick use the high-level generic assembly. It also adds an
+    admissibility brick (det F > 0, see 'add admissibility brick'), the
+    next index.
     Returns the brick index in the model.@*/
   sub_command
     ("add finite strain elasticity brick", 4, 5, 0, 1,
@@ -2395,6 +2398,9 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
     As usual, `region` is an optional mesh region on which the term is added.
     If it is not specified, it is added on the whole mesh.
+    It also adds two admissibility bricks (det F > 0 and 1-2 ksi > 0 for
+    the plastic multiplier ksi, see 'add admissibility brick'), the next
+    two indices.
     Return the brick index in the model.@*/
   sub_command
     ("add finite strain elastoplasticity brick", 10, 11, 0, 1,

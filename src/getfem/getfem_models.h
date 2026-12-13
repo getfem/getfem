@@ -2075,10 +2075,12 @@ namespace getfem {
       positive at the integration points of `mim` on `region` (the interpolated
       values, whatever the finite element method). It adds nothing to the
       tangent matrix; when the expression is not positive, it sets the
-      residual of its first variable to NaN: a state out of the domain of the
-      model, which the nonlinear solvers reject, reducing their step. For
-      instance "Det(Id(meshdim)+Grad_u)" in large deformations, "0.5-ksi" for
-      the plastic multiplier of the finite strain elastoplasticity brick.
+      residual of one of its variables to NaN: a state out of the domain of
+      the model, which the nonlinear solvers reject, reducing their step. For
+      instance "Det(Id(meshdim)+Grad_u)" in large deformations. The finite
+      strain elasticity, nonlinear elasticity and finite strain
+      elastoplasticity bricks add theirs (det F > 0, and 1-2 ksi > 0 for the
+      plastic multiplier).
   */
   size_type APIDECL add_admissibility_brick
   (model &md, const mesh_im &mim, const std::string &expr,

@@ -5732,11 +5732,13 @@ namespace getfem {
     workspace.add_expression(expr, mim, region);    // (a scalar, checked)
     model::varnamelist vl, vl_test1, vl_test2, dl;
     workspace.used_variables(vl, vl_test1, vl_test2, dl, 0);
-    model::varnamelist var;
+    model::varnamelist var;     // (the internal variables last: condensed)
     for (const auto &v : dl) if (!md.is_true_data(v)) var.push_back(v);
     for (const auto &v : vl) if (!md.is_true_data(v)) var.push_back(v);
     GMM_ASSERT1(!var.empty(), "the expression " << expr
                 << " of the admissibility brick depends on no variable");
+    std::stable_partition(var.begin(), var.end(), [&md](const std::string &v)
+                          { return !md.is_internal_variable(v); });
     model::termlist tl(1, model::term_description(var[0]));
     return md.add_brick(std::make_shared<admissibility_brick>(expr),
                         model::varnamelist(1, var[0]), model::varnamelist(),

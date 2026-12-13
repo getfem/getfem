@@ -141,7 +141,11 @@ finite element method)::
 
 It adds nothing to the tangent matrix, and sets the residual to NaN when the
 expression is not positive. All the solvers take a residual that is not
-finite for a state out of the domain, and reduce their step.
+finite for a state out of the domain, and reduce their step. The finite
+strain elasticity, nonlinear elasticity and finite strain elastoplasticity
+bricks add their own admissibility bricks (:math:`\det F > 0`, and
+:math:`1 - 2\xi > 0` for the plastic multiplier :math:`\xi`), just after
+them in the model.
 
 .. index:: Newton's method (history)
 
