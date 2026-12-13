@@ -193,9 +193,9 @@ namespace getfem {
         gmm::add(stateinit, gmm::scaled(dr, alpha), state_vector());
 
         compute_residual();
-        res = residual_norm();
+        res = finite_or_max(residual_norm());
         // cout << "residual = " << residual() << endl << endl;
-        R0 = gmm::real(gmm::vect_sp(dr, residual()));
+        R0 = finite_or_max(gmm::real(gmm::vect_sp(dr, residual())));
         ++ nit;
       } while (!ls.is_converged(res, R0));
 

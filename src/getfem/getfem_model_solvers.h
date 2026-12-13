@@ -245,6 +245,12 @@ namespace getfem {
   /*     Newton Line search definition                                 */
   /* ***************************************************************** */
 
+  /** A residual (or its scalar product with the direction) not finite
+      (a state out of the domain of the model) taken as the largest value:
+      rejected by the line searches, which then reduce the step. */
+  template <typename T> inline T finite_or_max(T r)
+  { return std::isfinite(r) ? r : std::numeric_limits<T>::max(); }
+
   struct abstract_newton_line_search {
     double conv_alpha, conv_r;
     size_t it, itmax, glob_it;
@@ -371,7 +377,9 @@ namespace getfem {
     virtual double next_try(void)
     { conv_alpha = alpha; alpha *= alpha_mult; ++it; return conv_alpha; }
     virtual bool is_converged(double r, double = 0.0) {
-      if (glob_it == 0 || (r < first_res / double(2))
+      // (the first Newton step taken whole, unless out of the domain)
+      if ((glob_it == 0 && r < std::numeric_limits<double>::max())
+          || (r < first_res / double(2))
           || (conv_alpha <= alpha_min && r < first_res * alpha_max_augment)
           || it >= itmax)
         { conv_r = r; return true; }
@@ -510,13 +518,15 @@ namespace getfem {
 
         gmm::add(dr, pb.state_vector());
         pb.compute_residual(); // cancels add_to_residual
-        R res = gmm::vect_dist1(pb.residual(), gmm::scaled(b0, R(1)-alpha));
+        R res = finite_or_max(gmm::vect_dist1(pb.residual(),
+                                              gmm::scaled(b0, R(1)-alpha)));
         R dec = R(1)/R(2), coeff2 = coeff * R(1.5), taken(1);
 
         while (dec > R(1E-5) && res >= res0 * coeff) {
           gmm::add(gmm::scaled(dr, -dec), pb.state_vector());
           pb.compute_residual(); ++evaluations; taken -= dec;
-          R res2 = gmm::vect_dist1(pb.residual(), gmm::scaled(b0, R(1)-alpha));
+          R res2 = finite_or_max(gmm::vect_dist1(pb.residual(),
+                                                 gmm::scaled(b0, R(1)-alpha)));
           if (res2 < res*R(0.95) || res2 >= res0 * coeff2) {
             dec /= R(2); res = res2; coeff2 *= R(1.5);
           } else {
