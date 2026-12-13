@@ -119,11 +119,14 @@ solved by one linear solve. The report gives the number of linear solves,
 the method that converged, the residuals and, when the solve does not
 converge, the reasons.
 
-In the Python, Matlab and Scilab interfaces, the options ``'rtol'``,
-``'atol'`` or ``'methods'`` of the solve command of the model select this
-solver, for instance ``md.solve('rtol', 1e-10)`` or ``md.solve('rtol',
-1e-8, 'methods', 'newton,nleq_res')``; the third output is the message of
-the solver.
+In the Python, Matlab and Scilab interfaces, it is the default solver of
+the solve command of a real model (``md.solve()``); the options
+``'rtol'``, ``'atol'`` or ``'methods'`` set it, for instance
+``md.solve('rtol', 1e-10)`` or ``md.solve('rtol', 1e-8, 'methods',
+'newton,nleq_res')``, and the third output is then the message of the
+solver. The options ``'lsearch'``, ``'max_res'`` or ``'diverged_res'``
+select Newton's method with a line search (``md.solve('lsearch',
+'default')`` the previous default solver).
 
 .. index:: admissibility brick, domain of a model
 

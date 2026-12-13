@@ -404,7 +404,14 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
 
   /*@GET @CELL{nbit, converged, info, history} = ('solve'[, ...])
-    Run the standard getfem solver.
+    Run the getfem solver. For a real model, it is by default Newton's
+    method with a scaled residual norm (full Newton steps with a watchdog,
+    then damped Newton methods if needed, see the options 'rtol' to
+    'methods' and the user documentation, section on the model solvers).
+    With the options 'max_res', 'diverged_res', 'lsearch' or the line search
+    ones, or for a complex model, it is Newton's method with a line search
+    (the default solver before GetFEM 6.0; 'lsearch', 'default' selects it
+    with its default line search).
 
     Note that you should be able to use your own solver if you want
     (it is possible to obtain the tangent matrix and its right hand
@@ -418,10 +425,11 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     - 'max_iter', @int NIT
        set the maximum iterations numbers.
     - 'max_res', @float RES
-       set the target residual value.
+       set the target residual value (Newton's method with a line search).
     - 'diverged_res', @float RES
        set the threshold value of the residual beyond which the iterative
-       method is considered to diverge (default is 1e200).
+       method is considered to diverge (default is 1e200; Newton's method
+       with a line search).
     - 'lsolver', @str SOLVER_NAME
        select explicitely the solver used for the linear systems (the
        default value is 'auto', which lets getfem choose itself).
@@ -432,9 +440,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        default value is 'default').
        Possible values are 'simplest', 'systematic', 'quadratic' or 'basic'.
     - 'rtol', @scalar RTOL
-       use Newton's method with a scaled residual norm (see the user
-       documentation, section on the model solvers) and set its relative
-       tolerance: the solve converges when :math:`\|R\|_D \le
+       the relative tolerance of Newton's method with a scaled residual
+       norm (see the user documentation, section on the model solvers): the solve converges when :math:`\|R\|_D \le
        RTOL\, \|R_0\|_D`, the residual norm scaled by the diagonal of the
        tangent matrix (default 1e-8). It does not depend on the units of
        the variables. For real models.
@@ -461,9 +468,11 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        problem; `info` is then returned too (empty for the standard solver).
 
       Return the number of iterations (with the scaled solver: of linear
-      solves), whether the solver converged, with the scaled solver
-      a message (and the history if asked): why it did not converge, or a remark on a converged solve
-      (for instance a convergence at the rounding level), empty otherwise. For a linear problem, `converged` is 0
+      solves), whether the solver converged, when one of the options 'rtol',
+      'atol', 'methods' or 'history' is given a message (and the history if
+      asked): with the scaled solver why it did not converge, or a remark on
+      a converged solve (for instance a convergence at the rounding level),
+      empty otherwise. For a linear problem, `converged` is 0
       when the linear solver failed: singular matrix detected by the solver
       (zero pivot), or computed solution whose normwise backward error
       :math:`\|K U - F\| / (\|K\| \|U\| + \|F\|)`
@@ -487,6 +496,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      getfem::scaled_newton_options sopt;
      bool scaled = false; // the scaled Newton solver
      bool newton_options = false; // options of the other one
+     bool diverged_res = false;   // (an option of the other one only)
      bool max_iter = false;
      bool history = false;
      scalar_type alpha_max_ratio(-1);
@@ -533,6 +543,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        } else if (cmd_strmatch(opt, "diverged_res")) {
          if (in.remaining()) iter.set_diverged_residual(in.pop().to_scalar());
          else THROW_BADARG("missing value for " << opt);
+         diverged_res = true;
        } else if (cmd_strmatch(opt, "lsolver")) {
          if (in.remaining()) lsolver = in.pop().to_string();
          else THROW_BADARG("missing solver name for " << opt);
@@ -556,7 +567,14 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        if (opt.compare(0, 5, "alpha") == 0) newton_options = true;
      }
 
-     if (scaled) { // Newton's method with a scaled residual norm
+     // the default solver for a real model (the message then output only
+     // when asked for, by a scaled solver option or the history)
+     bool scaled_default = !scaled && !newton_options && !diverged_res
+                            && !md->is_complex();
+#if GETFEM_PARA_LEVEL > 1
+     scaled_default = false;
+#endif
+     if (scaled || scaled_default) { // Newton's method with a scaled residual norm
        if (newton_options)
          THROW_BADARG("'max_res', 'lsearch' and the line search options "
                       "do not apply to the scaled Newton solver");
@@ -569,7 +587,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
                                        (*md, lsolver), sopt);
        if (out.remaining()) out.pop().from_integer(int(rep.iterations));
        if (out.remaining()) out.pop().from_integer(int(rep.converged));
-       if (out.remaining())
+       if (out.remaining() && (scaled || history))
          out.pop().from_string(rep.converged ? rep.hint.c_str()
                                              : rep.message.c_str());
        if (history && out.remaining()) history_output(out, rep.history);

@@ -54,7 +54,7 @@ def check(h, nit, method, scaled):
     assert np.all(h[:, SCALED] >= 0) if scaled else np.all(h[:, SCALED] == -1)
 
 
-# the standard solver: Newton with step control (default), line searches
+# Newton with step control ('max_res', 'lsearch' or the line search options)
 nit, converged, info, h = nonlinear().solve('max_res', 1e-10, 'history')
 assert converged and info == ''
 check(h, nit, 1, False)
@@ -67,6 +67,13 @@ for lsearch in ('simplest', 'basic', 'systematic', 'quadratic'):
         assert h[0, STEP] < 1 and h[:, EVALS].max() <= 11
 nit, converged = nonlinear().solve('max_res', 1e-10)    # (no history: as before)
 assert converged
+
+# the default: the scaled solver (full Newton, with a watchdog), two outputs
+nit, converged = nonlinear().solve()
+assert converged
+nit, converged, info, h = nonlinear().solve('history')
+assert converged and info == ''
+check(h, nit, 2, True)
 
 # the scaled solver: one linear solve a full Newton step
 nit, converged, info, h = nonlinear().solve('rtol', 1e-10, 'history')
