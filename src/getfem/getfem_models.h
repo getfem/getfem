@@ -2071,6 +2071,19 @@ namespace getfem {
                                         bool issymmetric, bool iscoercive);
   size_type APIDECL add_explicit_rhs(model &md, const std::string &varname);
 
+  /** Add a brick checking that the scalar expression `expr` (GWFL) stays
+      positive at the integration points of `mim` on `region` (the interpolated
+      values, whatever the finite element method). It adds nothing to the
+      tangent matrix; when the expression is not positive, it sets the
+      residual of its first variable to NaN: a state out of the domain of the
+      model, which the nonlinear solvers reject, reducing their step. For
+      instance "Det(Id(meshdim)+Grad_u)" in large deformations, "0.5-ksi" for
+      the plastic multiplier of the finite strain elastoplasticity brick.
+  */
+  size_type APIDECL add_admissibility_brick
+  (model &md, const mesh_im &mim, const std::string &expr,
+   size_type region = size_type(-1));
+
   /** Add a brick reprenting an explicit matrix to be added to the tangent
       linear system relatively to the variables 'varname1' and 'varname2'.
       The given matrix should have as many rows as the dimension of

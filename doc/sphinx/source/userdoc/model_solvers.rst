@@ -119,6 +119,24 @@ solver, for instance ``md.solve('rtol', 1e-10)`` or ``md.solve('rtol',
 1e-8, 'methods', 'newton,nleq_res')``; the third output is the message of
 the solver.
 
+.. index:: admissibility brick, domain of a model
+
+States out of the domain of a model
++++++++++++++++++++++++++++++++++++
+
+A Newton step may leave the domain where a model makes sense: an inverted
+element in large deformations (:math:`\det F \le 0`), a plastic multiplier
+beyond its bound. The residual may then still be finite but absurd, and the
+solve lost. The admissibility brick checks that a scalar expression stays
+positive at the integration points (the interpolated values, whatever the
+finite element method)::
+
+  getfem::add_admissibility_brick(md, mim, "Det(Id(meshdim)+Grad_u)");
+
+It adds nothing to the tangent matrix, and sets the residual to NaN when the
+expression is not positive. All the solvers take a residual that is not
+finite for a state out of the domain, and reduce their step.
+
 .. index:: Newton's method (history)
 
 History of a solve

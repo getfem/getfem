@@ -846,6 +846,29 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
+  /*@SET ind = ('add admissibility brick', @tmim mim, @str expression[, @int region])
+    Adds a brick checking that the scalar expression `expression` stays
+    positive at the integration points of `mim` (on `region`): the
+    interpolated values, whatever the finite element method. It adds nothing
+    to the tangent matrix; when the expression is not positive, it sets the
+    residual to NaN, a state out of the domain of the model, which the
+    nonlinear solvers reject, reducing their step. For instance
+    "Det(Id(meshdim)+Grad_u)" in large deformations, "0.5-ksi" for the
+    plastic multiplier of the finite strain elastoplasticity brick.@*/
+  sub_command
+    ("add admissibility brick", 2, 3, 0, 1,
+     getfem::mesh_im *mim = to_meshim_object(in.pop());
+     std::string expr = in.pop().to_string();
+     size_type region = size_type(-1);
+     if (in.remaining()) region = in.pop().to_integer();
+     size_type ind
+     = getfem::add_admissibility_brick(*md, *mim, expr, region)
+     + config::base_index();
+     workspace().set_dependence(md, mim);
+     out.pop().from_integer(int(ind));
+     );
+
+
   /*@SET ind = ('add nonlinear twodomain term', @tmim mim, @str expression, @int region, @str secondary_domain[, @int is_symmetric[, @int is_coercive]])
     Adds a nonlinear term given by a weak form language expression like
     MODEL:SET('add nonlinear term') but for an integration on a direct
