@@ -91,8 +91,14 @@ relative tolerance was below round-off, for instance with a small initial
 residual). The methods are tried in turn, each one from the initial
 values (``opt.methods``):
 
-- full Newton steps, halved only to keep the residual finite, abandoned
-  when :math:`\|R\|_D` grows after 10 steps;
+- full Newton steps with a watchdog: a step is taken whole (halved only to
+  keep the residual finite), even when :math:`\|R\|_D` increases, but not
+  twice in a row nor for more than 10 steps above the last state that
+  decreased it (the checkpoint); then back to the checkpoint and a Newton
+  step from it halved until :math:`\|R\|_D` decreases, abandoned when none
+  does. A step that
+  overshoots and is corrected by the next one (at a change of contact
+  status, for instance) is kept, a diverging one is not;
 - NLEQ-ERR, the error oriented global Newton method of Deuflhard
   ([Deuflhard2004]_, chapter 3): the damping factor is predicted and corrected
   from the simplified Newton correction :math:`J_k^{-1}R(u_k + \lambda

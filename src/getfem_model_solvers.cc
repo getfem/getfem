@@ -554,8 +554,9 @@ namespace getfem {
     typedef model_real_plain_vector rvector;
     typedef model_real_sparse_matrix rmatrix;
 
-    // full Newton: abandoned when |R|_D grows after this many steps
-    const size_type NEWTON_FREE = 10;
+    // full Newton (watchdog): the increases of |R|_D in a row allowed, and
+    // the steps allowed above the last checkpoint
+    const size_type WATCHDOG = 1, WATCHDOG_SPAN = 10;
     // damped methods: abandoned when |R|_D is not halved in this many steps
     const size_type STALL_WINDOW = 20;
     // full Newton: |R|_D at most FLOOR eps || |K| |x| ||_D is rounding
@@ -748,44 +749,65 @@ namespace getfem {
                                taken, 1., evaluations - e0, linear_solves - s0});
       }
 
-      // Full Newton steps, halved only while the state or the residual are
-      // not finite; abandoned when |R|_D grows after NEWTON_FREE steps; a
-      // step that does not halve |R|_D is accepted when only |R|_D fails and
-      // it is at the rounding floor, not above the start.
+      // Full Newton steps with a watchdog: a step is taken whole, even when
+      // |R|_D increases, but not WATCHDOG+1 times in a row nor for more than
+      // WATCHDOG_SPAN steps above the last checkpoint (the last state that
+      // decreased it), nor out of the domain (residual not finite); then
+      // back to the checkpoint and a Newton step from it halved until |R|_D
+      // decreases (an overshooting step, corrected by the next one, as at a
+      // change of contact status, is kept; a diverging one is not). A step that does not halve |R|_D is accepted
+      // when only |R|_D fails and it is at the rounding floor, not above the
+      // start.
       end_type full_newton() {
-        size_type start = iters;
-        rvector x(pb.state_vector()), dx, xt(gmm::vect_size(x));
-        scalar_type prev = dnorm(prhs());
+        rvector x(pb.state_vector()), dx, xt(gmm::vect_size(x)), xc(x);
+        scalar_type prev = dnorm(prhs()), fc = prev;
         scalar_type start_bound
           = std::max(prev, FLOOR * std::numeric_limits<scalar_type>::epsilon() * rounding_scale());
+        size_type ups = 0, span = 0;    // increases in a row, steps above
+        bool back = false;
+        size_type e0 = evaluations, s0 = linear_solves;
         for (;;) {
           if (iters >= opt.max_iter)
             { why = "the safety cap max_iter"; return ABANDONED; }
-          size_type e0 = evaluations, s0 = linear_solves;
+          if (back && span > 0) {               // from the checkpoint
+            set_state(xc);
+            evaluate();
+          }
           if (!step(dx))
             { why = "the linear solve failed at step " + std::to_string(iters+1);
               return ABANDONED; }
           ++iters;
           gmm::copy(pb.state_vector(), x); // (perturbed if K was singular)
-          scalar_type alpha(1);
+          scalar_type alpha(back ? 0.5 : 1.);
           bool ok = false;
           while (alpha >= 1e-6) {
             gmm::add(x, gmm::scaled(dx, alpha), xt);
             set_state(xt);
-            if ((ok = evaluate())) break;
+            ok = evaluate();
+            if (ok && (!back || dnorm(prhs()) <= (1. - 1e-4 * alpha) * fc)) break;
+            ok = false;
+            if (!back) {                        // out of the domain
+              log("step " + std::to_string(iters) + ": out of the domain");
+              back = true;
+              if (span > 0) break;              // (a step from the checkpoint)
+            }
             alpha /= 2.;
           }
+          if (!ok && back && span > 0 && alpha == 1.)
+            continue;                           // (counted in the next step)
           if (!ok) {
             set_state(x);
-            why = "no finite update at step " + std::to_string(iters);
+            why = "no decrease of the scaled residual from the checkpoint "
+              "at step " + std::to_string(iters);
             return ABANDONED;
           }
-          if (alpha < 1.)
-            log("step " + std::to_string(iters) + ": update scaled by "
-                + sci(alpha) + " to keep the residual finite");
+          if (back)
+            log("step " + std::to_string(iters) + ": back to the checkpoint, "
+                "update scaled by " + sci(alpha));
           gmm::copy(xt, x);
           std::vector<failing_test> failing = test();
           record(newton_step::FULL_NEWTON, dx, alpha, e0, s0);
+          e0 = evaluations; s0 = linear_solves;
           if (failing.empty()) return CONVERGED;
           scalar_type nd = dnorm(prhs());
           // no progress, only the relative test failing: rounding?
@@ -801,10 +823,13 @@ namespace getfem {
               return AT_FLOOR;
             }
           }
-          if (iters - start >= NEWTON_FREE && nd > prev) {
-            why = "the scaled residual increased at step " + std::to_string(iters);
-            return ABANDONED;
+          if (back || nd <= (1. - 1e-4) * fc) {  // a new checkpoint
+            gmm::copy(x, xc); fc = nd; ups = span = 0;
+          } else {
+            ups = (nd > prev) ? ups + 1 : 0;
+            ++span;
           }
+          back = ups > WATCHDOG || span > WATCHDOG_SPAN;
           prev = nd;
         }
       }
