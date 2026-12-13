@@ -809,35 +809,28 @@ namespace getfem {
         }
       }
 
-      // per variable, 1/max(|x0_v|, |dx0_v|) (NLEQ-ERR)
-      rvector error_weights(const rvector &x0, const rvector &dx) const {
-        rvector wv;
-        for (const auto &v : vars) {
-          scalar_type a = std::max(gmm::vect_norm2(gmm::sub_vector(x0, v.second)),
-                                   gmm::vect_norm2(gmm::sub_vector(dx, v.second)));
-          wv.push_back(a > 0. ? 1. / a : 0.);
-        }
-        return wv;
-      }
-
-      scalar_type enorm(const rvector &wv, const rvector &y) const {
+      // The norm of a correction for NLEQ-ERR, sqrt(sum_i d_i y_i^2) with
+      // the d_i of |R|_D (w_i = 1/d_i): an energy, as |R|_D^2, in the same
+      // units for all the variables. (Not 1/max(|x0_v|, |dx_v|) per
+      // variable: a variable at 0 with a correction at round-off level, the
+      // multiplier of a rigid motion, then weighed its noise above all.)
+      scalar_type enorm(const rvector &y) const {
         scalar_type a(0);
-        for (size_type k = 0; k < vars.size(); ++k)
-          a += gmm::sqr(wv[k] * gmm::vect_norm2(gmm::sub_vector(y, vars[k].second)));
+        for (size_type i = 0; i < np; ++i)
+          if (w[i] > 0.) a += y[i] * y[i] / w[i];
         return sqrt(a);
       }
 
       // Deuflhard's global Newton methods (Newton Methods for Nonlinear
       // Problems, 2004), the damping lambda predicted and corrected:
       // NLEQ-ERR, error oriented, monitors the simplified correction
-      // J_k^-1 R(x_k + lambda dx_k) in a norm relative to each variable's
-      // size; NLEQ-RES, residual based, monitors |R|_D (no smoothness of the
+      // J_k^-1 R(x_k + lambda dx_k) in the norm enorm; NLEQ-RES, residual based, monitors |R|_D (no smoothness of the
       // Jacobian needed: contact). lambda_0 = 0.01. Abandoned when lambda <
       // 1e-8, a linear solve fails, |R|_D is not halved in STALL_WINDOW
       // steps, or at max_iter.
       end_type damped(bool err) {
-        rvector x(pb.state_vector()), x0(x), dx, xt(gmm::vect_size(x));
-        rvector wv, bar, prev_bar, e(gmm::vect_size(x));
+        rvector x(pb.state_vector()), dx, xt(gmm::vect_size(x));
+        rvector bar, prev_bar, e(gmm::vect_size(x));
         scalar_type lambda(0.01), nf = dnorm(prhs()), best = nf;
         scalar_type prev_ndx(0), prev_lambda(0), mu(0);
         bool has_prev = false, has_mu = false;
@@ -858,12 +851,11 @@ namespace getfem {
           }
           ++iters;
           gmm::copy(pb.state_vector(), x); // (perturbed if K was singular)
-          if (err && wv.empty()) wv = error_weights(x0, dx);
-          scalar_type ndx = err ? enorm(wv, dx) : 0.;
+          scalar_type ndx = err ? enorm(dx) : 0.;
           if (has_prev) { // the prediction from the last step
             gmm::add(prev_bar, gmm::scaled(dx, -1.), e);
-            lambda = std::min(1., prev_ndx * enorm(wv, prev_bar)
-                                  / (enorm(wv, e) * ndx) * prev_lambda);
+            lambda = std::min(1., prev_ndx * enorm(prev_bar)
+                                  / (enorm(e) * ndx) * prev_lambda);
           }
           if (has_mu) lambda = std::min(mu, 1.);
           rvector f0(prhs());
@@ -886,8 +878,8 @@ namespace getfem {
                   break; }
               ++iters;
               gmm::add(bar, gmm::scaled(dx, lambda - 1.), e);
-              theta = enorm(wv, bar) / ndx;
-              mup = 0.5 * ndx * lambda * lambda / enorm(wv, e);
+              theta = enorm(bar) / ndx;
+              mup = 0.5 * ndx * lambda * lambda / enorm(e);
             } else {
               gmm::resize(e, np);
               gmm::add(prhs(), gmm::scaled(f0, lambda - 1.), e);

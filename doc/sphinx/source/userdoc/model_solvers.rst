@@ -96,7 +96,9 @@ values (``opt.methods``):
 - NLEQ-ERR, the error oriented global Newton method of Deuflhard
   ([Deuflhard2004]_, chapter 3): the damping factor is predicted and corrected
   from the simplified Newton correction :math:`J_k^{-1}R(u_k + \lambda
-  h_k)` (smooth problems);
+  h_k)`, measured in the norm :math:`(\sum_i d_i h_i^2)^{1/2}` with the
+  :math:`d_i` of :math:`\|\cdot\|_D`, an energy in the same units for all
+  the variables (smooth problems);
 - NLEQ-RES, the residual based one, in the norm :math:`\|\cdot\|_D`
   (non-smooth problems: contact).
 
