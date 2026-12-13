@@ -21,4 +21,4 @@ endif
 SUBDIRS = icare aposteriori xfem_stab_unilat_contact      \
 	  bimaterial_crack_test xfem_contact crack_plate \
 	  $(subdir_static_contact_gears) test_plasticity \
-	  continuum_mechanics
+	  continuum_mechanics newton_robustness

@@ -1,0 +1,33 @@
+#  Copyright (C) 2026 Yves Renard
+#
+#  This file is a part of GetFEM
+#
+#  GetFEM  is  free software;  you  can  redistribute  it  and/or modify it
+#  under  the  terms  of the  GNU  Lesser General Public License as published
+#  by  the  Free Software Foundation;  either version 3 of the License,  or
+#  (at your option) any later version along with the GCC Runtime Library
+#  Exception either version 3.1 or (at your option) any later version.
+#  This program  is  distributed  in  the  hope  that it will be useful,  but
+#  WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+#  or  FITNESS  FOR  A PARTICULAR PURPOSE.  See the GNU Lesser General Public
+#  License and GCC Runtime Library Exception for more details.
+#  You  should  have received a copy of the GNU Lesser General Public License
+#  along  with  this program. If not, see https://www.gnu.org/licenses/.
+
+
+EXTRA_DIST = \
+	newton_robustness.py		\
+	newton_robustness_ref.json
+
+check_PROGRAMS =
+
+if BUILDPYTHON
+TESTS = newton_robustness.py
+AM_TESTS_ENVIRONMENT = \
+	export PYTHONPATH=$(top_builddir)/interface/src/python; \
+	export LD_LIBRARY_PATH=$(LD_LIBRARY_PATH):$(top_builddir)/src/.libs; \
+	export NEWTON_ROBUSTNESS_QUICK=1;
+LOG_COMPILER = $(PYTHON)
+endif
+
+CLEANFILES = __pycache__/*
