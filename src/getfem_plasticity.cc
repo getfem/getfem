@@ -2067,8 +2067,9 @@ namespace getfem {
       std::string expr, dummy1, dummy2, dummy3;
       build_Simo_Miehe_elastoplasticity_expressions
         (md, unknowns_type, varnames, params, expr, dummy1, dummy2, dummy3);
+      // (not symmetric: the equation of the plastic multiplier)
       return add_nonlinear_term
-        (md, mim, expr, region, true, false, "Simo Miehe elastoplasticity brick");
+        (md, mim, expr, region, false, false, "Simo Miehe elastoplasticity brick");
     } else
       GMM_ASSERT1(false, lawname << " is not a known elastoplastic law");
   }
