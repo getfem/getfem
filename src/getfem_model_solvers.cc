@@ -587,6 +587,11 @@ namespace getfem {
     const size_type MAX_FORCED = 3;
     // damped methods: abandoned when |R|_D is not halved in this many steps
     const size_type STALL_WINDOW = 20;
+    // all the methods: abandoned after CRAWL_STEPS steps in a row below
+    // CRAWL_STEP decreasing |R|_D by less than CRAWL_GAIN (a damping going
+    // to 0 with the residual stuck)
+    const scalar_type CRAWL_STEP = 1e-3, CRAWL_GAIN = 0.01;
+    const size_type CRAWL_STEPS = 3;
     // full Newton: |R|_D at most FLOOR eps || |K| |x| ||_D is rounding
     const scalar_type FLOOR = 1e3;
 
@@ -768,6 +773,19 @@ namespace getfem {
         return failing;
       }
 
+      // Whether a method crawls (CRAWL_STEPS): `taken` the fraction of the
+      // last step taken, |R|_D from `before` to `after`; `crawl` counts the
+      // steps in a row (0 at the start of a method)
+      size_type crawl = 0;
+      bool crawling(scalar_type taken, scalar_type before, scalar_type after) {
+        crawl = (taken < CRAWL_STEP && after > (1. - CRAWL_GAIN) * before)
+          ? crawl + 1 : 0;
+        if (crawl < CRAWL_STEPS) return false;
+        why = std::to_string(CRAWL_STEPS) + " steps below " + sci(CRAWL_STEP)
+          + " without decrease of the scaled residual at step " + std::to_string(iters);
+        return true;
+      }
+
       // An accepted step in the history: dx, the fraction of it taken, the
       // evaluations and linear solves counted from e0 and s0
       void record(newton_step::method_type m, const rvector &dx,
@@ -784,10 +802,12 @@ namespace getfem {
       // back to the checkpoint and a Newton step from it halved until |R|_D
       // decreases (an overshooting step, corrected by the next one, as at a
       // change of contact status, is kept; a diverging one is not), or a
-      // small step anyway (FORCED_STEP, MAX_FORCED). A step that does not halve |R|_D is accepted
+      // small step anyway (FORCED_STEP, MAX_FORCED); abandoned when it
+      // crawls. A step that does not halve |R|_D is accepted
       // when only |R|_D fails and it is at the rounding floor, not above the
       // start.
       end_type full_newton() {
+        crawl = 0;
         rvector x(pb.state_vector()), dx, xt(gmm::vect_size(x)), xc(x);
         scalar_type prev = dnorm(prhs()), fc = prev;
         scalar_type start_bound
@@ -863,6 +883,7 @@ namespace getfem {
             ++span;
           }
           back = ups > WATCHDOG || span > WATCHDOG_SPAN;
+          if (crawling(alpha, prev, nd)) return ABANDONED;
           prev = nd;
         }
       }
@@ -885,8 +906,9 @@ namespace getfem {
       // J_k^-1 R(x_k + lambda dx_k) in the norm enorm; NLEQ-RES, residual based, monitors |R|_D (no smoothness of the
       // Jacobian needed: contact). lambda_0 = 0.01. Abandoned when lambda <
       // 1e-8, a linear solve fails, |R|_D is not halved in STALL_WINDOW
-      // steps, or at max_iter.
+      // steps, it crawls, or at max_iter.
       end_type damped(bool err) {
+        crawl = 0;
         rvector x(pb.state_vector()), dx, xt(gmm::vect_size(x));
         rvector bar, prev_bar, e(gmm::vect_size(x));
         scalar_type lambda(0.01), nf = dnorm(prhs()), best = nf;
@@ -960,7 +982,7 @@ namespace getfem {
           }
           if (!accepted) { set_state(x); return ABANDONED; }
           ++k;
-          scalar_type nt = dnorm(prhs());
+          scalar_type nt = dnorm(prhs()), nb = nf;
           if (err) {
             gmm::resize(prev_bar, gmm::vect_size(bar)); gmm::copy(bar, prev_bar);
             prev_ndx = ndx; prev_lambda = lambda; has_prev = true;
@@ -970,6 +992,7 @@ namespace getfem {
           record(err ? newton_step::NLEQ_ERR : newton_step::NLEQ_RES, dx, lambda,
                  e0, s0);
           if (converged) return CONVERGED;
+          if (crawling(lambda, nb, nf)) return ABANDONED;
           if (nf < 0.5 * best) { best = nf; best_k = k; }
         }
       }

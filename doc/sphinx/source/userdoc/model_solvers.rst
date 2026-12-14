@@ -117,7 +117,10 @@ values (``opt.methods``):
   (non-smooth problems: contact).
 
 A damped method is abandoned when its damping factor falls below
-:math:`10^{-8}` or :math:`\|R\|_D` is not halved in 20 steps. ``max_iter``
+:math:`10^{-8}` or :math:`\|R\|_D` is not halved in 20 steps. Any method
+is abandoned when it crawls: 3 steps in a row below :math:`10^{-3}`
+decreasing :math:`\|R\|_D` by less than 1% (a damping going to 0 with the
+residual stuck). ``max_iter``
 (1000 by default) caps the linear solves of all the methods; an iterative
 linear solver has a relative tolerance of ``rtol``/100 and at most 10000
 iterations; when the tangent matrix is singular, the state is perturbed
