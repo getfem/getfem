@@ -79,7 +79,7 @@ law = '((Id(meshdim)+Grad_u)*(Saint_Venant_Kirchhoff_PK2(Grad_u,[1;1]))):Grad_Te
 U = np.zeros(mf.nbdof())
 U[0::2] = -2*mf.basic_dof_nodes()[0, 0::2]                   # det F = -1
 res, mat = [], []
-for expr in (law, law + ' + Admissible(Det(Id(meshdim)+Grad_u))*Test_u.[1;0]'):
+for expr in (law, law + ' + Admissible(Det(Id(meshdim)+Grad_u))*Test_u(1)'):
     md = gf.Model('real')
     md.add_fem_variable('u', mf)
     md.add_nonlinear_term(mim2, expr)

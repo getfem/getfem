@@ -152,7 +152,7 @@ stays positive at the integration points (the interpolated values, whatever
 the finite element method)::
 
   getfem::add_nonlinear_term(md, mim, law
-     + " + Admissible(Det(Id(meshdim)+Grad_u))*Test_u.[1;0;0]");
+     + " + Admissible(Det(Id(meshdim)+Grad_u))*Test_u(1)");
 
 It adds nothing to the tangent matrix, and makes the residual NaN when the
 expression is not positive. All the solvers take a residual that is not

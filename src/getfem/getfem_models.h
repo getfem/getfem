@@ -2072,7 +2072,7 @@ namespace getfem {
   size_type APIDECL add_explicit_rhs(model &md, const std::string &varname);
 
   /** The GWFL term "Admissible(expr)*Test_varname" (on the first component
-      of the variable): zero when the scalar expression `expr` is positive,
+      of the variable, Test_varname(1)): zero when the scalar expression `expr` is positive,
       NaN otherwise, and nothing in the tangent matrix. Added to the
       expression of a brick, on its integration method and region, it shares
       with it the computation of `expr`.

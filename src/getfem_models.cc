@@ -5699,13 +5699,7 @@ namespace getfem {
     const std::string v = sup_previous_and_dot_to_varname(varname);
     std::string test = "Test_" + v;
     bgeot::multi_index qdims = md.qdims_of_variable(v);
-    // its first component (a dot product with a constant vector: far cheaper
-    // to assemble than the component Test_v(1))
-    if (qdims.size() == 1 && qdims[0] > 1) {
-      test += ".[1";
-      for (size_type i = 1; i < qdims[0]; ++i) test += ";0";
-      test += "]";
-    } else if (qdims.size() > 1) {
+    if (qdims.size() > 1 || qdims[0] > 1) {    // its first component
       test += "(1";
       for (size_type i = 1; i < qdims.size(); ++i) test += ",1";
       test += ")";
