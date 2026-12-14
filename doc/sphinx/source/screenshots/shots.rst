@@ -35,7 +35,9 @@ A tripod is fixed on the ground and loaded with a vertical force on its top. The
 generated with `GiD`_, using quadratic (i.e. curved) tetrahedrons. The solution is
 computed on a P2 FEM (i.e. P2 isoparametric FEM). Below is the Von Mises stress,
 represented on the deformed tripod. The source code of this example uses the matlab
-interface, and can be found here: :ref:`tripod-source`.
+interface, and can be found here: :ref:`tripod-source`. This is one of the first
+images computed with the Matlab interface, written by Julien Pommier, and it was long
+the image of the home page.
 
 .. |im-tri| image:: images/tripodvonmiseswithmesh_small.*
 .. _im-tri: ../_static/tripodvonmiseswithmesh.png
@@ -47,6 +49,22 @@ If you want to see what is inside the tripod, download the following animation (
 movie, 6MB, 45secs) `tripod_slice.avi`_
 
 .. _tripod_slice.avi: http://getfem.org/misc/tripod_slice.avi
+
+
+Electric, thermal and elastic coupling
+--------------------------------------
+
+A plate with three holes is heated by Joule effect: the electric current goes around
+the holes, the resistivity depends on the temperature, and the thermal expansion deforms
+the plate. Below is the temperature on the deformed plate (displacement amplified), with
+the current lines. It is the Python demo
+:file:`interface/tests/python/demo_thermo_elasticity_electrical_coupling.py` with a lower
+heat transfer coefficient, rendered with VTK by :file:`doc/sphinx/make_home_image.py`.
+
+.. |im-plate| image:: images/coupled_plate_small.*
+.. _im-plate: ../_static/coupled_plate.png
+
+.. centered:: |im-plate|_
 
 
 Stokes equation
