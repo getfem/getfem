@@ -244,3 +244,20 @@ The main changes are:
 
    * K, J and B of affine elements in dimension 2 and 3 computed at once
      (assembly of the P1 Laplacian about 10 % faster).
+
+   * GWFL: factored test functions (method taken from GetFEM-rs). In a
+     matrix term, the test functions of each variable are replaced by a
+     fixed-size stand-in (the identity on the components of the values,
+     gradients and Hessians), so that the term gives at each integration
+     point a small matrix A of coefficients, and the element matrix is
+     the sum over the points of Z1 A Z2^T, with Z the base function values
+     and derivatives, computed by one matrix product per element. When A
+     is a sum of scalars times constants, its zero entries and blocks are
+     skipped. Used for the terms of vector fields where a tensor with test
+     functions is multiplied by a tensor of data (tangent matrices of
+     nonlinear elasticity) on elements with at least three times more
+     test functions than the stand-in: 1.15 to 1.4 times faster on Q2
+     and 20-node hexahedra, 1.1 to 1.4 times faster for hyperelastic
+     terms on P2 tetrahedra. The environment variable ``GETFEM_FACTOR``
+     set to ``0`` disables it, set to ``all`` uses it for all the matrix
+     terms where it applies (for tests).

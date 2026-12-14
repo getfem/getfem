@@ -6669,6 +6669,215 @@ namespace getfem {
         nbpt(nbpt_), ipt(ipt_), q10(q10_) {}
   };
 
+  // Factored test functions (from GetFEM-rs). In a matrix term, the test
+  // functions of a variable are replaced by a fixed-size stand-in: a
+  // constant, the identity on its part (value, gradient or Hessian) of the
+  // index s. The compiled term gives at each point the coefficients
+  // A(s1, s2), and the element matrix is the sum over the points of
+  // Z1 A Z2^T, with Z the values, gradients and Hessians of the base
+  // functions. For a component c = k td + a (copy k, component a of the
+  // base) and the derivative m of a part, s = c + q (r0 + m).
+  struct ga_factored_side {
+    const mesh_fem *mf = nullptr;
+    size_type q = 1, N = 1, S = 0;
+    // Parts: value, gradient, Hessian (r0: first column, Z: the base)
+    bool used[3] = {false, false, false};
+    size_type r0[3] = {0, 0, 0};
+    const base_tensor *Z[3] = {nullptr, nullptr, nullptr};
+    // For the current element: the columns of Z (part, offset, s of copy 0)
+    struct column { size_type der, off, s; };
+    std::vector<column> cols;
+    size_type nb = 0, td = 1, nv = 1;
+
+    static size_type nb_der(size_type der, size_type N)
+    { return der == 0 ? 1 : (der == 1 ? N : N*N); }
+
+    void add_part(size_type der) {
+      used[der] = true;
+      S = 0;
+      for (size_type d = 0; d < 3; ++d)
+        if (used[d]) { r0[d] = S/q; S += q*nb_der(d, N); }
+    }
+
+    void plan() {
+      cols.resize(0);
+      for (size_type d = 0; d < 3; ++d)
+        if (used[d]) {
+          nb = Z[d]->sizes()[0]; td = Z[d]->sizes()[1];
+          for (size_type m = 0; m < nb_der(d, N); ++m)
+            for (size_type a = 0; a < td; ++a)
+              cols.push_back(column{d, nb*(a + td*m), a + q*(r0[d] + m)});
+        }
+      nv = q / td;
+    }
+
+    const scalar_type *col(size_type c) const
+    { return Z[cols[c].der]->data() + cols[c].off; }
+
+    // The columns of Z (nb x cols.size()): in place if contiguous
+    const scalar_type *packed(base_vector &buf) const {
+      bool contiguous = true;
+      for (size_type c = 0; c < cols.size(); ++c)
+        contiguous = contiguous && cols[c].der == cols[0].der
+                     && cols[c].off == nb*c;
+      if (contiguous) return col(0);
+      buf.resize(nb*cols.size());
+      for (size_type c = 0; c < cols.size(); ++c)
+        std::copy_n(col(c), nb, &buf[nb*c]);
+      return &buf[0];
+    }
+  };
+
+  struct ga_instruction_factored_matrix_assembly : public ga_instruction {
+    ga_factored_side side[2];
+    // pasm10: assembly of format 10 (scalar block only), or null
+    std::shared_ptr<ga_instruction_matrix_assembly_base> pasm, pasm10, pa;
+    base_tensor dims; // sizes of the element matrix, for pasm
+    const base_tensor &A;
+    const scalar_type &alpha1, &alpha2, &coeff;
+    const size_type &nbpt, &ipt;
+    // A as a sum of scalars times these constant tensors (none: unknown)
+    std::vector<const base_tensor *> leaves;
+    // Known structure: per (k2, c2) the possibly nonzero entries of A
+    // (c1, k1, index), the nonzero blocks (k1, k2), or a block diagonal A
+    // with equal blocks (format 10)
+    struct entry { size_type c1, k1, ia; };
+    std::vector<std::vector<entry>> ents;
+    std::vector<bool> blk;
+    bool opt10 = false;
+    size_type td_planned[2] = {0, 0};
+    // per copy k2 of the second variable, W = Z1 A (rows i1 + nb1 k1) and
+    // the columns of Z2, for the points stored
+    base_vector sw, sz, z1, at, tmp;
+    static constexpr size_type stash_points = 128;
+
+    void plan_structure() {
+      const ga_factored_side &s1 = side[0], &s2 = side[1];
+      size_type nv1 = s1.nv, nv2 = s2.nv;
+      size_type nc1 = s1.cols.size(), nc2 = s2.cols.size();
+      td_planned[0] = s1.td; td_planned[1] = s2.td;
+      auto index = [&](size_type k1, size_type c1, size_type k2, size_type c2)
+      { return k1*s1.td + s1.cols[c1].s + s1.S*(k2*s2.td + s2.cols[c2].s); };
+      auto nonzero = [&](size_type i) {
+        for (const base_tensor *l : leaves) if ((*l)[i] != 0.) return true;
+        return false;
+      };
+      ents.assign(nv2*nc2, std::vector<entry>());
+      blk.assign(nv1*nv2, false);
+      opt10 = (pasm10 != nullptr);
+      for (size_type k2 = 0; k2 < nv2; ++k2)
+        for (size_type c2 = 0; c2 < nc2; ++c2)
+          for (size_type k1 = 0; k1 < nv1; ++k1)
+            for (size_type c1 = 0; c1 < nc1; ++c1) {
+              size_type i = index(k1, c1, k2, c2), i0 = index(0, c1, 0, c2);
+              if (opt10)
+                for (const base_tensor *l : leaves)
+                  if ((*l)[i] != (k1 == k2 ? (*l)[i0] : 0.)) opt10 = false;
+              if (!nonzero(i)) continue;
+              ents[k2*nc2 + c2].push_back(entry{c1, k1, i});
+              blk[k1 + nv1*k2] = true;
+            }
+    }
+
+    virtual int exec() {
+      GA_DEBUG_INFO("Instruction: factored matrix assembly");
+      ga_factored_side &s1 = side[0], &s2 = side[1];
+      if (ipt == 0) {
+        s1.plan(); s2.plan();
+        if (leaves.size()
+            && (s1.td != td_planned[0] || s2.td != td_planned[1]))
+          plan_structure();
+        pa = opt10 ? pasm10 : pasm;
+        size_type nd1 = s1.nb*s1.nv, nd2 = s2.nb*s2.nv;
+        if (dims.sizes().size() != 2 || dims.sizes()[0] != nd1
+            || dims.sizes()[1] != nd2)
+          dims.adjust_sizes(bgeot::multi_index(nd1, nd2));
+        pa->elem.assign(opt10 ? s1.nb*s2.nb : nd1*nd2, scalar_type(0));
+      }
+      base_vector &elem = pa->elem;
+      const size_type nb1 = s1.nb, nb2 = s2.nb;
+      const size_type nv1 = opt10 ? 1 : s1.nv, nv2 = opt10 ? 1 : s2.nv;
+      const size_type nd1 = nb1*nv1;
+      const size_type nc1 = s1.cols.size(), nc2 = s2.cols.size();
+      size_type start = ipt - ipt % stash_points;
+      size_type np = std::min(stash_points, nbpt - start), ip = ipt - start;
+      size_type K = nc2*np;
+      sw.resize(nd1*K*nv2); sz.resize(nb2*K);
+
+      // W_k2(i1 + nb1 k1, c2) = c sum_c1 Z1(i1, c1) A(s(k1, c1), s(k2, c2))
+      const scalar_type c = coeff*alpha1*alpha2;
+      if (leaves.size()) { // from the nonzero entries
+        for (size_type k2 = 0; k2 < nv2; ++k2)
+          for (size_type c2 = 0; c2 < nc2; ++c2) {
+            scalar_type *w = &sw[nd1*(K*k2 + c2 + nc2*ip)];
+            std::fill(w, w + nd1, scalar_type(0));
+            for (const entry &e : ents[k2*nc2 + c2]) {
+              if (opt10 && e.k1) continue;
+              const scalar_type x = c * A[e.ia], *z = s1.col(e.c1);
+              scalar_type *wk = w + nb1*e.k1;
+              for (size_type i1 = 0; i1 < nb1; ++i1) wk[i1] += x * z[i1];
+            }
+          }
+      } else { // At(c1, k1 + nv1 c2) = c A(s(k1, c1), s(k2, c2)), Z1 At
+        const size_type nw = nv1*nc2;
+        at.resize(nc1*nw);
+        const scalar_type *pz1 = s1.packed(z1);
+        for (size_type k2 = 0; k2 < nv2; ++k2) {
+          auto it = at.begin();
+          for (size_type c2 = 0; c2 < nc2; ++c2) {
+            const scalar_type *Ac = A.data()
+              + s1.S * (k2*s2.td + s2.cols[c2].s);
+            for (size_type k1 = 0; k1 < nv1; ++k1)
+              for (size_type c1 = 0; c1 < nc1; ++c1)
+                *it++ = c * Ac[k1*s1.td + s1.cols[c1].s];
+          }
+          ga_gemm(false, nb1, nw, nc1, pz1, nb1, &at[0], nc1,
+                  &sw[nd1*(K*k2 + nc2*ip)], nb1);
+        }
+      }
+      for (size_type c2 = 0; c2 < nc2; ++c2)
+        std::copy_n(s2.col(c2), nb2, &sz[nb2*(c2 + nc2*ip)]);
+
+      // el(i1 nv1 + k1, i2 nv2 + k2) += (W_k2 Z2^T)(i1 + nb1 k1, i2), by
+      // its nonzero blocks (k1, k2)
+      if (ip + 1 == np)
+        for (size_type k2 = 0; k2 < nv2; ++k2) {
+          const scalar_type *w = &sw[nd1*K*k2];
+          if (nv1 == 1) {
+            if (leaves.empty() || blk[nv1*k2] || opt10)
+              ga_gemm(true, nd1, nb2, K, w, nd1, &sz[0], nb2,
+                      &elem[nd1*k2], nd1*nv2, true);
+            continue;
+          }
+          bool all = true;
+          for (size_type k1 = 0; k1 < nv1 && leaves.size(); ++k1)
+            all = all && blk[k1 + nv1*k2];
+          tmp.assign(nd1*nb2, scalar_type(0));
+          if (all)
+            ga_gemm(true, nd1, nb2, K, w, nd1, &sz[0], nb2, &tmp[0], nd1);
+          else
+            for (size_type k1 = 0; k1 < nv1; ++k1)
+              if (blk[k1 + nv1*k2])
+                ga_gemm(true, nb1, nb2, K, w + nb1*k1, nd1, &sz[0], nb2,
+                        &tmp[nb1*k1], nd1);
+          for (size_type i2 = 0; i2 < nb2; ++i2) {
+            scalar_type *e = &elem[nd1*(i2*nv2 + k2)];
+            const scalar_type *t = &tmp[nd1*i2];
+            for (size_type k1 = 0; k1 < nv1; ++k1, t += nb1)
+              for (size_type i1 = 0; i1 < nb1; ++i1) e[i1*nv1 + k1] += t[i1];
+          }
+        }
+      if (ipt + 1 == nbpt) pa->finalize();
+      return 0;
+    }
+
+    ga_instruction_factored_matrix_assembly
+    (const base_tensor &A_, const scalar_type &a1, const scalar_type &a2,
+     const scalar_type &coeff_, const size_type &nbpt_, const size_type &ipt_)
+      : A(A_), alpha1(a1), alpha2(a2), coeff(coeff_), nbpt(nbpt_),
+        ipt(ipt_) {}
+  };
+
 
   struct ga_instruction_condensation_sub : public ga_instruction {
     // one such instruction is used for every cluster of intercoupled
@@ -9559,6 +9768,268 @@ namespace getfem {
     return pgai;
   }
 
+  //=========================================================================
+  // Factored test functions: the tree of a matrix term rewritten with the
+  // stand-ins of its test functions (see ga_factored_side)
+  //=========================================================================
+
+  // Collects the leaves with test functions: values, gradients, Hessians
+  // and divergences of the variables of the sides, or zeros.
+  static bool ga_factor_collect(const pga_tree_node pnode,
+                                ga_factored_side side[2],
+                                const std::string name[2],
+                                std::vector<pga_tree_node> &leaves) {
+    size_type tft = pnode->test_function_type;
+    if (tft == 0) return true;
+    if (tft > 3) return false;
+    switch (pnode->node_type) {
+    case GA_NODE_VAL_TEST: case GA_NODE_GRAD_TEST: case GA_NODE_HESS_TEST:
+    case GA_NODE_DIVERG_TEST: {
+      if (tft == 3) return false;
+      ga_factored_side &sd = side[tft-1];
+      if (pnode->name != name[tft-1]) return false;
+      size_type der = (pnode->node_type == GA_NODE_VAL_TEST) ? 0
+                    : (pnode->node_type == GA_NODE_HESS_TEST ? 2 : 1);
+      size_type p = pnode->tensor_proper_size();
+      if (pnode->node_type == GA_NODE_DIVERG_TEST
+          ? (p != 1 || sd.q != sd.N)
+          : p != sd.q * ga_factored_side::nb_der(der, sd.N)) return false;
+      sd.add_part(der);
+      leaves.push_back(pnode);
+      return true;
+    }
+    case GA_NODE_ZERO:
+      leaves.push_back(pnode);
+      return true;
+    case GA_NODE_OP: case GA_NODE_PARAMS: case GA_NODE_C_MATRIX:
+      for (const pga_tree_node &child : pnode->children)
+        if (!ga_factor_collect(child, side, name, leaves)) return false;
+      return true;
+    default:
+      return false;
+    }
+  }
+
+  // Test indices of the nodes of the tree resized to the stand-ins and the
+  // names of the test variables removed (no instruction adapting the test
+  // indices to the element), or restored
+  static void ga_factor_set_tests(const pga_tree_node pnode,
+                                  const ga_factored_side side[2],
+                                  const std::string name[2], bool restore) {
+    size_type tft = pnode->test_function_type;
+    if (tft == 0 || tft > 3) return;
+    for (const pga_tree_node &child : pnode->children)
+      ga_factor_set_tests(child, side, name, restore);
+    pnode->name_test1 = (restore && (tft & 1)) ? name[0] : "";
+    pnode->name_test2 = (restore && (tft & 2)) ? name[1] : "";
+    if (restore || pnode->node_type == GA_NODE_CONSTANT) return;
+    bgeot::multi_index mi = pnode->t.sizes();
+    if (tft == 3) { mi[0] = side[0].S; mi[1] = side[1].S; }
+    else mi[0] = side[tft-1].S;
+    pnode->t.adjust_sizes(mi);
+    if (pnode->node_type == GA_NODE_ZERO)
+      gmm::clear(pnode->tensor().as_vector());
+  }
+
+  // The test function leaves replaced by their stand-ins
+  static void ga_factor_stand_ins(const std::vector<pga_tree_node> &leaves,
+                                  const ga_factored_side side[2]) {
+    for (const pga_tree_node &pnode : leaves) {
+      if (pnode->node_type == GA_NODE_ZERO) continue;
+      const ga_factored_side &sd = side[pnode->test_function_type-1];
+      bool div = (pnode->node_type == GA_NODE_DIVERG_TEST);
+      size_type der = (pnode->node_type == GA_NODE_VAL_TEST) ? 0
+                    : (pnode->node_type == GA_NODE_HESS_TEST ? 2 : 1);
+      size_type off = sd.q * sd.r0[der], S = sd.S;
+      bgeot::multi_index mi = pnode->t.sizes();
+      mi[0] = S;
+      pnode->t.adjust_sizes(mi);
+      base_tensor &t = pnode->tensor();
+      gmm::clear(t.as_vector());
+      if (div) // the trace of the gradient part
+        for (size_type c = 0; c < sd.q; ++c) t[off + c + sd.q*c] = 1.;
+      else
+        for (size_type j = 0; j < t.size()/S; ++j) t[off + j + S*j] = 1.;
+      pnode->node_type = GA_NODE_CONSTANT;
+    }
+  }
+
+  // Subtree computed from constants only (the stand-ins included)
+  static bool ga_factor_constant(const pga_tree_node pnode) {
+    switch (pnode->node_type) {
+    case GA_NODE_CONSTANT: case GA_NODE_ZERO: return true;
+    case GA_NODE_OP: case GA_NODE_PARAMS: case GA_NODE_C_MATRIX:
+      for (const pga_tree_node &child : pnode->children)
+        if (!ga_factor_constant(child)) return false;
+      return true;
+    case GA_NODE_PREDEF_FUNC: case GA_NODE_OPERATOR: case GA_NODE_RESHAPE:
+    case GA_NODE_SWAP_IND: case GA_NODE_IND_MOVE_LAST: case GA_NODE_CONTRACT:
+    case GA_NODE_ALLINDICES: case GA_NODE_CROSS_PRODUCT:
+      return pnode->children.empty();
+    default: return false;
+    }
+  }
+
+  // The structure of A if it is a sum of scalars times constant terms:
+  // these terms, otherwise none
+  static void ga_factor_structure(const pga_tree_node root,
+                                  std::vector<pga_tree_node> &terms) {
+    terms.resize(0);
+    ga_fused_decomposition d;
+    if (!ga_fused_decompose(root, ga_fused_decomposition::term(), d)) return;
+    for (const ga_fused_decomposition::term &t : d.terms) {
+      if (!ga_factor_constant(t.leaf)) { terms.resize(0); return; }
+      terms.push_back(t.leaf);
+    }
+  }
+
+  // A scalar times a constant, or a sum of such terms
+  static bool ga_factor_scaled_constant(const pga_tree_node pnode) {
+    if (ga_factor_constant(pnode)) return true;
+    if (pnode->node_type != GA_NODE_OP) return false;
+    const pga_tree_node c0 = pnode->children[0];
+    const pga_tree_node c1 = pnode->children.size() > 1
+                           ? pnode->children[1] : nullptr;
+    switch (pnode->op_type) {
+    case GA_PLUS: case GA_MINUS:
+      return ga_factor_scaled_constant(c0) && ga_factor_scaled_constant(c1);
+    case GA_UNARY_MINUS:
+      return ga_factor_scaled_constant(c0);
+    case GA_MULT:
+      return (ga_is_scalar_factor(c0) && ga_factor_scaled_constant(c1))
+          || (ga_is_scalar_factor(c1) && ga_factor_scaled_constant(c0));
+    case GA_DIV:
+      return ga_is_scalar_factor(c1) && ga_factor_scaled_constant(c0);
+    default: return false;
+    }
+  }
+
+  // Whether a tensor with test functions is multiplied by a tensor of
+  // data (not a scalar times a constant): the products that the stand-ins
+  // make cheaper
+  static bool ga_factor_data_product(const pga_tree_node pnode) {
+    if (pnode->test_function_type == 0) return false;
+    if (pnode->node_type == GA_NODE_OP && pnode->children.size() == 2) {
+      for (size_type i = 0; i < 2; ++i) {
+        const pga_tree_node c = pnode->children[i];
+        const pga_tree_node o = pnode->children[1-i];
+        if (o->test_function_type && c->test_function_type == 0
+            && c->tensor().size() > 1 && !ga_factor_scaled_constant(c))
+          return true;
+      }
+    }
+    for (const pga_tree_node &child : pnode->children)
+      if (ga_factor_data_product(child)) return true;
+    return false;
+  }
+
+  // GETFEM_FACTOR: 0 never, all always, otherwise when worth it
+  static int ga_factor_mode() {
+    static const int mode = [] {
+      const char *e = getenv("GETFEM_FACTOR");
+      std::string m = e ? e : "";
+      return (m == "0") ? 0 : (m == "all" ? 2 : 1);
+    }();
+    return mode;
+  }
+
+  // Number of test functions of a variable on an element (the first one)
+  static size_type ga_factor_nb_tests(const mesh_fem &mf) {
+    if (mf.convex_index().card() == 0) return 0;
+    size_type cv = mf.convex_index().first_true();
+    pfem pf = mf.fem_of_element(cv);
+    return pf ? pf->nb_dof(cv) * (mf.get_qdim() / pf->target_dim()) : 0;
+  }
+
+  // Rewrites the tree of a matrix term for the factored assembly if
+  // possible: two variables of simple finite element methods, test
+  // functions only through their values, gradients, Hessians, divergences.
+  static bool ga_factor_tree(ga_tree &tree, const ga_workspace &workspace,
+                             ga_factored_side side[2], std::string name[2],
+                             std::vector<pga_tree_node> &terms) {
+    pga_tree_node root = tree.root;
+    int mode = ga_factor_mode();
+    if (!mode || !root || root->test_function_type != 3
+        || root->tensor_proper_size() != 1 || tree.secondary_domain.size()
+        || root->interpolate_name_test1.size()
+        || root->interpolate_name_test2.size()) return false;
+    name[0] = root->name_test1; name[1] = root->name_test2;
+    for (size_type k = 0; k < 2; ++k) {
+      if (name[k].empty() || workspace.variable_group_exists(name[k])
+          || workspace.is_internal_variable(name[k])) return false;
+      const mesh_fem *mf = workspace.associated_mf(name[k]);
+      if (!mf || mf->is_reduced()) return false;
+      side[k] = ga_factored_side();
+      side[k].mf = mf;
+      side[k].q = mf->get_qdim();
+      side[k].N = mf->linked_mesh().dim();
+    }
+    if (mode == 1 && !ga_factor_data_product(root)) return false;
+    std::vector<pga_tree_node> leaves;
+    if (!ga_factor_collect(root, side, name, leaves)
+        || !side[0].S || !side[1].S) return false;
+    // a vector field, test functions reduced at least by 3
+    if (mode == 1) {
+      if (side[0].q == 1 && side[1].q == 1) return false;
+      for (size_type k = 0; k < 2; ++k)
+        if (ga_factor_nb_tests(*(side[k].mf)) < 3*side[k].S) return false;
+    }
+    ga_factor_stand_ins(leaves, side);
+    ga_factor_set_tests(root, side, name, false);
+    ga_factor_structure(root, terms);
+    return true;
+  }
+
+  // Instructions computing the bases used by a factored side
+  static void ga_factor_bases(ga_factored_side &sd, ga_instruction_set &gis,
+                              ga_instruction_set::region_mim_instructions &rmi,
+                              ga_if_hierarchy &if_hierarchy) {
+    const mesh_fem *mf = sd.mf;
+    pga_instruction pgai;
+    if (mf->is_uniform()) {
+      if (rmi.pfps.count(mf) == 0) {
+        rmi.pfps[mf] = 0;
+        pgai = std::make_shared<ga_instruction_update_pfp>
+          (*mf, rmi.pfps[mf], gis.ctx, gis.fp_pool);
+        rmi.begin_instructions.push_back(std::move(pgai));
+      }
+    } else if (rmi.pfps.count(mf) == 0 ||
+               !if_hierarchy.is_compatible(rmi.pfp_hierarchy[mf])) {
+      rmi.pfp_hierarchy[mf].push_back(if_hierarchy);
+      rmi.pfps[mf] = 0;
+      pgai = std::make_shared<ga_instruction_update_pfp>
+        (*mf, rmi.pfps[mf], gis.ctx, gis.fp_pool);
+      rmi.instructions.push_back(std::move(pgai));
+    }
+    if (sd.used[0]) {
+      if (rmi.base.count(mf) == 0 ||
+          !if_hierarchy.is_compatible(rmi.base_hierarchy[mf])) {
+        rmi.base_hierarchy[mf].push_back(if_hierarchy);
+        rmi.instructions.push_back(std::make_shared<ga_instruction_val_base>
+                                   (rmi.base[mf], gis.ctx, *mf, rmi.pfps[mf]));
+      }
+      sd.Z[0] = &(rmi.base[mf]);
+    }
+    if (sd.used[1]) {
+      if (rmi.grad.count(mf) == 0 ||
+          !if_hierarchy.is_compatible(rmi.grad_hierarchy[mf])) {
+        rmi.grad_hierarchy[mf].push_back(if_hierarchy);
+        rmi.instructions.push_back(std::make_shared<ga_instruction_grad_base>
+                                   (rmi.grad[mf], gis.ctx, *mf, rmi.pfps[mf]));
+      }
+      sd.Z[1] = &(rmi.grad[mf]);
+    }
+    if (sd.used[2]) {
+      if (rmi.hess.count(mf) == 0 ||
+          !if_hierarchy.is_compatible(rmi.hess_hierarchy[mf])) {
+        rmi.hess_hierarchy[mf].push_back(if_hierarchy);
+        rmi.instructions.push_back(std::make_shared<ga_instruction_hess_base>
+                                   (rmi.hess[mf], gis.ctx, *mf, rmi.pfps[mf]));
+      }
+      sd.Z[2] = &(rmi.hess[mf]);
+    }
+  }
+
   void ga_compile(ga_workspace &workspace,
                   ga_instruction_set &gis, size_type order, bool condensation) {
     gis.transformations.clear();
@@ -9684,6 +10155,12 @@ namespace getfem {
                             true, false);
           ga_push_contractions(trees.back(), workspace, td.mim->linked_mesh(),
                             ref_elt_dim_of_mesh(td.mim->linked_mesh(),*(td.rg)));
+          ga_factored_side fside[2];
+          std::string fname[2];
+          std::vector<pga_tree_node> fterms;
+          bool factored = (phase == ga_workspace::ASSEMBLY && order == 2
+                           && ga_factor_tree(trees.back(), workspace, fside,
+                                             fname, fterms));
           pga_tree_node root = trees.back().root;
           if (root) {
             // Compile tree
@@ -9700,6 +10177,11 @@ namespace getfem {
             ga_compile_interpolate_trans(root, workspace, gis, rmi, *(td.m));
             ga_compile_node(root, workspace, gis, rmi, *(td.m), false,
                             rmi.current_hierarchy);
+            if (factored) {
+              ga_factor_set_tests(root, fside, fname, true);
+              for (ga_factored_side &sd : fside)
+                ga_factor_bases(sd, gis, rmi, rmi.current_hierarchy);
+            }
             // cout << "compilation finished "; ga_print_node(root, cout);
             // cout << endl;
 
@@ -9854,7 +10336,44 @@ namespace getfem {
                     &alpha1 = workspace.factor_of_variable(root->name_test1),
                     &alpha2 = workspace.factor_of_variable(root->name_test2);
                   std::shared_ptr<ga_instruction_matrix_assembly_base> pasm;
-                  if (mf1->get_qdim() == 1 && mf2->get_qdim() == 1)
+                  if (factored) {
+                    auto pfa = std::make_shared
+                      <ga_instruction_factored_matrix_assembly>
+                      (root->tensor(), alpha1, alpha2, gis.coeff, gis.nbpt,
+                       gis.ipt);
+                    pfa->side[0] = fside[0]; pfa->side[1] = fside[1];
+                    if (mf1->get_qdim() == 1 && mf2->get_qdim() == 1)
+                      pfa->pasm = std::make_shared
+                        <ga_instruction_matrix_assembly_standard_scalar>
+                        (pfa->dims, Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                         alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                    else
+                      pfa->pasm = std::make_shared
+                        <ga_instruction_matrix_assembly_standard_vector>
+                        (pfa->dims, Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                         alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                    pfa->pasm->pcache = workspace.assembled_matrix_cache();
+                    for (const pga_tree_node &pt : fterms)
+                      pfa->leaves.push_back(&(pt->tensor()));
+                    size_type q = mf1->get_qdim();
+                    if (fterms.size() && (q == 2 || q == 3)
+                        && mf2->get_qdim() == q
+                        && mf1->is_uniformly_vectorized()
+                        && mf2->is_uniformly_vectorized()) {
+                      if (q == 2)
+                        pfa->pasm10 = std::make_shared
+                       <ga_instruction_matrix_assembly_standard_vector_opt10<2>>
+                       (pfa->dims, Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                      else
+                        pfa->pasm10 = std::make_shared
+                       <ga_instruction_matrix_assembly_standard_vector_opt10<3>>
+                       (pfa->dims, Krr, ctx1, ctx2, I1, I2, mf1, mf2,
+                        alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
+                      pfa->pasm10->pcache = workspace.assembled_matrix_cache();
+                    }
+                    pgai = pfa;
+                  } else if (mf1->get_qdim() == 1 && mf2->get_qdim() == 1)
                     pasm = std::make_shared
                       <ga_instruction_matrix_assembly_standard_scalar>
                       (root->tensor(), Krr, ctx1, ctx2, I1, I2, mf1, mf2,
