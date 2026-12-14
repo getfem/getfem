@@ -59,7 +59,7 @@ the holes, the resistivity depends on the temperature, and the thermal expansion
 the plate. Below is the temperature on the deformed plate (displacement amplified), with
 the current lines. It is the Python demo
 :file:`interface/tests/python/demo_thermo_elasticity_electrical_coupling.py` with a lower
-heat transfer coefficient, rendered with VTK by :file:`doc/sphinx/make_home_image.py`.
+heat transfer coefficient, rendered with VTK by :file:`doc/sphinx/make_images.py`.
 
 .. |im-plate| image:: images/coupled_plate_small.*
 .. _im-plate: ../_static/coupled_plate.png

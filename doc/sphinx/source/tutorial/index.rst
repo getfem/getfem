@@ -36,5 +36,5 @@ interface.
 
 .. image:: images/thumb_wheel.png
    :target: wheel.html
-   :scale: 60
+   :width: 360px
    :alt: Von Mises stress in a wheel in contact with a deformable foundation
