@@ -24,6 +24,7 @@ with each interface.
 
 .. image:: images/thumb_thermo.png
    :target: thermo_coupling.html
+   :width: 600px
    :alt: Temperature in a plate with three holes heated by Joule effect
 
 Wheel in contact
