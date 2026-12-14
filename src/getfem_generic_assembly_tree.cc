@@ -560,8 +560,8 @@ namespace getfem {
           pnode1->t.sizes().size() != pnode2->t.sizes().size()) return false;
       for (size_type i = 0; i < pnode1->t.sizes().size(); ++i)
         if (pnode1->t.sizes()[i] != pnode2->t.sizes()[i]) return false;
-      for (size_type i = 0; i < pnode1->tensor().size(); ++i)
-        if (gmm::abs(pnode1->tensor()[i] - pnode2->tensor()[i]) > 1E-25)
+      for (size_type i = 0; i < pnode1->tensor().size(); ++i) // (NaN: unequal)
+        if (!(gmm::abs(pnode1->tensor()[i] - pnode2->tensor()[i]) <= 1E-25))
           return false;
       break;
     case GA_NODE_C_MATRIX:
