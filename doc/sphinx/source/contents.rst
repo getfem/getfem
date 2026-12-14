@@ -16,7 +16,6 @@
    install/index.rst
 
    whatsnew/index.rst
-   documenting/index.rst
    screenshots/shots.rst
    about_getfem.rst
 

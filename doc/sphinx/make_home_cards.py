@@ -5,20 +5,8 @@ from PIL import Image
 W, H = 160, 120
 # card: (source, crop box in fractions (x0, y0, x1, y1) or None = centered square)
 cards = {
-  'what':        ('project/images/getfem_structure.png', (0.0, 0.0, 1.0, 0.62)),
-  'tutorial':    ('tutorial/images/wheel.png', None),
-  'userdoc':     ('.static/cuve_3D_streamlines.png', None),
-  'python':      ('python/images/tripod.png', (0.0, 0.0, 0.5, 1.0)),
   'lab':         ('lab/images/results.png', (0.0, 0.0, 0.45, 0.45)),
-  'matlab':      ('screenshots/images/helm_k7_P10_gt6.png', (0.1, 0.05, 0.85, 0.95)),
-  'scilab':      ('screenshots/images/shape4.png', None),
-  'reference':   ('.static/gear.png', None),
-  'screenshots': ('.static/tripodvonmiseswithmesh.png', None),
-  'whatsnew':    ('screenshots/images/pneu_Q2_vonmises_small.png', None),
-  'gmm':         ('.static/gmmlogo.png', (0.0, 0.0, 0.6, 1.0)),
-  'project':     ('screenshots/images/fissure_3d_de_traviole.png', None),
-  'documenting': ('userdoc/images/getfemusertransition.png', None),
-  'download':    ('.static/icon.png', None),
+  'screenshots': ('.static/coupled_plate.png', (0.1, 0.25, 0.75, 0.8)),
 }
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'source'))
 out = '.static/cards'
@@ -32,4 +20,18 @@ for name, (src, box) in cards.items():
     cw, ch = min(w, h*W//H), min(h, w*H//W)
     im = im.crop(((w-cw)//2, (h-ch)//2, (w-cw)//2 + cw, (h-ch)//2 + ch))
     im = im.resize((W, H), Image.LANCZOS)
+    im.save(f'{out}/{name}.png', optimize=True)
+
+
+# Cards of the languages and tools: a short label, on the navy of the site
+from PIL import ImageDraw, ImageFont
+for name, label in (('userdoc', 'C++'), ('reference', '.h'), ('gmm', 'gmm'),
+                    ('python', '.py'), ('matlab', '.m'), ('scilab', '.sce'),
+                    ('project', 'git')):
+    im = Image.new('RGB', (W, H), '#16324f')
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, H - 10, W, H), fill='#1f6f78')
+    size = min(56, int(0.8*W/(0.6*len(label))))    # as large as it fits
+    font = ImageFont.truetype('DejaVuSansMono-Bold.ttf', size)
+    d.text((W//2, (H - 10)//2), label, font=font, fill='white', anchor='mm')
     im.save(f'{out}/{name}.png', optimize=True)

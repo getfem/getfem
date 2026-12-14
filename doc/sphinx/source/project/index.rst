@@ -12,6 +12,7 @@ Description of the Project
 
    intro
    contribute
+   ../documenting/index
    femdesc
    libdesc
 

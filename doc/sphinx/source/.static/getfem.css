@@ -573,6 +573,22 @@ div.body .gf-section h2 {
     gap: 16px;
 }
 
+.gf-doc-row .gf-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 860px) {
+    .gf-doc-row .gf-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
+.gf-doc-row + .gf-doc-row { margin-top: 22px; }
+
+div.body .gf-doc-row h3 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--gf-muted);
+}
+
 .gf-card {
     display: flex;
     align-items: flex-start;
