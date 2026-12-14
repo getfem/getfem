@@ -582,10 +582,10 @@ namespace getfem {
     const size_type WATCHDOG = 1, WATCHDOG_SPAN = 10;
     // full Newton: from the checkpoint without decrease, a step of
     // FORCED_STEP taken anyway (off a kink of a nonsmooth residual: the
-    // contact), at most MAX_FORCED times without a decrease
+    // contact), at most MAX_FORCED times
     const scalar_type FORCED_STEP = 1e-3;
     const size_type MAX_FORCED = 3;
-    // damped methods: abandoned when |R|_D is not halved in this many steps
+    // all the methods: abandoned when |R|_D is not halved in this many steps
     const size_type STALL_WINDOW = 20;
     // all the methods: abandoned after CRAWL_STEPS steps in a row below
     // CRAWL_STEP decreasing |R|_D by less than CRAWL_GAIN (a damping going
@@ -803,7 +803,7 @@ namespace getfem {
       // decreases (an overshooting step, corrected by the next one, as at a
       // change of contact status, is kept; a diverging one is not), or a
       // small step anyway (FORCED_STEP, MAX_FORCED); abandoned when it
-      // crawls. A step that does not halve |R|_D is accepted
+      // crawls or |R|_D is not halved in STALL_WINDOW steps. A step that does not halve |R|_D is accepted
       // when only |R|_D fails and it is at the rounding floor, not above the
       // start.
       end_type full_newton() {
@@ -813,7 +813,9 @@ namespace getfem {
         scalar_type start_bound
           = std::max(prev, FLOOR * std::numeric_limits<scalar_type>::epsilon() * rounding_scale());
         size_type ups = 0, span = 0;    // increases in a row, steps above
-        size_type nforced = 0;          // forced steps since a decrease
+        size_type nforced = 0;          // forced steps
+        scalar_type best = prev;        // |R|_D halved at step best_k
+        size_type best_k = iters;
         bool back = false;
         size_type e0 = evaluations, s0 = linear_solves;
         for (;;) {
@@ -877,13 +879,20 @@ namespace getfem {
           }
           if (back || nd <= (1. - 1e-4) * fc) {  // a new checkpoint
             gmm::copy(x, xc); fc = nd; ups = span = 0;
-            nforced = forced ? nforced + 1 : 0;
+            if (forced) ++nforced;
           } else {
             ups = (nd > prev) ? ups + 1 : 0;
             ++span;
           }
           back = ups > WATCHDOG || span > WATCHDOG_SPAN;
           if (crawling(alpha, prev, nd)) return ABANDONED;
+          if (nd < 0.5 * best || forced)   // (a forced step: a new start)
+            { best = nd; best_k = iters; }
+          if (iters - best_k >= STALL_WINDOW) {
+            why = "the scaled residual not halved in "
+              + std::to_string(STALL_WINDOW) + " steps";
+            return ABANDONED;
+          }
           prev = nd;
         }
       }

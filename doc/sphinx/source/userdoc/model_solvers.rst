@@ -105,8 +105,8 @@ values (``opt.methods``):
   status, for instance) is kept, a diverging one is not. When no step from
   the checkpoint decreases :math:`\|R\|_D`, on a kink of a nonsmooth
   residual (a contact condition from a state exactly at the limit), a step
-  of :math:`10^{-3}` is taken anyway, at most 3 times without a decrease;
-  abandoned when none decreases it then;
+  of :math:`10^{-3}` is taken anyway, at most 3 times; abandoned when none
+  decreases it then, or when :math:`\|R\|_D` is not halved in 20 steps;
 - NLEQ-ERR, the error oriented global Newton method of Deuflhard
   ([Deuflhard2004]_, chapter 3): the damping factor is predicted and corrected
   from the simplified Newton correction :math:`J_k^{-1}R(u_k + \lambda
