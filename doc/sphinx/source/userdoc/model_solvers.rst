@@ -190,6 +190,8 @@ linear solves in the step::
 methods tried. In the interfaces, the option ``'history'`` adds a fourth
 output, an array of one row per step with these eight columns (the
 method: 0 for Newton with a line search, 1 with step control, 2 for full
-Newton steps, 3 for NLEQ-ERR, 4 for NLEQ-RES)::
+Newton steps, 3 for NLEQ-ERR, 4 for NLEQ-RES):
+
+.. code-block:: python
 
   nit, converged, info, history = md.solve('rtol', 1e-10, 'history')
