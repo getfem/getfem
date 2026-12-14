@@ -46,11 +46,14 @@ The cases:
 Usage:
   python newton_robustness.py [--quick] [--cases ring,torsion]
                               [--options "lsearch,simplest,alpha min,0.15"]
-                              [--update]
+                              [--substeps 6] [--update]
   --quick    the cases atan, cubic, obstacle and torsion only (also when the
              environment variable NEWTON_ROBUSTNESS_QUICK is set: make check)
   --options  options of md.solve, separated by commas (numbers converted),
              for instance to compare another strategy with the reference
+  --substeps a step that does not converge cut into substeps, halved up to
+             this number of times (as the transient solver of GetFEM Lab; the
+             reference is without)
   --update   write the results as the new reference
 """
 import argparse
@@ -311,23 +314,64 @@ QUICK = ('atan', 'cubic', 'obstacle', 'torsion')
 
 # --------------------------------------------------------------------------
 
-def run(name, options):
-    """Solve the case over its load path; stops at the first step that does
-    not converge. Returns {'solves': [per step], 'converged': steps
-    converged, 'steps': steps, 'time': s}."""
+def solve(md, options):
+    """md.solve: (linear solves, converged, message)."""
+    try:
+        out = md.solve('max_iter', MAX_ITER, *options)
+    except RuntimeError as e:               # (a failed linear solve...)
+        out = (0, False, str(e).splitlines()[-1])
+    return int(out[0]), bool(out[1]), out[2] if len(out) > 2 else ''
+
+
+def cut(md, load, after, k, options, halvings):
+    """The load step from k-1 to k in substeps, halved at each failure (at
+    most `halvings` times), doubled again after two successes (as the
+    transient solver of GetFEM Lab). Returns (converged, linear solves,
+    substeps)."""
+    tau, h, level, n, easy, nit = k - 1, 0.5, 1, 0, 0, 0
+    while True:
+        last = tau + h >= k - 1e-9
+        if last:
+            h = k - tau
+        x = md.from_variables().copy()
+        load(tau + h)
+        s, converged, _ = solve(md, options)
+        nit += s
+        if not converged:
+            md.to_variables(x)
+            level, easy = level + 1, 0
+            if level > halvings:
+                return False, nit, n
+            h /= 2
+            continue
+        tau, n, easy = tau + h, n + 1, easy + 1
+        if last:
+            return True, nit, n
+        after(tau)
+        if easy >= 2 and level > 1:
+            h, level, easy = 2 * h, level - 1, 0
+
+
+def run(name, options, halvings=0):
+    """Solve the case over its load path (a step that does not converge cut
+    into substeps, if halvings); stops at the first step that does not
+    converge. Returns {'solves': [per step], 'converged': steps converged,
+    'steps': steps, 'time': s}."""
     md, load, after, steps = CASES[name]()
     t, solves = time.time(), []
     for k in range(steps + 1):
+        x = md.from_variables().copy()
         load(k)
-        try:
-            out = md.solve('max_iter', MAX_ITER, *options)
-        except RuntimeError as e:           # (a failed linear solve...)
-            out = (0, False, str(e).splitlines()[-1])
-        nit, converged = int(out[0]), bool(out[1])
+        nit, converged, message = solve(md, options)
+        if not converged and halvings and k > 0:
+            md.to_variables(x)
+            converged, more, n = cut(md, load, after, k, options, halvings)
+            nit += more
+            message = 'cut into %d substeps' % n if converged else 'not even in substeps'
         solves.append(nit)
         print('  %-8s step %3d: %s %4d linear solves%s'
               % (name, k, 'ok' if converged else 'NO', nit,
-                 ('  ' + out[2]) if len(out) > 2 and out[2] else ''), flush=True)
+                 ('  ' + message) if message else ''), flush=True)
         if not converged:
             break
         after(k)
@@ -352,6 +396,7 @@ def main():
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--cases', default='')
     ap.add_argument('--options', default='')
+    ap.add_argument('--substeps', type=int, default=0)
     ap.add_argument('--update', action='store_true')
     a = ap.parse_args()
     quick = a.quick or 'NEWTON_ROBUSTNESS_QUICK' in os.environ
@@ -360,7 +405,7 @@ def main():
     ref = json.load(open(REF)) if os.path.exists(REF) else {}
     results, regressions = {}, []
     for name in names:
-        r = results[name] = run(name, options)
+        r = results[name] = run(name, options, a.substeps)
         line = '%-8s %3d/%d steps, %5d linear solves, %6.1f s' % (
             name, r['converged'], r['steps'], sum(r['solves']), r['time'])
         if name in ref:
