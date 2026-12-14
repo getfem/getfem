@@ -190,7 +190,7 @@ def test_shape_names_by_dimension():
     the choice of the type; the files keep the types."""
     import json
     from pathlib import Path
-    m = json.loads((Path(__file__).parent.parent / "examples" / "block_with_hole_3d.json").read_text())
+    m = json.loads((Path(__file__).parent.parent / "examples" / "block_with_hole_3d.gflab").read_text())
     root = ("geometries", 0, "source", "shape")
     labels = [label for _, label in E.actions(m, root)]
     assert "Add a box" in labels and "Add a rectangle" not in labels and "Add a ball" in labels

@@ -179,13 +179,17 @@ Models
               | true | false}; the terms of a model sum to zero (a source
               is written "-f*Test_u")
 - conditions: generic ones on a variable, see CONDITIONS
-- solver    : {"type": "auto" | "linear" | "newton", "max_iter", "max_res",
+- solver    : {"type": "auto" | "linear" | "newton", "max_iter" (a cap on the linear solves of
+               Newton's method), "rtol" (its relative tolerance), "max_res" (absolute),
                "linear_solver": "auto" (GetFEM's choice) | LINEAR_SOLVERS}
 - outputs   : integrals {"name", "expr", "selection"}; "vtu": file name of
               the export (variables, module fields, fields), null for none
 - graphics  : saved views of the result fields, {"name", "field", and the
               display settings of GRAPHIC_DEFAULTS: component, warp, scale,
-              isolines, bands, cmap, range, arrows, cut}
+              isolines, bands, cmap, range, arrows, cut, section, font_size (of the
+              color bar labels; the other texts in proportion); "expr": a GWFL
+              expression, the field then computed from the saved states of
+              the results, named by it, and shown in place of "field")
 Global solvers: {"name", "type": "sequence" | "staggered", "steps":
 [steps], "max_iter", "tolerance", "relaxation"}; without any, the models are
 solved in an order compatible with their imports. Several global solvers run
@@ -202,8 +206,11 @@ them at least (parse_step, step_models).
 Transient solver: {"name", "type": "transient", "steps": [model names],
 "time": {"start": 0, "end", "step"}, "coupling": "sequence" | "staggered"
 (then "max_iter", "tolerance", "relaxation": iterations at each time step),
-"save": {"every": n}, "schemes": {"model/variable": scheme}}. The models are
-solved at each time step, in turn. The solver chooses the time scheme of
+"save": {"every": n[, "series": m]}, "schemes": {"model/variable": scheme}, "substeps": n}.
+The models are solved at each time step, in turn. A time step whose
+Newton iterations do not converge is solved again in substeps, halved at
+each failure up to n times (DEFAULT_SUBSTEPS; 0: none; not with an
+explicit scheme), the results still at the time steps. The solver chooses the time scheme of
 each variable which may have a time derivative (that of a module with one,
 MODULE_SPECS[...]["inertia"]: rho*cp*Dot_T*Test_T for the heat), keyed by
 "model name/variable name" (default_scheme if missing): {"type":
@@ -328,6 +335,7 @@ PLOT_AT = {"point": "the value at a point", "integral": "the integral on a selec
 PLOT_POINTS = 101
 MODAL_MAX_MODES = 500
 COUPLINGS = ("sequence", "staggered")         # of the models at each time step
+DEFAULT_SUBSTEPS = 6     # a time step whose Newton fails: halved up to this number of times
 # The time schemes of a variable with a time derivative: first order (Dot_u,
 # the heat), second order (Dot2_u, the elastodynamics); or stationary.
 SCHEMES = {
@@ -390,6 +398,16 @@ def schemes_for(order: int) -> list[str]:
     return ["stationary"] + [k for k, o in SCHEME_ORDER.items() if o in (order, 0)]
 
 
+def variable_schemes(md: dict, u: str) -> list[str]:
+    """The schemes offered to a variable of a model: those of its order,
+    the implicit ones only for a module with a constraint (the pressure of
+    an incompressible flow)."""
+    offered = schemes_for(variable_order(md, u))
+    if any(spec_of(m).get("implicit") and u in dict(inertias(m)) for m in md.get("modules", [])):
+        offered = [s for s in offered if not is_explicit({"type": s})]
+    return offered
+
+
 def scheme_with_defaults(sc: dict) -> dict:
     """A scheme with its missing parameters."""
     out = dict(sc)
@@ -416,12 +434,23 @@ PROPERTIES = {
     "cp": ("specific heat capacity", "J/(kg·K)"),
     "eps_r": ("relative permittivity", "1"),
     "sigma_e": ("electrical conductivity", "S/m"),
+    "mu_r": ("relative permeability", "1"),
+    "B_r": ("remanent flux density", "T"),
+    "mu": ("dynamic viscosity", "Pa·s"),
+    "beta": ("volumetric thermal expansion coefficient", "1/K"),
 }
 
 # Saved views of a result field (models[k].graphics): their display settings;
 # a missing key takes the default value.
 GRAPHIC_DEFAULTS = {"component": None, "warp": True, "scale": None, "isolines": 0, "bands": False,
-                    "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "layers": []}
+                    "cmap": None, "range": None, "arrows": None, "cut": None, "edges": False, "axes": False,
+                    "layers": [], "section": None, "font_size": 12}
+# The section of a 3D field by a plane {"mode", "origin": [x, y, z], "normal": [nx, ny, nz]}: clip
+# (the part behind the plane, the normal pointing to the part removed) or slice (the section only;
+# "count": parallel planes evenly spaced across the domain, the middle one through the origin)
+SECTION_MODES = ("clip", "slice")
+SECTION_COUNT_MAX = 20
+FONT_SIZES = (6, 48)                    # the font sizes of the texts of a graphic: min, max
 # The layers of a graphic, drawn over its field: arrows of a vector field, isolines of a field (a
 # component or the magnitude of a vector); their settings and defaults
 LAYER_TYPES = {"arrows": {"field": None, "count": 24, "scale": 1.0, "color": "black"},
@@ -522,6 +551,68 @@ MODULE_SPECS = {
         "macros": ("E_field", "J_field", "Q_joule"),
         "exports": {"electric_field": ("E_field", VECTOR), "current_density": ("J_field", VECTOR)},
     },
+    # The magnetostatics in 2D (plane): the potential A (the component A_z of the vector potential),
+    # B = curl(A e_z) = (dA/dy, -dA/dx), H = (B - B_r)/(mu_0 mu_r), curl H = J: -div((grad A - B_r^perp)/
+    # (mu_0 mu_r)) = J_z; mu_r may depend on |B| (B_norm: a saturation), B_r a permanent magnet.
+    "magnetostatics": {
+        "label": "Magnetostatics",
+        "dims": (2,),              # (only in 2D)
+        "variables": {"variable": {"name": "A", "kind": SCALAR, "degree": 2,
+                                   "label": "magnetic vector potential"}},
+        "properties": {"mu_r": "relative permeability", "B_r": "remanent flux density"},
+        "property_defaults": {"mu_r": 1.0, "B_r": 0.0},
+        "property_kinds": {"mu_r": SCALAR, "B_r": VECTOR},
+        "options": {},
+        "values": {},
+        "source": SCALAR,
+        "source_label": "J_z (current density, A/m²)",
+        "conditions": {
+            "flux_line": {},
+            "potential": {"value": SCALAR},
+            "surface_current": {"value": SCALAR},
+        },
+        "anchoring": ("flux_line", "potential"),
+        "anchoring_message": "without a flux line or an imposed potential, the potential is only defined up "
+                             "to a constant",
+        "macros": ("B_field", "H_field", "B_norm", "T_maxwell", "mu_0"),
+        "exports": {"magnetic_flux_density": ("B_field", VECTOR), "magnetic_field": ("H_field", VECTOR)},
+    },
+    # The eddy currents in 2D, time harmonic (phasors, e^(i omega t)): the potential A = Ar + i Ai (A_z),
+    # -div(grad A/(mu_0 mu_r)) = J_s + sigma_e E, E = -i omega A + U, U the voltage per unit length of a
+    # conductor (an unknown, fixing its net current; 0 elsewhere). Split in real and imaginary parts.
+    "eddy_currents": {
+        "label": "Eddy currents (time harmonic)",
+        "dims": (2,),
+        "variables": {"variable": {"name": "Ar", "kind": SCALAR, "degree": 2,
+                                   "label": "magnetic vector potential, real part"},
+                      "imaginary": {"name": "Ai", "kind": SCALAR, "degree": 2,
+                                    "label": "magnetic vector potential, imaginary part"}},
+        "properties": {"mu_r": "relative permeability", "sigma_e": "electrical conductivity"},
+        "property_defaults": {"mu_r": 1.0, "sigma_e": 0.0},
+        "options": {"joule_heating": ("none", "heat_conduction")},
+        "option_labels": {"joule_heating": {"none": "none",
+                                            "heat_conduction": "a source of the heat conduction of the model"}},
+        "values": {"frequency": SCALAR},
+        "value_defaults": {"frequency": 50.0},
+        "source": SCALAR,
+        "source_label": "J_z (current density amplitude, A/m²)",
+        "source_phase": True,           # (the sources have a phase, in degrees)
+        "conditions": {
+            "flux_line": {},
+            "potential": {"value": SCALAR},
+            "surface_current": {"value": SCALAR},
+            "conductor": {"current": SCALAR, "phase": SCALAR},
+        },
+        "domain_conditions": ("conductor",),
+        "anchoring": (),                # (see _validate_eddy)
+        "modes": False,
+        "macros": ("B_re", "B_im", "B_norm", "omega", "E_re", "E_im", "Q_joule", "T_maxwell", "mu_0"),
+        "exports": {"magnetic_flux_density_re": ("B_re", VECTOR), "magnetic_flux_density_im": ("B_im", VECTOR),
+                    "flux_density_amplitude": ("B_norm", SCALAR), "eddy_current_re": ("sigma_e*E_re", SCALAR),
+                    "eddy_current_im": ("sigma_e*E_im", SCALAR),
+                    "eddy_current_amplitude": ("sigma_e*sqrt(sqr(E_re) + sqr(E_im))", SCALAR),
+                    "joule_heat": ("Q_joule", SCALAR)},
+    },
     "linear_elasticity": {
         "label": "Linear elasticity",
         "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "displacement"}},
@@ -569,6 +660,63 @@ MODULE_SPECS = {
         "anchoring": (),
         "macros": (),
         "exports": {},
+    },
+    # The incompressible flow of a Newtonian fluid (Navier-Stokes, or Stokes without the convection):
+    # rho (du/dt + (grad u) u) - div sigma_f = f, div u = 0, sigma_f = -p I + 2 mu D(u); Taylor-Hood
+    # elements (the velocity one degree above the pressure). Walls (no-slip), imposed velocity (an
+    # inlet), slip (u.n = 0: a symmetry), pressure (mu grad u n - p n = -p0 n: an outlet), traction.
+    # Its option heat: the heat conduction of the model convected, and the buoyancy (Boussinesq); its
+    # option turbulence: the k-epsilon or k-omega SST model (flow_spec).
+    "incompressible_flow": {
+        "label": "Incompressible flow",
+        "doc": "See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); "
+               "``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = "
+               "-p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector "
+               "in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the "
+               "momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With "
+               "``\"heat\": \"boussinesq\"``, the property ``beta`` (1/K) and the values ``gravity`` (a "
+               "vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default). With ``\"turbulence\": "
+               "\"k_epsilon\"``: two more variables ``log_k`` and ``log_epsilon`` (``lnk``, ``lneps``), the option "
+               "``production`` (``kato_launder``: the limiter of Kato and Launder); with ``\"k_omega_sst\"``: "
+               "``log_k`` and ``log_omega`` (``lnk``, ``lnomega``); both: the values ``intensity``, "
+               "``length_scale``, ``U_ref``; walls by wall functions.",
+        "variables": {"variable": {"name": "u", "kind": VECTOR, "degree": 2, "label": "velocity"},
+                      "pressure": {"name": "p", "kind": SCALAR, "degree": 1, "label": "pressure",
+                                   "own": True}},
+        "properties": {"rho": "density", "mu": "dynamic viscosity"},
+        "property_defaults": {"rho": 1.0, "mu": 1.0},
+        "inertia": {"order": 1, "variable": "variable", "expr": "rho*Dot_{u}.Test_{u}"},
+        "implicit": True,          # (the pressure has no time derivative: no explicit scheme)
+        "modes": False,            # (no eigenmodes)
+        "options": {"convection": ("navier_stokes", "stokes"), "stabilization": ("none", "supg_pspg"),
+                    "heat": ("none", "convection", "boussinesq"),
+                    "turbulence": ("none", "k_epsilon", "k_omega_sst")},
+        "option_labels": {"convection": {"navier_stokes": "Navier-Stokes: rho (grad u) u",
+                                         "stokes": "none: Stokes (creeping) flow"},
+                          "stabilization": {"none": "none (Taylor-Hood elements)",
+                                            "supg_pspg": "SUPG, PSPG, grad-div (equal degrees allowed)"},
+                          "heat": {"none": "none",
+                                   "convection": "the heat conduction of the model convected (forced convection)",
+                                   "boussinesq": "convected, and the buoyancy (natural convection, Boussinesq)"},
+                          "turbulence": {"none": "none (laminar)",
+                                         "k_epsilon": "k-epsilon (standard, wall functions)",
+                                         "k_omega_sst": "k-omega SST (Menter, wall functions)"}},
+        "values": {},
+        "source": VECTOR,
+        "source_label": "f (volume force, N/m³)",
+        "conditions": {
+            "wall": {},
+            "velocity": {"value": VECTOR},
+            "slip": {},
+            "pressure": {"value": SCALAR},
+            "traction": {"value": VECTOR},
+        },
+        "anchoring": ("wall", "velocity", "slip"),
+        "anchoring_message": "without a wall, an imposed velocity or a slip condition, rigid body motions "
+                             "of the fluid are not prevented",
+        "macros": ("strain_rate", "sigma_f", "vorticity", "nitsche_gamma0_f", "tau_flow", "res_flow",
+                   "tau_heat", "mu_eff"),
+        "exports": {"vorticity": ("vorticity", SCALAR)},
     },
     # A partial differential equation of a scalar unknown or of a vector one (dim components),
     # of order 0, 1 or 2 in time, in coefficient form,
@@ -669,7 +817,79 @@ def spec_of(mod: dict) -> dict:
     """The spec of a module (MODULE_SPECS; a PDE: with its options)."""
     if mod.get("type") == "pde":
         return pde_spec(mod)
+    if mod.get("type") == "incompressible_flow":
+        return flow_spec(mod)
     return MODULE_SPECS.get(mod.get("type"), {})
+
+
+def flow_spec(mod: dict) -> dict:
+    """The spec of an incompressible flow with its options: the density only
+    in time for a Stokes flow; with the buoyancy (Boussinesq), the thermal
+    expansion coefficient beta, the gravity and the reference temperature."""
+    spec = dict(MODULE_SPECS["incompressible_flow"])
+    if mod.get("convection") == "stokes":
+        spec["transient_properties"] = ("rho",)
+    values, defaults = {}, {}
+    if mod.get("heat") == "boussinesq":
+        spec["properties"] = dict(spec["properties"], beta="volumetric thermal expansion coefficient")
+        values.update(gravity=VECTOR, T_ref=SCALAR)
+        defaults["T_ref"] = 0.0
+    turbulence = mod.get("turbulence", "none")
+    if turbulence != "none":
+        roles = ("log_k", "log_epsilon") if turbulence == "k_epsilon" else ("log_k", "log_omega")
+        spec["variables"] = dict(spec["variables"], **{r: TURBULENCE_VARIABLES[r] for r in roles})
+        spec["more_inertia"] = [{"order": 1, "variable": role, "expr": "rho*Dot_{u}*Test_{u}"} for role in roles]
+        spec["macros"] = spec["macros"] + TURBULENCE_MACROS
+        spec["exports"] = dict(spec["exports"], k_turb=("turbulent kinetic energy k", SCALAR),
+                               eps_turb=("its dissipation rate epsilon", SCALAR),
+                               mu_t=("turbulent viscosity", SCALAR))
+        if turbulence == "k_epsilon":
+            spec["macros"] += tuple(K_EPSILON)
+            spec["options"] = dict(spec["options"], production=("strain", "kato_launder"))
+            spec["option_labels"] = dict(spec["option_labels"], production={
+                "strain": "standard: 2 mu_t D:D", "kato_launder": "Kato-Launder: mu_t S Omega (stagnation points)"})
+        else:
+            spec["macros"] += tuple(K_OMEGA_SST) + SST_MACROS
+            spec["exports"]["omega_turb"] = ("specific dissipation rate omega", SCALAR)
+            spec["exports"]["wall_dist"] = ("distance to the walls", SCALAR)
+        values.update(intensity=SCALAR, length_scale=SCALAR, U_ref=SCALAR)
+        defaults.update(intensity=0.05, length_scale=0.01, U_ref=1.0)
+    spec["values"], spec["value_defaults"] = values, defaults
+    return spec
+
+
+# The constants of the standard k-epsilon model (Launder and Spalding), of its wall functions (the log
+# law u+ = ln(y+)/kappa + B; the computational wall at y+ >= 11.06, where it meets u+ = y+), the
+# turbulent Prandtl number of the heat
+WALL_FUNCTIONS = {"kappa_vk": 0.41, "B_w": 5.2, "yplus_w": 11.06, "Pr_t": 0.85}
+K_EPSILON = {"C_mu": 0.09, "C1_eps": 1.44, "C2_eps": 1.92, "sigma_k": 1.0, "sigma_eps": 1.3}
+# The constants of the k-omega SST model (Menter, Kuntz and Langtry, 2003): its inner (1, k-omega) and outer
+# (2, k-epsilon) sets, blended by F1
+K_OMEGA_SST = {"beta_star": 0.09, "a1": 0.31, "sigma_k1": 0.85, "sigma_k2": 1.0, "sigma_w1": 0.5,
+               "sigma_w2": 0.856, "beta_1": 0.075, "beta_2": 0.0828, "gamma_1": 5 / 9, "gamma_2": 0.44}
+TURBULENCE_MACROS = tuple(WALL_FUNCTIONS) + ("k_turb", "eps_turb", "mu_t", "u_tau", "h_wall", "delta_w",
+                                             "uplus_w")
+SST_MACROS = ("omega_turb", "phi_wall", "wall_dist", "S_rate", "CD_kw", "F1_sst", "F2_sst", "sigma_k",
+              "sigma_w", "beta_sst", "gamma_sst")
+
+# The unknowns of the turbulence models: the logarithms of k and epsilon or omega (positive by
+# construction)
+TURBULENCE_VARIABLES = {
+    "log_k": {"name": "lnk", "kind": SCALAR, "degree": 1, "own": True,
+              "label": "ln k (k: the turbulent kinetic energy, m²/s²)"},
+    "log_epsilon": {"name": "lneps", "kind": SCALAR, "degree": 1, "own": True,
+                    "label": "ln epsilon (epsilon: its dissipation rate, m²/s³)"},
+    "log_omega": {"name": "lnomega", "kind": SCALAR, "degree": 1, "own": True,
+                  "label": "ln omega (omega: the specific dissipation rate, 1/s)"},
+}
+
+
+def default_value(mod: dict, key: str, dim: int = 2):
+    """The default value of a value of a module: the gravity, 9.81 m/s²
+    along -y in 2D, -z in 3D."""
+    if key == "gravity":
+        return [0.0] * (dim - 1) + [-9.81]
+    return spec_of(mod).get("value_defaults", {}).get(key, 0.0)
 
 
 # ------------------------------------------------------------------ utilities
@@ -714,8 +934,8 @@ def new_module(mtype: str, dim: int = 2, names: dict | None = None) -> dict:
     for opt, choices in spec["options"].items():
         if opt != "plane" or dim == 2:
             mod[opt] = choices[0]
-    for key, value in spec.get("value_defaults", {}).items():
-        mod[key] = value
+    for key in spec_of(mod).get("values", {}):
+        mod[key] = default_value(mod, key, dim)
     mod["properties"] = {p: [{"selection": ALL, "value": default_property(mod, p, dim)}]
                          for p in spec_of(mod)["properties"]}
     if spec["source"] is not None:
@@ -802,6 +1022,10 @@ def default_model() -> dict:
         "outputs": [],
         "graphics": [],
     }
+
+
+MODEL_SUFFIX = ".gflab"                     # the model files (JSON)
+MODEL_SUFFIXES = (MODEL_SUFFIX, ".json")    # .json: the former suffix, still read
 
 
 def load(path: str | Path) -> dict:
@@ -1132,7 +1356,7 @@ def scheme_key(md_name: str, u: str) -> str:
 
 def inertia_variable(mod: dict) -> str | None:
     """The variable of a module which may have a time derivative (None:
-    the module has none)."""
+    the module has none); its main one, if several (inertias)."""
     spec = spec_of(mod)
     inertia = spec.get("inertia")
     if not inertia:
@@ -1140,11 +1364,23 @@ def inertia_variable(mod: dict) -> str | None:
     return mod.get(inertia["variable"], spec["variables"][inertia["variable"]]["name"])
 
 
+def inertias(mod: dict) -> list[tuple[str, dict]]:
+    """The variables of a module which may have a time derivative, with
+    their inertia: its main one, and the others (more_inertia: k and epsilon
+    of the k-epsilon model)."""
+    spec = spec_of(mod)
+    out = [(inertia_variable(mod), spec["inertia"])] if spec.get("inertia") else []
+    for inertia in spec.get("more_inertia", []):
+        out.append((mod.get(inertia["variable"], spec["variables"][inertia["variable"]]["name"]), inertia))
+    return out
+
+
 def variable_order(md: dict, u: str) -> int:
     """The order of the time derivative of a variable (0: none)."""
     for mod in md.get("modules", []):
-        if inertia_variable(mod) == u:
-            return int(spec_of(mod)["inertia"].get("order", 1))
+        for v, inertia in inertias(mod):
+            if v == u:
+                return int(inertia.get("order", 1))
     return 0
 
 
@@ -1153,9 +1389,9 @@ def timeable_variables(md: dict) -> list[str]:
     the modules with one), whatever their scheme."""
     out = []
     for mod in md.get("modules", []):
-        u = inertia_variable(mod)
-        if u is not None and u not in out:
-            out.append(u)
+        for u, _ in inertias(mod):
+            if u not in out:
+                out.append(u)
     return out
 
 
@@ -2640,11 +2876,15 @@ def _validate_transient(model, s, where, steps, errors) -> None:
                 errors.append(f"{where}.time.step: more than a million steps")
     if s.get("coupling", "sequence") not in COUPLINGS:
         errors.append(f"{where}.coupling: {', '.join(COUPLINGS)} expected, got {s.get('coupling')!r}")
+    if "substeps" in s:
+        _check_int(s["substeps"], 0, 30, f"{where}.substeps", errors)
     save = s.get("save", {})
     if not isinstance(save, dict):
         errors.append(f"{where}.save: {{'every': n}} expected")
     else:
         _check_int(save.get("every", 1), 1, 10 ** 9, f"{where}.save.every", errors)
+        if "series" in save:
+            _check_int(save["series"], 1, 10 ** 9, f"{where}.save.series", errors)
     schemes = s.get("schemes", {})
     if not isinstance(schemes, dict):
         errors.append(f"{where}.schemes: {{'model/variable': scheme}} expected")
@@ -2655,7 +2895,7 @@ def _validate_transient(model, s, where, steps, errors) -> None:
         md = model_by_name(model, name) if name in steps else None
         if md is None or u not in timeable_variables(md):
             continue                    # (a model no longer solved, a variable no longer in time: ignored)
-        offered = schemes_for(variable_order(md, u))
+        offered = variable_schemes(md, u)
         if not isinstance(sc, dict) or sc.get("type", offered[1]) not in offered:
             errors.append(f"{w}.type: {', '.join(offered)} expected")
             continue
@@ -2886,6 +3126,8 @@ def _validate_model(model: dict, md: dict, k: int, errors: list[str], gtaken: di
         _check_int(s["max_iter"], 1, 10000, f"{w}.solver.max_iter", errors)
     if "max_res" in s:
         _check_positive(s["max_res"], f"{w}.solver.max_res", errors)
+    if "rtol" in s:
+        _check_positive(s["rtol"], f"{w}.solver.rtol", errors)
     if s.get("linear_solver", "auto") not in LINEAR_SOLVERS:
         errors.append(f"{w}.solver.linear_solver: {', '.join(LINEAR_SOLVERS)} expected, "
                       f"got {s.get('linear_solver')!r}")
@@ -3022,11 +3264,13 @@ def _validate_graphics(graphics, where, errors) -> None:
         c = g.get("component")
         if c is not None and (isinstance(c, bool) or not isinstance(c, int) or c < 0):
             errors.append(f"{w}.component: component number or null expected")
-        for key in ("warp", "bands", "edges"):
+        for key in ("warp", "bands", "edges", "axes"):
             if key in g and not isinstance(g[key], bool):
                 errors.append(f"{w}.{key}: true or false expected")
         if "isolines" in g:
             _check_int(g["isolines"], 0, 100, f"{w}.isolines", errors)
+        if "font_size" in g:
+            _check_int(g["font_size"], FONT_SIZES[0], FONT_SIZES[1], f"{w}.font_size", errors)
         sc = g.get("scale")
         if sc is not None and (isinstance(sc, bool) or not isinstance(sc, (int, float)) or sc < 0):
             errors.append(f"{w}.scale: positive number or null expected")
@@ -3044,18 +3288,81 @@ def _validate_graphics(graphics, where, errors) -> None:
                 not isinstance(p, list) or not 2 <= len(p) <= 3 or any(
                     isinstance(x, bool) or not isinstance(x, (int, float)) for x in p) for p in cut)):
             errors.append(f"{w}.cut: two points [[xA, yA], [xB, yB]] expected")
+        _validate_section(g.get("section"), f"{w}.section", errors)
+        if "expr" in g and (not isinstance(g["expr"], str) or not g["expr"].strip()):
+            errors.append(f"{w}.expr: GWFL expression expected")
         for key in g:
-            if key not in ("name", "field") and key not in GRAPHIC_DEFAULTS:
+            if key not in ("name", "field", "expr") and key not in GRAPHIC_DEFAULTS:
                 errors.append(f"{w}.{key}: unknown setting")
+
+
+def _validate_section(sec, where: str, errors: list) -> None:
+    if sec is None:
+        return
+    def point(v):
+        return isinstance(v, list) and len(v) == 3 and all(
+            not isinstance(x, bool) and isinstance(x, (int, float)) for x in v)
+    count = sec.get("count", 1) if isinstance(sec, dict) else 1
+    if not isinstance(sec, dict) or sec.get("mode") not in SECTION_MODES or not point(sec.get("origin")) \
+            or not point(sec.get("normal")) or not any(sec["normal"]) \
+            or set(sec) - {"mode", "origin", "normal", "count"} \
+            or isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= SECTION_COUNT_MAX:
+        errors.append(f"{where}: {{\"mode\": {' or '.join(SECTION_MODES)}, \"origin\": [x, y, z], "
+                      f"\"normal\": [nx, ny, nz] (not zero), \"count\": 1 to {SECTION_COUNT_MAX} "
+                      f"(slices)}} or null expected")
+
+
+def convected(md: dict, mod: dict) -> bool:
+    """Whether a heat conduction module is convected by the flow of its
+    model (its density and heat capacity then needed)."""
+    return mod.get("type") == "heat_conduction" and any(
+        m.get("type") == "incompressible_flow" and m.get("heat", "none") != "none" for m in md.get("modules", []))
 
 
 def used_properties(model: dict, md: dict, mod: dict) -> list[str]:
     """The properties a module uses (given): its transient properties only in
-    time."""
+    time, or convected."""
     spec = spec_of(mod)
-    timed = uses_mass(model, md, mod)
+    timed = uses_mass(model, md, mod) or convected(md, mod)
     return [p for p in spec.get("properties", {}) if mod.get("properties", {}).get(p)
             and (p not in spec.get("transient_properties", ()) or timed)]
+
+
+def _validate_flow(md, mod, w, dim, errors) -> None:
+    """An incompressible flow: in 2D or 3D, stable elements (the velocity
+    continuous; Taylor-Hood: of a degree above that of the pressure; with
+    a stabilization, equal degrees allowed)."""
+    if dim is not None and dim not in (2, 3):
+        errors.append(f"{w}: an incompressible flow is in 2D or 3D")
+    u = by_name(md.get("variables", []), mod.get("variable", "u"))
+    p = by_name(md.get("variables", []), mod.get("pressure", "p"))
+    if u is not None and p is not None:
+        if u.get("fem", "lagrange") != "lagrange":
+            errors.append(f"{w}.variable: the velocity {u['name']!r} should be continuous (fem \"lagrange\")")
+        elif mod.get("stabilization", "none") == "none" and int(u.get("degree", 1)) <= int(p.get("degree", 1)):
+            errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should be above that of the "
+                          f"pressure {p['name']!r} (Taylor-Hood elements, 2 and 1: equal degrees are unstable "
+                          "without stabilization)")
+        elif int(u.get("degree", 1)) < int(p.get("degree", 1)):
+            errors.append(f"{w}.pressure: the degree of the velocity {u['name']!r} should not be below that of "
+                          f"the pressure {p['name']!r}")
+    if mod.get("turbulence", "none") != "none":
+        if mod.get("convection") == "stokes":
+            errors.append(f"{w}.turbulence: a turbulent flow with the convection (Navier-Stokes)")
+        if mod.get("stabilization", "none") == "none":
+            errors.append(f"{w}.turbulence: the turbulence models need the stabilization (supg_pspg)")
+        for key in ("intensity", "length_scale", "U_ref"):
+            v = mod.get(key)
+            if isinstance(v, (int, float)) and v <= 0:
+                errors.append(f"{w}.{key}: positive expected")
+
+
+def _validate_eddy(mod, w, errors) -> None:
+    """A flux line, an imposed potential or a conductivity fix the potential."""
+    if not any(bc.get("type") in ("flux_line", "potential") for bc in mod.get("conditions", [])) and \
+            all(pc.get("value") in (0, 0.0) for pc in mod.get("properties", {}).get("sigma_e", [])):
+        errors.append(f"{w}.conditions: without a flux line, an imposed potential or a conductivity, the "
+                      "potential is only defined up to a constant")
 
 
 def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, errors, anchored) -> None:
@@ -3079,6 +3386,18 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
         if c not in (1, "dim") and c != dim:
             errors.append(f"{w}.variable: a vector unknown of a PDE has the dimension of the space as "
                           f"number of components (\"dim\"), {c!r} given")
+    if dim is not None and dim not in base.get("dims", (dim,)):
+        errors.append(f"{w}: the {base['label'].lower()} module is only in "
+                      + " or ".join(f"{d}D" for d in base["dims"]))
+    if mtype == "incompressible_flow":
+        _validate_flow(md, mod, w, dim, errors)
+        if mod.get("heat", "none") != "none":
+            heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
+            if heat is None:
+                errors.append(f"{w}.heat: the heat conduction module of the model is convected: add one "
+                              "(or no heat)")
+    if base.get("modes") is False and is_modal(model, md):
+        errors.append(f"{w}: no eigenmodes for the {base['label'].lower()} module (a transient solver instead)")
     if mod.get("joule_heating") == "heat_conduction" and not any(m.get("type") == "heat_conduction"
                                                                 for m in md.get("modules", [])):
         errors.append(f"{w}.joule_heating: the Joule heat is a source of a heat conduction module of the model: "
@@ -3091,12 +3410,13 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
             errors.append(f"{w}: requires a {MODULE_SPECS[other]['label'].lower()} module on {name!r}")
     # options and values
     known = {"type", "properties", "sources", "conditions"} | set(spec["variables"])
+    options = {**base["options"], **spec.get("options", {})}     # (those of the spec: of its options too)
     for opt, value in mod.items():
         if opt in known:
             continue
-        if opt in base["options"]:
-            if value not in base["options"][opt]:
-                errors.append(f"{w}.{opt}: {', '.join(base['options'][opt])} expected, got {value!r}")
+        if opt in options:
+            if value not in options[opt]:
+                errors.append(f"{w}.{opt}: {', '.join(options[opt])} expected, got {value!r}")
             elif opt == "plane" and dim is not None and dim != 2:
                 errors.append(f"{w}.plane: only meaningful in 2D")
         elif opt in spec["values"]:
@@ -3105,15 +3425,16 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
             errors.append(f"{w}.{opt}: unknown option for {mtype!r}")
     # properties, per domain selection
     props = mod.get("properties", {})
-    transient = uses_mass(model, md, mod)
+    transient = uses_mass(model, md, mod) or convected(md, mod)
     for prop, label in spec["properties"].items():
         pieces = props.get(prop)
         where = f"{w}.properties.{prop}"
         if prop in spec.get("transient_properties", ()) and not transient and not pieces:
             continue                                    # (only needed in time)
         if not isinstance(pieces, list) or not pieces:
+            why = ", needed by the convection" if convected(md, mod) else ", needed in time"
             errors.append(f"{where}: missing {label} (a value per domain selection)"
-                          + (", needed in time" if prop in spec.get("transient_properties", ()) else ""))
+                          + (why if prop in spec.get("transient_properties", ()) else ""))
             continue
         for j, pc in enumerate(pieces):
             _check_selection(table, pc.get("selection", ALL), DOMAIN, f"{where}[{j}].selection", errors)
@@ -3137,6 +3458,11 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
     for i, src in enumerate(mod.get("sources", [])):
         _check_selection(table, src.get("selection", ALL), DOMAIN, f"{w}.sources[{i}].selection", errors)
         _check_value(src.get("value"), f"{w}.sources[{i}].value", errors, spec["source"], dim)
+        if "phase" in src:
+            if spec.get("source_phase"):
+                _check_value(src["phase"], f"{w}.sources[{i}].phase", errors, SCALAR, dim)
+            else:
+                errors.append(f"{w}.sources[{i}].phase: the sources of {mtype!r} have no phase")
     bc_specs = spec["conditions"]
     is_anchored = False
     for i, bc in enumerate(mod.get("conditions", [])):
@@ -3145,13 +3471,16 @@ def _validate_module(model, md, mod, w, table, dim, var_kinds, known_kinds, erro
         if btype not in bc_specs:
             errors.append(f"{where}.type: {', '.join(bc_specs)} expected, got {btype!r}")
             continue
-        _check_selection(table, bc.get("selection"), BOUNDARY, f"{where}.selection", errors)
+        kind = DOMAIN if btype in spec.get("domain_conditions", ()) else BOUNDARY
+        _check_selection(table, bc.get("selection"), kind, f"{where}.selection", errors)
         for key, kind in bc_specs[btype].items():
             _check_value(bc.get(key), f"{where}.{key}", errors, kind, dim)
         for key in bc:
             if key not in ("type", "selection") and key not in bc_specs[btype]:
                 errors.append(f"{where}.{key}: unknown field for a {btype!r} condition")
         is_anchored |= btype in spec["anchoring"]
+    if mtype == "eddy_currents" and not is_anchored and not errors:
+        _validate_eddy(mod, w, errors)
     var = mod.get("variable", spec["variables"].get("variable", {}).get("name"))
     # (in time, the time derivative anchors its variable: rho*cp*Dot_T)
     if spec["anchoring"] and not is_anchored and var not in anchored and not errors and not transient:

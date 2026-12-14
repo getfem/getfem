@@ -101,7 +101,7 @@ print('nbstep:', nbstep)
 for step in range(0, nbstep):
     print('step %d' % (step,))
     md.set_variable('VolumicData', [F[step,0],F[step,1]])
-    md.solve('noisy', 'lsearch', 'simplest',  'alpha min', 0.8, 'max_iter', 100, 'max_res', 1e-6)
+    md.solve('noisy', 'max_iter', 100, 'rtol', 1e-6)
     U = md.variable('u')
     md.small_strain_elastoplasticity_next_iter\
       (mim, 'plane strain Prandtl Reuss', 'displacement only', 'u', 'xi', 'Previous_Ep', 'lambda', 'mu', 'sigma_y')

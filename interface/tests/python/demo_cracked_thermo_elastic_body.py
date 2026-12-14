@@ -199,7 +199,7 @@ md.add_Dirichlet_condition_with_multipliers(mim, "u", 1, RIGHT_RG)
 # Solve with fixed pressure (to open the crack lips)
 md.disable_variable("P");
 md.set_variable("P", [1e-2])
-md.solve("max_res", 5E-4, "max_iter", 100, "noisy")
+md.solve("rtol", 5E-4, "max_iter", 100, "noisy")
 
 # Solve fully coupled problem
 md.enable_variable("P");
@@ -229,7 +229,7 @@ md.add_macro("SI", "((laI*Trace(EI)*Id(2)+2*muI*EI)/thI-1.5*(thI-1/thI)*kaI*Id(2
 it = 0
 for fact in [0,0.2,0.4,0.6,0.8,1.]:
   md.set_variable("theta_T", room_temp + fact*jump_temp)
-  md.solve("max_res", 5E-8, "max_iter", 100, "noisy")
+  md.solve("rtol", 5E-8, "max_iter", 100, "noisy")
 
   U = md.variable("u")
   theta = md.variable("theta")

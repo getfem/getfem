@@ -265,7 +265,7 @@ def test_preview():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "skin.json"
+        path = Path(tmp) / "skin.gflab"
         M.save(model_with({"mesher": "getfem", "h": 0.2}, "top"), path)
         win = MainWindow(str(path))
         try:
@@ -285,7 +285,7 @@ def test_element_size():
     """A new mesh: an element size of the scale of the geometry (the volume
     of a boundary: a tenth of its extent, a round number); a size larger
     than the geometry: an error (the meshers fail on it)."""
-    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "pin_fin_heat_sink_3d.json")
+    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "pin_fin_heat_sink_3d.gflab")
     assert M.geometry_extent(m, m["geometries"][0]) == 0.03 and M.default_element_size(m, m["geometries"][0]) == 0.002
     path = E.do_action(m, ("geometries",), "add_geometry:boundary")
     mesh = E.get_at(m, E.do_action(m, path, "add_mesh"))

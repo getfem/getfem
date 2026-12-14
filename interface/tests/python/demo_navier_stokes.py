@@ -125,7 +125,7 @@ while t < T+1e-8:
    md.set_variable\
    ("p_in", mfp_.eval(p_in_str.format(t), globals(), locals()).flatten("F"))
    md.set_variable("v0", md.variable("v"))
-   md.solve("noisy", "lsolver", "mumps", "max_res", 1e-8)
+   md.solve("noisy", "lsolver", "mumps", "rtol", 1e-8)
    vv = (gf.asm_generic(mim, 1, "(v-dt*Grad_p).Test_v", -1, md))[IV[0]:IV[0]+IV[1]]
    md.set_variable("v", gf.linsolve_mumps(mmat_v, vv))
 

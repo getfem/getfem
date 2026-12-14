@@ -4,8 +4,11 @@
 
 .. _tut-wheel:
 
-Example of wheel in contact (Assembly between two meshes, transformations, use of fixed size variables)
-=======================================================================================================
+Wheel in contact
+================
+
+Topics: the assembly between two meshes, the transformations and the fixed
+size variables.
 
 In this example, a deformable ''wheel'' comes into contact with a deformable foundation. We use the Python interface here; translating this program for another interface or into C++ is easy (see the previous example). The complete program `demo_wheel_contact.py` can be found in the directory `interface/tests/python`.
 

@@ -184,7 +184,7 @@ def shown_properties(model: dict, mod: dict) -> list[str]:
     spec = M.spec_of(mod)
     return [p for p in spec.get("properties", {})
             if p not in spec.get("transient_properties", ()) or mod.get("type") == "pde"
-            or M.mass_needed(model, _model_of(model, mod), mod)]
+            or M.mass_needed(model, _model_of(model, mod), mod) or M.convected(_model_of(model, mod), mod)]
 
 
 def _property_fields(model: dict, mod: dict, spec: dict, mpath: Path, domains, dim: int = 2) -> list[Field]:
@@ -245,10 +245,17 @@ def _source_fields(mod: dict, spec: dict, mpath: Path, domains, dim: int) -> lis
     for j, sc in enumerate(srcs):
         path = mpath + ("sources", j)
         if several:
-            out.append(Field(path + ("selection",), f"{label} on" if j == 0 else "f on", "choice", domains,
+            name = label if j == 0 else label.split()[0]
+            out.append(Field(path + ("selection",), f"{name} on", "choice", domains,
                              help="The domain of this source (the sources add up)", remove=path))
         out.append(_value_field(path + ("value",), "" if several else label, kind, dim))
+        if spec.get("source_phase"):
+            out.append(_value_field(path + ("phase",), "Phase (degrees)", M.SCALAR, dim))
     return out
+
+
+def _new_source(spec: dict, selection: str, value) -> dict:
+    return {"selection": selection, "value": value, **({"phase": 0.0} if spec.get("source_phase") else {})}
 
 
 _SCHEME_HELP = {
@@ -570,23 +577,35 @@ def _model_node(model: dict, k: int, md: dict) -> Node:
     for i, q in enumerate(md.get("outputs", [])):
         outs.children.append(Node(path + ("outputs", i), q.get("name", "?"), "quantity"))
     node.children.append(outs)
-    plots = Node(path + ("plots",), "Plots", "plots")
+    return node
+
+
+def _plot_nodes(path: Path, md: dict, computed) -> list[Node]:
+    """The plots of a model (in the results): "plot_pending" if not computed."""
+    out = []
     for i, p in enumerate(md.get("plots", [])):
         if not isinstance(p, dict):
             continue
-        pn = Node(path + ("plots", i), f"{p.get('name', '?')} ({'in time' if p.get('type') == 'time' else 'along a line'})",
-                  "plot")
+        kind = "plot" if p.get("name") in computed else "plot_pending"
+        pn = Node(path + ("plots", i), f"{p.get('name', '?')} (plot "
+                  f"{'in time' if p.get('type') == 'time' else 'along a line'})", kind)
         for j, cv in enumerate(p.get("curves", [])):
             if isinstance(cv, dict):
                 pn.children.append(Node(path + ("plots", i, "curves", j), curve_label(p, cv), "plot_curve"))
-        plots.children.append(pn)
-    node.children.append(plots)
-    graphics = Node(path + ("graphics",), "Graphics", "graphics")
-    for i, g in enumerate(md.get("graphics", [])):
-        label = g.get("name", "?") + ("" if g.get("name") == g.get("field") else f" ({g.get('field')})")
-        graphics.children.append(Node(path + ("graphics", i), label, "graphic"))
-    node.children.append(graphics)
-    return node
+        out.append(pn)
+    return out
+
+
+def graphic_label(g: dict) -> str:
+    """The label of a graphic in the tree: its name, and its field if other."""
+    shown = shown_field(g)
+    return g.get("name", "?") + ("" if g.get("name") == shown else f" ({shown})")
+
+
+def shown_field(g: dict) -> str | None:
+    """The field a graphic shows: that of its expression, if any (named by
+    it), otherwise its field."""
+    return g.get("expr") or g.get("field")
 
 
 def curve_label(plot: dict, cv: dict) -> str:
@@ -673,14 +692,29 @@ def tree(model: dict, result_fields: dict | None = None, has_results: bool = Fal
                                      f"{', '.join(s.get('steps', []))})", "global_solver"))
     root.children.append(solvers)
 
-    if has_results or result_fields:
+    # The graphics (display settings) and the plots (computed from the results),
+    # stored in the models, are shown in the results; "graphic_pending": its
+    # field is not in the results (yet); "plot_pending": not computed (yet).
+    result_fields = result_fields or {}
+    index = {md.get("name"): k for k, md in enumerate(model.get("models", []))}
+    with_graphics = [n for n, k in index.items()
+                     if model["models"][k].get("graphics") or model["models"][k].get("plots")]
+    if has_results or result_fields or with_graphics:
         res = Node((RESULTS,), "Results", "results")
-        for mname, names in (result_fields or {}).items():
+        for mname in list(result_fields) + [n for n in with_graphics if n not in result_fields]:
+            names = result_fields.get(mname, [])
             mn = Node((RESULTS, mname), mname, "result_model")
+            k = index.get(mname)
+            derived = derived_fields(model["models"][k]) if k is not None else {}
             for name in names:
-                mn.children.append(Node((RESULTS, mname, name), name, "result_field"))
-            for name in (result_plots or {}).get(mname, []):
-                mn.children.append(Node((RESULTS, mname, "plots", name), f"{name} (plot)", "result_plot"))
+                if name not in derived:          # (a field of an expression: its graphic)
+                    mn.children.append(Node((RESULTS, mname, name), name, "result_field"))
+            for i, g in enumerate(model["models"][k].get("graphics", []) if k is not None else []):
+                if g.get("expr") or not (g.get("name") == g.get("field") and g.get("name") in names):
+                    kind = "graphic" if shown_field(g) in names else "graphic_pending"
+                    mn.children.append(Node(("models", k, "graphics", i), graphic_label(g), kind))
+            if k is not None:
+                mn.children += _plot_nodes(("models", k), model["models"][k], (result_plots or {}).get(mname, []))
             res.children.append(mn)
         root.children.append(res)
     return root
@@ -1135,7 +1169,23 @@ def _rows(value) -> list[list[str]] | None:
 
 
 _OPTION_HELP = {"joule_heating": "the Joule heat J.E = sigma_e |grad V|^2, a source of the heat conduction module of "
-                                  "the model (sigma_e may depend on its temperature: a coupling both ways)"}
+                                  "the model (sigma_e may depend on its temperature: a coupling both ways)",
+                "convection": "Navier-Stokes: the convection term, a nonlinear problem (Newton's method); Stokes: "
+                              "without it, a creeping flow (small Reynolds numbers), linear",
+                "heat": "convection: the term rho cp u.grad T added to the heat conduction module of the model "
+                        "(and, stabilized, its SUPG term); boussinesq: also the buoyancy -rho beta (T - T_ref) g, "
+                        "a volume force (the pressure then without the hydrostatic part rho g.x)",
+                "turbulence": "k-epsilon: the standard model (Launder-Spalding constants) for ln k and ln epsilon; "
+                              "k-omega SST: Menter's model (2003), better for separations, for ln k and ln omega, "
+                              "of the distance to the walls; both: positive, the walls by wall functions (log law), "
+                              "the inlets k = 3/2 (I U)^2, epsilon = C_mu^(3/4) k^(3/2)/l, omega = epsilon/(C_mu k); "
+                              "solved in time to the steady state (a transient solver), with the stabilization",
+                "production": "the production of k: standard, 2 mu_t D:D = mu_t S^2; Kato-Launder, mu_t S Omega "
+                              "(S, Omega the norms of the strain and rotation rates): the same in a shear flow, "
+                              "none at a stagnation point (where the standard one is far too large)",
+                "stabilization": "SUPG, PSPG and grad-div: tau times the residual of the momentum equation tested "
+                                 "by rho (grad v) u + grad q, and a grad-div term; stable with equal degrees (P1/P1) "
+                                 "and at higher Reynolds numbers"}
 _PDE_OPTIONS = {"form": "Form", "unknown": "Scalar or vector", "time_order": "Order in time", "diffusion": "Diffusion",
                 "stabilization": "Stabilization"}
 _PDE_OPTION_HELP = {
@@ -1149,6 +1199,49 @@ _PDE_OPTION_HELP = {
     "stabilization": "SUPG: a streamline upwind term for a dominant convection (v large compared "
                      "with K/h): tau (v.grad w) times the residual of the equation, w the test function",
 }
+
+
+def flow_option(model: dict, md: dict, mod: dict, dim: int) -> None:
+    """An option of an incompressible flow changed: the properties and the
+    values of its new spec (by default, those of the model for a shared
+    property), the others removed; convecting the heat conduction of the
+    model, its density (that of the flow) and its heat capacity given."""
+    spec = M.spec_of(mod)
+    props = mod.setdefault("properties", {})
+    for p in list(props):
+        if p not in spec["properties"]:
+            del props[p]
+    for p in spec["properties"]:
+        if not props.get(p):
+            props[p] = [{"selection": M.ALL, "value": M.default_property(mod, p, dim)}]
+    velocity = M.by_name(md.get("variables", []), mod.get("variable", "u")) or {}
+    for role, v in M.TURBULENCE_VARIABLES.items():           # (ln k, and ln epsilon or ln omega)
+        name = mod.get(role)
+        if role in spec["variables"] and name is None:
+            name = unique_name(v["name"], _names_in(model, md))
+            md.setdefault("variables", []).append(M.new_variable(name, velocity.get("mesh", ""), v["kind"],
+                                                                 v["degree"]))
+            mod[role] = name
+        elif role not in spec["variables"] and name is not None:
+            del mod[role]
+            if not any(name in (m.get(r) for r in M.spec_of(m)["variables"]) for m in md.get("modules", [])):
+                md["variables"] = [x for x in md.get("variables", []) if x.get("name") != name]
+    for opt, choices in spec["options"].items():
+        mod.setdefault(opt, choices[0])
+    for key in list(mod):
+        if key in spec["options"] or key in spec["variables"] or key in ("type", "properties", "sources",
+                                                                         "conditions"):
+            continue
+        if key not in spec.get("values", {}):
+            del mod[key]
+    for key in spec.get("values", {}):
+        mod.setdefault(key, M.default_value(mod, key, dim))
+    heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
+    if heat is not None and M.convected(md, heat):
+        hp = heat.setdefault("properties", {})
+        hp["rho"] = copy.deepcopy(props["rho"])
+        if not hp.get("cp"):
+            hp["cp"] = [{"selection": M.ALL, "value": M.default_property(heat, "cp", dim)}]
 
 
 def pde_option(model: dict, md: dict, mod: dict, opt: str, value, dim: int) -> None:
@@ -1232,7 +1325,10 @@ def _value_field(key, label, kind, dim, op=None) -> Field:
 
 _LABELS = {"value": "Value", "h": "Exchange coefficient h", "q": "Coefficient q", "T_ext": "External temperature",
            "T_ref": "Reference temperature", "charge": "Total charge Q (C)",
-           "current": "Total current I (A, entering)"}
+           "current": "Total current I (A, entering)", "gravity": "Gravity g (m/s²)",
+           "intensity": "Turbulence intensity I (inlets)", "length_scale": "Turbulence length scale l (m, inlets)",
+           "U_ref": "Reference velocity (m/s, first guess)", "phase": "Phase (degrees)",
+           "frequency": "Frequency f (Hz)", ("conductor", "current"): "Net current I (A, amplitude, along z)"}
 
 
 def _model_fields(model, path) -> list[Field]:
@@ -1314,10 +1410,11 @@ def _model_fields(model, path) -> list[Field]:
                     continue
                 tensor = [p for p, (o, _) in spec.get("tensor_properties", {}).items() if o == opt]
                 label = {"plane": "2D model", "joule_heating": "Joule heating"}.get(opt, opt.capitalize())
+                op = "tensor_option" if tensor else "flow_option" if mod.get("type") == "incompressible_flow" else None
                 out.append(Field(mpath + (opt,), label, "choice",
                                  tuple((x, f"plane {x}" if opt == "plane" else labels.get(opt, {}).get(x, x))
                                        for x in values),
-                                 op="tensor_option" if tensor else None,
+                                 op=op,
                                  help=f"anisotropic: {tensor[0]} is a dim x dim matrix (its values turned into "
                                       "matrices)" if tensor else _OPTION_HELP.get(opt, "")))
             roles = spec.get("variables", {})
@@ -1355,19 +1452,25 @@ def _model_fields(model, path) -> list[Field]:
             if n == 3:
                 return [Field(path, "", "info", help="Volume sources (right-hand side).")]
             kind = spec.get("source", M.SCALAR)
-            return [Field(path + ("selection",), "Domain", "choice", domains),
-                    _value_field(path + ("value",), "Value", kind, dim)]
+            out = [Field(path + ("selection",), "Domain", "choice", domains),
+                   _value_field(path + ("value",), "Value", kind, dim)]
+            if spec.get("source_phase"):
+                out.append(_value_field(path + ("phase",), "Phase (degrees)", M.SCALAR, dim))
+            return out
         if rest[2] == "conditions":
             if n == 3:
                 return [Field(path, "", "info", help="Boundaries without condition are free "
                               "(zero flux, zero traction).")]
             bc = get_at(model, path, {})
             specs = spec.get("conditions", {})
+            on_domain = bc.get("type") in spec.get("domain_conditions", ())
             out = [Field(path + ("type",), "Type", "choice",
                          tuple((t, t.replace("_", " ")) for t in specs), op="mcond_type"),
-                   Field(path + ("selection",), "Boundary", "choice", boundaries)]
+                   Field(path + ("selection",), "Domain" if on_domain else "Boundary", "choice",
+                         domains if on_domain else boundaries)]
             for key, kind in specs.get(bc.get("type"), {}).items():
-                out.append(_value_field(path + (key,), _LABELS.get(key, key), kind, dim))
+                label = _LABELS.get((bc.get("type"), key)) or _LABELS.get(key, key)
+                out.append(_value_field(path + (key,), label, kind, dim))
             return out
         return []
     if head == "terms":
@@ -1403,8 +1506,14 @@ def _model_fields(model, path) -> list[Field]:
         out = [Field(path + ("type",), "Type", "choice",
                      (("auto", "automatic (linear or Newton)"), ("linear", "linear"), ("newton", "Newton")))]
         if get_at(model, path + ("type",), "auto") != "linear":
-            out += [Field(path + ("max_iter",), "Maximum iterations", "int"),
-                    Field(path + ("max_res",), "Residual tolerance", "number")]
+            out += [Field(path + ("max_iter",), "Maximum linear solves", "int",
+                          help="Newton's method: the cap on its linear solves (default 100)"),
+                    Field(path + ("rtol",), "Relative tolerance", "number",
+                          help="Newton's method converges when its residual, scaled by the diagonal of "
+                          "the tangent matrix (independent of the units), is reduced by this factor "
+                          "(default 1e-8), or is at the rounding level"),
+                    Field(path + ("max_res",), "Absolute tolerance", "number",
+                          help="or when the norm of the residual is below this value (none by default)")]
         out.append(Field(path + ("linear_solver",), "Linear solver", "choice", tuple(M.LINEAR_SOLVERS.items()),
                          op="linear_solver", help="The solver of the linear systems (at each Newton iteration): "
                          "automatic, GetFEM chooses (direct up to a size, then iterative); a direct one "
@@ -1413,9 +1522,7 @@ def _model_fields(model, path) -> list[Field]:
                          "condition by simplification makes the system non symmetric), GMRES otherwise"))
         return out
     if head == "graphics":
-        return [Field(path, "", "info", help="Saved views of the result fields, with their "
-                      "display settings (changing the display of a result field saves it here).")] \
-            if n == 1 else []
+        return []
     if head == "plots":
         return _plot_fields(model, md, path, dim, anywhere)
     if head == "outputs":
@@ -1803,10 +1910,20 @@ def fields(model: dict, path: Path) -> list[Field]:
             out += [Field(path + ("time", "start"), "Start time", "value"),
                     Field(path + ("time", "end"), "End time", "value"),
                     Field(path + ("time", "step"), "Time step", "value"),
-                    Field(path + ("save", "every"), "Save every (steps)", "int"),
+                    Field(path + ("save", "every"), "Save every (steps)", "int",
+                          help="The fields (a VTU file each) and the scalar results every n steps"),
+                    Field(path + ("save", "series"), "Curves every (steps)", "int",
+                          help="The scalar results in time (outputs, extrema, forces...: the curves) every n "
+                               "steps, more often than the fields; empty: with them"),
                     Field(path + ("coupling",), "Coupling at each step", "choice",
                           (("sequence", "the models in turn"), ("staggered", "staggered iterations")),
-                          op="solver_type")]
+                          op="solver_type"),
+                    Field(path + ("substeps",), "Substeps (max halvings)", "int",
+                          help="A time step whose Newton iterations do not converge (a load step too "
+                               "large) is solved again in substeps: halved at each failure, up to this "
+                               f"number of times (default {M.DEFAULT_SUBSTEPS}; 0: none), doubled again "
+                               "after two successes; the results still at the time steps. BDF2 as "
+                               "implicit Euler in the substeps; not with an explicit scheme")]
             for name in M.step_models(s):
                 md = M.model_by_name(model, name)
                 for u in M.timeable_variables(md) if md else []:
@@ -1814,7 +1931,7 @@ def fields(model: dict, path: Path) -> list[Field]:
                     order = M.variable_order(md, u)
                     sc = s.get("schemes", {}).get(key) or M.default_scheme(order)
                     out.append(Field(path + ("schemes", key, "type"), f"Scheme of {u} ({name})", "choice",
-                                     tuple((k, M.SCHEMES[k]) for k in M.schemes_for(order)), op="scheme_type",
+                                     tuple((k, M.SCHEMES[k]) for k in M.variable_schemes(md, u)), op="scheme_type",
                                      help="The time scheme of the variable: stationary (no time derivative, "
                                           "the equation solved at each time), or a scheme of the order of its "
                                           "time derivative" + (" (theta-method, BDF2; explicit: RK2, RK4)"
@@ -2722,7 +2839,8 @@ def _apply(model: dict, f: Field, value) -> Path | None:
                 src.update(origin=[0.0, 0.0, 0.0], axes=[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], height=0.0)
         return None
     if f.op == "first_source":               # the first source of a module: on the whole domain
-        get_at(model, key[:-1])["sources"] = [{"selection": M.ALL, "value": value}]
+        mod = get_at(model, key[:-1])
+        mod["sources"] = [_new_source(M.spec_of(mod), M.ALL, value)]
         return None
     if f.op == "scheme_type":                # the scheme of a variable: its parameters, rho... if in time
         sc = get_at(model, key[:-2]).setdefault(key[-2], {})
@@ -2735,6 +2853,11 @@ def _apply(model: dict, f: Field, value) -> Path | None:
         md = owner(model, key)
         if mod.get(key[-1]) != value:
             pde_option(model, md, mod, key[-1], value, item_dim(model, key[:-1]))
+        return None
+    if f.op == "flow_option":                # the properties and values of the new spec
+        mod = get_at(model, key[:-1])
+        mod[key[-1]] = value
+        flow_option(model, owner(model, key), mod, item_dim(model, key[:-1]))
         return None
     if f.op == "tensor_option":              # (an)isotropic: the values of its tensor properties converted
         mod = get_at(model, key[:-1])
@@ -3106,8 +3229,12 @@ def _apply(model: dict, f: Field, value) -> Path | None:
         if bc.get("type") != value:
             mod = get_at(model, key[:-3])
             spec = M.spec_of(mod)
-            set_at(model, key[:-1], _default_condition(value, spec["conditions"][value],
-                                                       bc.get("selection", M.BOUNDARY), item_dim(model, key)))
+            md = owner(model, key)
+            kind = M.DOMAIN if value in spec.get("domain_conditions", ()) else M.BOUNDARY
+            sels = selections_of_kind(model, kind, M.model_geometry(model, md))
+            sel = bc.get("selection") if bc.get("selection") in sels else \
+                next((x for x in sels if x not in (M.ALL, M.BOUNDARY)), sels[0] if sels else M.ALL)
+            set_at(model, key[:-1], _default_condition(value, spec["conditions"][value], sel, item_dim(model, key)))
     elif f.op == "cond_type":
         c = get_at(model, key[:-1])
         if c.get("type") != value:
@@ -3217,8 +3344,9 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out += [("add_parameter", "Add a parameter"), ("add_material", "Add a material"),
                 ("add_geometry", "Add a geometry"), ("add_field", "Add a field")]
         if model.get("meshes"):          # (a model: on a mesh; a mesh: of a geometry)
+            dim = M.geometry_dim(model, model["geometries"][0]) if model.get("geometries") else None
             out += [(f"add_model:{t}", f"Add a model: {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
-                    if "requires" not in s]
+                    if "requires" not in s and (dim or 2) in s.get("dims", (dim or 2,))]
             out.append(("add_model:", "Add an empty model"))
         out.append(("add_solver", "Add a global solver"))
     elif path == ("parameters",):
@@ -3320,8 +3448,9 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
         out.append(("remove", "Remove"))
     elif path == ("models",):
         if model.get("meshes"):
+            dim = M.geometry_dim(model, model["geometries"][0]) if model.get("geometries") else None
             out += [(f"add_model:{t}", f"Add a model: {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
-                    if "requires" not in s]
+                    if "requires" not in s and (dim or 2) in s.get("dims", (dim or 2,))]
             out.append(("add_model:", "Add an empty model"))
     elif path == ("solvers",):
         out.append(("add_solver", "Add a global solver"))
@@ -3330,7 +3459,8 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
     elif md is not None and not rest:
         out += [("add_variable", "Add a variable"), ("add_module", "Add a module…"),
                 ("add_term", "Add a term"), ("add_condition", "Add a condition"),
-                ("add_quantity", "Add an integrated quantity"),
+                ("add_quantity", "Add an integrated quantity"), ("add_graphic", "Add a graphic"),
+                ("add_plot", "Add a plot"),
                 ("add_local_parameter", "Add a parameter"), ("add_local_field", "Add a field"),
                 ("add_import", "Import a variable of another model")]
         if model.get("models"):
@@ -3346,20 +3476,19 @@ def actions(model: dict, path: Path) -> list[tuple[str, str]]:
     elif rest == ("modules",):
         present = {m.get("type") for m in md.get("modules", [])}
         macros = {x for m in md.get("modules", []) for x in M.spec_of(m).get("macros", ())}
+        modal = M.is_modal(model, md)
+        dim = M.model_dim(model, md) or 2
         out += [(f"add_module:{t}", f"Add {s['label'].lower()}") for t, s in M.MODULE_SPECS.items()
-                if (t not in present or s.get("several")) and not macros & set(s["macros"])]
+                if (t not in present or s.get("several")) and not macros & set(s["macros"])
+                and not (modal and s.get("modes") is False) and dim in s.get("dims", (dim,))]
         # (one module of each type per model, PDE: several; nor two of the same macros: electrostatics
-        # and electric currents, E_field)
+        # and electric currents, E_field; nor a flow in a model of eigenmodes; nor a 2D module in 3D)
     elif rest == ("terms",):
         out.append(("add_term", "Add a term"))
     elif rest == ("conditions",):
         out.append(("add_condition", "Add a condition"))
     elif rest == ("outputs",):
         out.append(("add_quantity", "Add an integrated quantity"))
-    elif rest == ("graphics",):
-        out.append(("add_graphic", "Add a graphic"))
-    elif rest == ("plots",):
-        out.append(("add_plot", "Add a plot"))
     elif rest[:1] == ("plots",) and len(rest) == 2:
         out += [("add_curve", "Add a curve"), ("remove", "Remove")]
     elif rest[:1] == ("plots",) and len(rest) == 4:
@@ -3605,6 +3734,9 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         if key == "sizes":
             mesh.pop("growth", None)
         return path[:2]
+    if action == "remove" and md is not None and path[2:3] in (("graphics",), ("plots",)) and len(path) == 4:
+        del md[path[2]][path[3]]
+        return (RESULTS, md.get("name"))     # (the graphics and the plots are shown in the results)
     if action == "remove":
         parent = get_at(model, path[:-1])
         if isinstance(parent, list):
@@ -3731,7 +3863,9 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         mtype = action.split(":", 1)[1] or None
         models = model.setdefault("models", [])
         base = {"heat_conduction": "heat", "linear_elasticity": "mechanics",
-                "electrostatics": "electrostatics", "electric_currents": "currents"}.get(mtype, "model")
+                "electrostatics": "electrostatics", "electric_currents": "currents",
+                "magnetostatics": "magnetic", "eddy_currents": "eddy",
+                "incompressible_flow": "flow"}.get(mtype, "model")
         mname = unique_name(name or base, [m.get("name") for m in models])
         if not model.get("meshes"):
             raise ValueError("a model is on a mesh: add a geometry and a mesh first")
@@ -3787,7 +3921,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
                 (imports if v.get("import") else [])        # (a new PDE: a new unknown)
             if v["name"] in same or (v["name"] in imports and v.get("import")):
                 names[role] = v["name"]
-            elif same and role != "variable":
+            elif same and role != "variable" and not v.get("own"):     # (the pressure: its own variable)
                 names[role] = same[0]
             else:                            # a new variable
                 vname = unique_name(v["name"], _names_in(model, md))
@@ -3820,7 +3954,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
         mod = get_at(model, mpath)
         spec = M.spec_of(mod)
         srcs = mod.setdefault("sources", [])
-        srcs.append({"selection": M.ALL, "value": _zero(spec.get("source", M.SCALAR), dim)})
+        srcs.append(_new_source(spec, M.ALL, _zero(spec.get("source", M.SCALAR), dim)))
         return mpath                                # (edited in the form of the module)
     if action == "add_bc":
         mpath = path[:4]
@@ -3851,7 +3985,7 @@ def do_action(model: dict, path: Path, action: str, name: str | None = None) -> 
                    "expr": "1", "selection": M.ALL})
         return base + ("outputs", len(qs) - 1)
     if action == "add_graphic":
-        return add_graphic(md, None, path[:2])
+        return add_graphic(md, None, path[:2], new_view=True)
     if action == "add_plot":
         plots = md.setdefault("plots", [])
         plots.append({"name": unique_name(name or "plot", [p.get("name") for p in plots]), "type": "line",
@@ -3896,15 +4030,35 @@ def default_graphic_field(md: dict) -> str:
 
 def find_graphic(md: dict, field: str) -> int | None:
     """Index of the graphic named after a field (the one a result node shows)."""
-    return next((i for i, g in enumerate(md.get("graphics", [])) if g.get("name") == field), None)
+    return next((i for i, g in enumerate(md.get("graphics", []))
+                 if g.get("name") == field and g.get("field") == field and not g.get("expr")), None)
 
 
-def add_graphic(md: dict, field: str | None, base: Path = ()) -> Path:
-    """A graphic of a field with the default settings, named after it."""
+def add_graphic(md: dict, field: str | None, base: Path = (), new_view: bool = False) -> Path:
+    """A graphic of a field with the default settings, named after it (that
+    of the field node of the results), or another view of it (new_view: a
+    graphic of its own, "T2")."""
     field = field or default_graphic_field(md)
     graphics = md.setdefault("graphics", [])
-    graphics.append({"name": unique_name(field, [g.get("name") for g in graphics]), "field": field})
+    used = [g.get("name") for g in graphics] + ([field] if new_view else [])
+    graphics.append({"name": unique_name(field, used), "field": field})
     return base + ("graphics", len(graphics) - 1)
+
+
+def set_graphic_expr(graphic: dict, expr: str) -> None:
+    """A graphic of a GWFL expression (a field computed from the saved states
+    of the results, named by the expression; its field kept), or (empty) of
+    its field again."""
+    expr = " ".join(expr.split())
+    if expr:
+        graphic["expr"] = expr
+    else:
+        graphic.pop("expr", None)
+
+
+def derived_fields(md: dict) -> dict[str, str]:
+    """The fields computed from the saved states: {field: GWFL expression}."""
+    return {g["expr"]: g["expr"] for g in md.get("graphics", []) if g.get("expr")}
 
 
 def graphic_settings(graphic: dict | None) -> dict:
@@ -3916,6 +4070,8 @@ def graphic_settings(graphic: dict | None) -> dict:
 
 def set_graphic(graphic: dict, change: dict) -> None:
     """Change settings of a graphic; a default value is not stored."""
+    if "field" in change:
+        graphic.pop("expr", None)                 # (a field chosen: shown, rather than the expression)
     for k, v in change.items():
         if k in ("name", "field"):
             graphic[k] = v

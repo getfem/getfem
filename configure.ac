@@ -1311,6 +1311,7 @@ contrib/aposteriori/Makefile                                            \
 contrib/static_contact_gears/Makefile                                   \
 contrib/test_plasticity/Makefile                                        \
 contrib/continuum_mechanics/Makefile                                    \
+contrib/newton_robustness/Makefile                                      \
 bin/Makefile                                                            \
 interface/Makefile                                                      \
 interface/src/Makefile                                                  \

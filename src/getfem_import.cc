@@ -273,15 +273,18 @@ namespace getfem {
 
      for gmsh and gid meshes, the mesh nodes are always 3D, so for a 2D mesh
      if remove_last_dimension == true the z-component of nodes will be removed
+     (false by default: the mesh keeps the points of the file); if
+     remove_duplicated_nodes == true, nodes at the same place are merged
+     (false by default: each node of the file is one point)
   */
   static void import_gmsh_mesh_file
   (std::istream& f, mesh& m, int deprecate=0,
    std::map<std::string, size_type> *region_map=NULL,
    std::set<size_type> *lower_dim_convex_rg=NULL,
    bool add_all_element_type = false,
-   bool remove_last_dimension = true,
+   bool remove_last_dimension = false,
    std::map<size_type, std::set<size_type>> *nodal_map = NULL,
-   bool remove_duplicated_nodes = true) {
+   bool remove_duplicated_nodes = false) {
     gmm::stream_standard_locale sl(f);
     // /* print general warning */
     // GMM_WARNING3("  All regions must have different number!");
@@ -828,6 +831,10 @@ namespace getfem {
       }
     }
     if (remove_last_dimension) maybe_remove_last_dimension(m);
+    else if (is_flat(m))
+      GMM_WARNING3("gmsh import: a planar mesh (z = 0), kept in 3D; for a 2D "
+                   "mesh, remove the last dimension (maybe_remove_last_dimension, "
+                   "or a transformation by [1, 0, 0; 0, 1, 0] in the interfaces)");
   }
 
   /* mesh file from GiD [http://gid.cimne.upc.es/]
@@ -1790,12 +1797,16 @@ namespace getfem {
       msh.read_from_file(filename);
   }
 
-  void maybe_remove_last_dimension(mesh &m) {
-    bool is_flat = true;
-    unsigned N = m.dim(); if (N < 1) return;
+  bool is_flat(const mesh &m) {
+    unsigned N = m.dim(); if (N < 2) return false;
     for (dal::bv_visitor i(m.points().index()); !i.finished(); ++i)
-      if (m.points()[i][N-1] != 0) is_flat = 0;
-    if (is_flat) {
+      if (m.points()[i][N-1] != 0) return false;
+    return true;
+  }
+
+  void maybe_remove_last_dimension(mesh &m) {
+    unsigned N = m.dim(); if (N < 1) return;
+    if (is_flat(m)) {
       base_matrix M(N-1,N);
       for (unsigned i=0; i < N-1; ++i) M(i,i) = 1;
       m.transformation(M);

@@ -55,7 +55,7 @@ def _getfem():
 def one_model(k="237"):
     """The thermo-elastic plate of the example in one model (T and u); k: its
     conductivity (237*(1 + 2000*Div_u): a two-way, nonlinear coupling)."""
-    m = M.load(EXAMPLES / "thermoelastic_plate.json")
+    m = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     thermal, mech = m["models"]
     mech.pop("imports")
     thermal["variables"] += mech["variables"]
@@ -155,7 +155,7 @@ def test_in_time():
     the same as the monolithic resolution (T does not depend on u)."""
     if not _getfem():
         return
-    m = M.load(EXAMPLES / "thermal_shock_strip.json")
+    m = M.load(EXAMPLES / "thermal_shock_strip.gflab")
     thermal, mech = m["models"]
     mech.pop("imports")
     thermal["variables"] += mech["variables"]
@@ -204,7 +204,7 @@ def test_shared_property():
     """A module added takes the properties already given by the others (rho
     of the elasticity for a heat conduction); a property edited in one
     module is edited in the others."""
-    m = M.load(EXAMPLES / "beam_vibration.json")
+    m = M.load(EXAMPLES / "beam_vibration.gflab")
     E.do_action(m, ("models", 0, "modules"), "add_module:heat_conduction")
     elas, heat = m["models"][0]["modules"]
     assert heat["properties"]["rho"] == elas["properties"]["rho"] == [{"selection": "all", "material": "steel"}]

@@ -86,7 +86,7 @@ An element belongs to the region of its center. The |gf| mesher follows the
 interfaces between the regions (it is given fixed points along them), so
 that a material jump is represented exactly; |gmsh| does not yet (the
 region is then a staircase of elements). See
-``examples/plate_inclusion.json``.
+``examples/plate_inclusion.gflab``.
 
 .. _lab-selections-faces:
 

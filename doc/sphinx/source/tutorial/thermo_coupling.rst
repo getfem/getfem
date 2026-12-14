@@ -4,8 +4,11 @@
 
 .. _tut-thermo_elec_coupling:
 
-Example of Thermo-elastic and electrical coupling (simple nonlinear coupled problem, model object, generic assembly, solve and visualization)
-=======================================================================================================================================================
+Thermo-elastic and electrical coupling
+======================================
+
+Topics: a simple nonlinear coupled problem, the model object, the generic
+assembly, the solve and the visualization.
 
 This example presents a simple multiphysics problem with a nonlinear coupling of a displacement field, a temperature field and an electric potential field. It also compares the use of the |gf| C++ API and of the |gf| scripting interfaces. The corresponding demo files are available in the test directories of |gf| (`tests/`, `interface/tests/python`, `interface/src/scilab/demos` and `interface/tests/matlab-octave`).
 

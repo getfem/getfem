@@ -36,7 +36,7 @@
       }
     }
   ],
-  "meshes": [{"name": "mesh", "geometry": "dish", "mesher": "getfem", "h": 0.02, "order": 2}],
+  "meshes": [{"name": "mesh", "geometry": "dish", "mesher": "gmsh", "size": 0.02, "order": 2}],
   "models": [
     {
       "name": "heat",

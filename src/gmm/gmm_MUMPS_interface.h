@@ -40,6 +40,7 @@
 #define GMM_MUMPS_INTERFACE_H
 
 #include "gmm_kernel.h"
+#include <cstdlib>
 
 
 extern "C" {
@@ -62,6 +63,11 @@ extern "C" {
 #undef F_DOUBLE2
 
 }
+
+#if defined(__GNUC__) && !defined(_WIN32)
+// SCOTCH (when MUMPS uses it): null if not loaded
+extern "C" void SCOTCH_randomReset(void) __attribute__((weak));
+#endif
 
 namespace gmm {
 
@@ -276,12 +282,27 @@ namespace gmm {
 
     inline void run_job(int job) {
       id.job = job;
+#if defined(__GNUC__) && !defined(_WIN32)
+      // SCOTCH's random generator, global, reset before each analysis: the
+      // same ordering of the same matrix whatever was analyzed before
+      if ((job == 1 || job == 4 || job == 6) && SCOTCH_randomReset)
+        SCOTCH_randomReset();
+#endif
       mumps_interf<T>::mumps_c(id);
     }
 
     mumps_context(int sym=0) : id(), rank(0), nrows_(0) {
 #ifdef GMM_USES_MPI
       MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+#endif
+      // A sequential ordering by SCOTCH (>= 7, the ordering of MUMPS in
+      // Debian): reproducible results (a multithreaded one changed the
+      // pivots, the solutions at round-off level, from run to run); the
+      // user's setting kept. See also run_job.
+#ifdef _WIN32
+      if (!getenv("SCOTCH_PTHREAD_NUMBER")) _putenv_s("SCOTCH_PTHREAD_NUMBER", "1");
+#else
+      setenv("SCOTCH_PTHREAD_NUMBER", "1", 0);
 #endif
       id.job = -1;
       id.par = 1;

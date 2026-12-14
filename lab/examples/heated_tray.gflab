@@ -23,7 +23,7 @@
       "selections": {}
     }
   ],
-  "meshes": [{"name": "mesh", "geometry": "tray", "mesher": "getfem", "h": 0.02, "order": 1}],
+  "meshes": [{"name": "mesh", "geometry": "tray", "mesher": "gmsh", "size": 0.02, "order": 1}],
   "models": [
     {
       "name": "heat",

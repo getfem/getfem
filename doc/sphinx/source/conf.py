@@ -273,7 +273,7 @@ htmlhelp_basename = 'getfem' + release.replace('.', '')
 # (source start file, target name, title, author, document class [howto/manual]).
 latex_documents = [
     ('tutorial/index', 'getfem_tutorial.tex',
-     'Tutorial', _stdauthor, 'manual', False),
+     'Tutorials', _stdauthor, 'manual', False),
     ('python/index', 'python_interface.tex',
      'Python Interface', 'Luis Saavedra', 'manual', False),
     ('matlab_octave/index', 'matlab_octave_interface.tex',

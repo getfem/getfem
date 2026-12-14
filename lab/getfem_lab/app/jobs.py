@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import atexit
 import copy
+import json
 import weakref
 from pathlib import Path
 
@@ -56,6 +57,7 @@ class JobRunner(QObject):
     meshFinished = Signal(object)       # mesher.MeshResult
     solveFinished = Signal(object)      # runner.RunResult
     runningChanged = Signal(bool)
+    progress = Signal(object)           # {"kind": "step" | "saved", ...}: a time step done, fields saved
 
     def __init__(self, python: str | None = None, parent=None):
         super().__init__(parent)
@@ -64,6 +66,7 @@ class JobRunner(QObject):
         self._job = None
         self._stdout: list[str] = []
         self._stderr: list[str] = []
+        self._line = ""                 # the start of a line of the output, not ended yet
         self._then_solve = False
         self._meshes: dict = {}
         self._pending: list[str] = []
@@ -146,11 +149,12 @@ class JobRunner(QObject):
 
     def _launch(self, job, cwd):
         self._job = job
-        self._stdout, self._stderr = [], []
+        self._stdout, self._stderr, self._line = [], [], ""
         self._stopped = False
         proc = QProcess(self)
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
+        env.insert("GETFEM_LAB_PROGRESS", "1")         # (the lines @step, @saved of the solve script)
         proc.setProcessEnvironment(env)
         proc.setWorkingDirectory(str(cwd))
         proc.readyReadStandardOutput.connect(self._read_stdout)
@@ -162,9 +166,34 @@ class JobRunner(QObject):
         start(proc, job.command[0], job.command[1:])
 
     def _read_stdout(self):
-        text = bytes(self._proc.readAllStandardOutput()).decode("utf-8", "replace")
+        self._take(bytes(self._proc.readAllStandardOutput()).decode("utf-8", "replace"))
+
+    def _take(self, text: str) -> None:
+        """Output of the process: shown, but the lines @kind {json} (progress)."""
         self._stdout.append(text)
-        self.output.emit(text, False)
+        shown = []
+        for line in (self._line + text).splitlines(keepends=True):
+            if not line.endswith("\n"):
+                self._line = line
+                break
+            self._line = ""
+            if line.startswith("@"):
+                self._progress(line)
+            else:
+                shown.append(line)
+        if shown:
+            self.output.emit("".join(shown), False)
+
+    def _progress(self, line: str) -> None:
+        """A line @kind {json} of the solve script, not shown."""
+        kind, _, data = line[1:].partition(" ")
+        try:
+            info = json.loads(data)
+        except ValueError:
+            self.output.emit(line, False)
+            return
+        info["kind"] = kind
+        self.progress.emit(info)
 
     def _read_stderr(self):
         text = bytes(self._proc.readAllStandardError()).decode("utf-8", "replace")
@@ -182,6 +211,9 @@ class JobRunner(QObject):
         proc, job = self._proc, self._job
         self._proc = None
         proc.deleteLater()
+        if self._line:                          # (a last line without its end)
+            self.output.emit(self._line, False)
+            self._line = ""
         stderr = "".join(self._stderr)
         if self._stopped:
             stderr += "\nInterrupted: stopped by the user"
@@ -258,3 +290,64 @@ class GwflChecker(QObject):
         except (RuntimeError, ValueError) as exc:
             result = str(exc)
         self.finished.emit(self._key, result)
+
+
+class PostRunner(QObject):
+    """Computes fields from the saved states of the results, in the
+    background (post_getfem.py of the working folder, written with the solve
+    script). `finished(request, ok, message)`; a new request replaces the
+    one running."""
+    finished = Signal(object, bool, str)
+
+    def __init__(self, python: str | None = None, parent=None):
+        super().__init__(parent)
+        self.python = python
+        self._proc: QProcess | None = None
+        self._request = None
+
+    @property
+    def running(self) -> bool:
+        return self._proc is not None
+
+    def run(self, workdir: str | Path, request: dict) -> None:
+        """request: {"solver", "model", "fields": {name: expr}, "files": [[state, VTU file]]}."""
+        import sys
+        self.cancel()
+        workdir = Path(workdir)
+        file = workdir / "post_request.json"
+        file.write_text(json.dumps(request), encoding="utf-8")
+        self._request = request
+        proc = QProcess(self)
+        proc.setWorkingDirectory(str(workdir))
+        proc.finished.connect(lambda code, status, p=proc: self._done(p, code))
+        proc.errorOccurred.connect(lambda err, p=proc: err == QProcess.ProcessError.FailedToStart
+                                   and self._done(p, -1))
+        self._proc = proc
+        start(proc, self.python or sys.executable, ["post_getfem.py", file.name])
+
+    def cancel(self) -> None:
+        if self._proc is not None:
+            proc, self._proc = self._proc, None
+            proc.finished.disconnect()
+            proc.kill()
+            proc.waitForFinished(1000)
+            proc.deleteLater()
+
+    def _done(self, proc, code):
+        if proc is not self._proc:
+            return
+        self._proc = None
+        try:
+            out = bytes(proc.readAllStandardOutput()).decode("utf-8", "replace")
+            err = bytes(proc.readAllStandardError()).decode("utf-8", "replace")
+            proc.deleteLater()
+        except RuntimeError:
+            return
+        ok = code == 0
+        lines = [x for x in (out if ok else err).strip().splitlines() if x.strip()]
+        message = lines[-1] if lines else ""
+        # GetFEM writes the expression, a caret under the error, its message: that one
+        caret = next((k for k, x in enumerate(lines) if "^" in x and set(x.strip()) <= set("-^")), None)
+        if not ok and caret is not None and caret + 1 < len(lines) - 1:
+            message = f"{message.split(': (', 1)[0]}: {lines[caret + 1].strip()}"
+        self.finished.emit(self._request, ok, message)

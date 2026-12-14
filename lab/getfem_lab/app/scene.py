@@ -40,14 +40,31 @@ CMAP = "viridis"
 _cache: dict[tuple[str, float], pv.DataSet] = {}
 
 
-def read(path: str | Path) -> pv.DataSet:
-    """Read a VTU file, cached as long as the file is not modified."""
+def post_file(path: str | Path) -> Path:
+    """The fields computed afterwards from the saved state of a VTU file
+    (post_getfem.py), in a VTU file next to it."""
     path = Path(path)
-    key = (str(path.resolve()), path.stat().st_mtime)
+    return path.with_name(path.stem + ".post.vtu")
+
+
+def read(path: str | Path) -> pv.DataSet:
+    """Read a VTU file with the fields computed afterwards (post_file),
+    cached as long as the files are not modified."""
+    path = Path(path)
+    post = post_file(path)
+    stamp = post.stat().st_mtime if post.exists() else None
+    key = (str(path.resolve()), path.stat().st_mtime, stamp)
     if key not in _cache:
         for k in [k for k in _cache if k[0] == key[0]]:
             del _cache[k]
-        _cache[key] = oriented(pv.read(str(path)))
+        ds = oriented(pv.read(str(path)))
+        if stamp is not None:
+            extra = pv.read(str(post))
+            if extra.n_points == ds.n_points:          # (the same export: the same points)
+                for name in extra.point_data.keys():
+                    if name not in ds.point_data.keys():
+                        ds.point_data[name] = extra.point_data[name]
+        _cache[key] = ds
     return _cache[key]
 
 
@@ -495,6 +512,12 @@ def add_edges(plotter, ds: pv.DataSet, level: int = CURVED, name: str = "edges",
     if wire is None:
         return plotter.add_mesh(_wire(ds, level), color=color, opacity=opacity, line_width=line_width,
                                 lighting=False, name=name)
+    return add_facing(plotter, wire, name, color, opacity, line_width)
+
+
+def add_facing(plotter, wire: pv.PolyData, name: str = "edges", color=EDGES, opacity: float = 1.0,
+               line_width: float = 1):
+    """Lines with their triangles (as facing_wire), drawn where these face the camera."""
     from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper
     mapper = vtkPolyDataMapper()                 # (that of OpenGL: its vertex attributes)
     mapper.SetInputData(wire)
@@ -521,7 +544,9 @@ def _outline(ds: pv.DataSet, level: int = CURVED) -> pv.DataSet:
 
 def clear(plotter) -> None:
     plotter.clear()
+    plotter.clear_plane_widgets()
     plotter.remove_scalar_bar() if plotter.scalar_bars else None
+    plotter.remove_bounds_axes()
 
 
 def message(plotter, text: str) -> None:
@@ -677,6 +702,97 @@ def _with_values(ds: pv.DataSet, name: str, component, warp, scale) -> tuple[pv.
     return shown, label
 
 
+def _side(points, section: dict) -> np.ndarray:
+    """The signed distances of the points to the plane of a section."""
+    return (np.asarray(points, float) - section["origin"]) @ np.asarray(section["normal"], float)
+
+
+def _slice_levels(ds: pv.DataSet, section: dict) -> tuple[list[float], float]:
+    """The levels of _side of the slices of a section across ds, and their spacing."""
+    count = int(section.get("count", 1))
+    d = float(np.ptp(_side(ds.points, section))) / count or 1.0
+    return [(k - (count - 1) / 2) * d for k in range(count)], d
+
+
+def section_edges(ds: pv.DataSet, shown: pv.DataSet, section: dict, level: int = CURVED) -> pv.PolyData:
+    """The edges of the elements on a section of ds (see sectioned), on
+    `shown` (ds deformed, the same points): the lines where the plane cuts
+    the faces of the elements and, for a clip, the edges of the boundary on
+    the part kept (not those of the subdivisions of the cells). For a clip,
+    with their triangles (as facing_wire, see add_facing): the lines of the
+    cut face facing as its normal, those of the boundary as their faces."""
+    slice_ = section.get("mode") == "slice"
+    cut = shown.copy()
+    cut.point_data["_side"] = _side(ds.points, section)
+    faces = extract_surface(cut.shrink(1.0), nonlinear_subdivision=max(0, int(level)))  # (every element)
+    lines = faces.contour(isosurfaces=_slice_levels(ds, section)[0] if slice_ else [0.0], scalars="_side")
+    if slice_:
+        return lines
+    wire, ref = facing_wire(shown, level), facing_wire(ds, level)
+    if wire is None or ref is None or wire.n_points != ref.n_points:
+        wire, ref = _wire(shown, level), _wire(ds, level)
+        wire.point_data["_side"] = _side(ref.points, section)       # (the same points, undeformed)
+        return lines.merge(wire.clip_scalar(scalars="_side", value=0.0, invert=True))
+    # each segment of the facing wire: its 2 points and its triangle; clipped here, as the filters
+    # of VTK merge the points (and so the triangles); not the inner edges (no triangle: cut, they show)
+    P = np.asarray(wire.points, float).reshape(-1, 2, 3)
+    side = _side(ref.points, section).reshape(-1, 2)
+    tri = [np.asarray(wire.point_data[k])[0::2] for k in ("tri0", "tri1", "tri2")]
+    keep = (side.min(axis=1) <= 0) & ~np.all(tri[0] == tri[1], axis=1)
+    P, side, tri = P[keep], side[keep], [t[keep] for t in tri]
+    for j in (0, 1):                        # the end beyond the plane: moved onto it
+        out = side[:, j] > 0
+        t = side[out, j] / (side[out, j] - side[out, 1 - j])
+        P[out, j] += t[:, None] * (P[out, 1 - j] - P[out, j])
+    k = len(P)
+    kept = pv.PolyData(P.reshape(-1, 3), lines=np.hstack([np.full((k, 1), 2), np.arange(2 * k).reshape(k, 2)]).ravel())
+    for name, t in zip(("tri0", "tri1", "tri2"), tri):
+        kept.point_data[name] = np.repeat(t, 2, axis=0).astype(np.float32)
+    # the lines of the cut face: a triangle turned as the normal
+    lines = pv.PolyData(lines.points, lines=lines.lines)
+    n = np.asarray(section["normal"], float)
+    n /= np.linalg.norm(n)
+    e1 = np.eye(3)[np.argmin(np.abs(n))]
+    e1 = e1 - (e1 @ n) * n
+    e1 /= np.linalg.norm(e1)
+    h = 0.01 * size(ds)
+    p = np.asarray(lines.points, float)
+    for name, q in (("tri0", p), ("tri1", p + h * e1), ("tri2", p + h * np.cross(n, e1))):
+        lines.point_data[name] = q.astype(np.float32)
+    return lines.merge(kept, merge_points=False)
+
+
+def sectioned(ds: pv.DataSet, section: dict | None, level: int = CURVED) -> pv.DataSet:
+    """The part of ds behind the plane of a section (clip: on the side
+    opposite to its normal) or its section by the plane (slice; "count"
+    parallel planes, evenly spaced across ds, the middle one through the
+    origin, their index in "_slice"), the plane in the undeformed
+    configuration and the data interpolated; quadratic cells first
+    subdivided `level` times (if all of them can be: not the quadratic
+    prisms of VTK, cut then as they are). None: ds."""
+    if not section:
+        return ds
+    src = ds.copy()
+    if is_curved(ds):
+        src.cell_data["_cell"] = np.arange(src.n_cells)
+        fine = src.tessellate(max_n_subdivide=max(1, int(level)))
+        if fine.n_cells and np.unique(fine.cell_data["_cell"]).size == src.n_cells:
+            src = fine
+        src.cell_data.pop("_cell", None)
+    src.point_data["_side"] = _side(src.points, section)
+    if section.get("mode") == "slice":
+        levels, d = _slice_levels(ds, section)
+        part = src.contour(isosurfaces=levels, scalars="_side")
+        if len(levels) > 1 and part.n_points:
+            mid = (len(levels) - 1) / 2
+            part.point_data["_slice"] = np.rint(np.asarray(part.point_data["_side"]) / d + mid).astype(int)
+    else:
+        part = src.clip_scalar(scalars="_side", value=0.0, invert=True)
+    for data in (part.point_data, src.point_data):
+        data.pop("_side", None)
+    return part
+
+
 def isoline_levels(lo: float, hi: float, n: int) -> np.ndarray:
     """n levels strictly between lo and hi, evenly spaced."""
     if n <= 0 or not hi > lo:
@@ -684,10 +800,33 @@ def isoline_levels(lo: float, hi: float, n: int) -> np.ndarray:
     return np.linspace(lo, hi, n + 2)[1:-1]
 
 
+def _grid_points(p: np.ndarray, step: float) -> np.ndarray:
+    """The points of a regular grid of step `step` covering the points p.
+    Along the axes, or in the plane of p if they are flat: along the
+    projection of the axis the most in the plane, and normal to it."""
+    c = p.mean(axis=0)
+    _, s, vt = np.linalg.svd(p - c, full_matrices=False)
+    if len(s) == 3 and s[2] <= 1e-6 * s[0]:
+        n = vt[2]
+        e1 = np.eye(3)[np.argmin(np.abs(n))]
+        e1 = e1 - (e1 @ n) * n
+        e1 /= np.linalg.norm(e1)
+        axes = np.array([e1, np.cross(n, e1)])
+    else:
+        axes = np.eye(3)
+    q = (p - c) @ axes.T
+    lo, hi = q.min(axis=0), q.max(axis=0)
+    dims = np.maximum(np.floor((hi - lo) / step).astype(int) + 1, 1)
+    start = lo + 0.5 * ((hi - lo) - (dims - 1) * step)
+    ticks = np.meshgrid(*(a + step * np.arange(d) for a, d in zip(start, dims)), indexing="ij")
+    return c + np.stack([t.ravel() for t in ticks], axis=1) @ axes
+
+
 def _arrows(shown: pv.DataSet, ds: pv.DataSet, field: str, count: int = 24,
             length: float = 1.0) -> pv.PolyData | None:
     """Arrows of a vector field at the points of a regular grid (about `count`
-    along the longest side) inside the shown domain; the longest one 0.9
+    along the longest side) inside the shown domain, in its plane if it is
+    flat (a 2D field, a slice; each slice of several); the longest one 0.9
     times the step of the grid times `length`."""
     if field not in ds.point_data and field not in ds.cell_data:
         return None
@@ -700,12 +839,11 @@ def _arrows(shown: pv.DataSet, ds: pv.DataSet, field: str, count: int = 24,
         vec = np.hstack([vec, np.zeros((len(vec), 3 - vec.shape[1]))])
     src.point_data["_vec"] = vec
     b = np.asarray(src.bounds, float)
-    lo, hi = b[0::2], b[1::2]
-    step = (hi - lo).max() / count
-    dims = [max(int(np.floor((h - l) / step)) + 1, 1) for l, h in zip(lo, hi)]
-    origin = lo + 0.5 * ((hi - lo) - (np.array(dims) - 1) * step)
-    grid = pv.ImageData(dimensions=dims, spacing=(step, step, step), origin=origin)
-    probe = grid.sample(src)
+    step = float(np.max(b[1::2] - b[0::2])) / count or 1.0
+    parts = [src] if "_slice" not in src.point_data else [
+        src.threshold((k - 0.5, k + 0.5), scalars="_slice") for k in np.unique(src.point_data["_slice"])]
+    points = np.vstack([_grid_points(np.asarray(part.points, float), step) for part in parts if part.n_points])
+    probe = pv.PolyData(points).sample(src)
     mask = np.asarray(probe.point_data["vtkValidPointMask"]).astype(bool)
     pts = pv.PolyData(np.asarray(probe.points)[mask])
     v = np.asarray(probe.point_data["_vec"])[mask]
@@ -721,7 +859,8 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                warp: str | None = None, scale: float = 1.0, edges: bool = False,
                title: str = "", reset: bool = True, isolines: int = 0, bands: bool = False,
                cmap: str | None = None, clim=None, arrows: str | None = None, cut=None,
-               level: int = CURVED, layers=()) -> None:
+               level: int = CURVED, layers=(), axes: bool = False, section: dict | None = None,
+               font_size: int | None = None) -> None:
     """A result field, possibly on the shape deformed by the field `warp`.
 
     isolines: number of isolines (black, evenly spaced in the range); bands:
@@ -730,8 +869,40 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     range of the values); arrows: a vector field drawn with arrows; cut: a
     segment (two points) drawn on the view (see line_values); level: the
     subdivisions of quadratic elements (see surface); layers: drawn over
-    the field (see add_layers)."""
+    the field (see add_layers); axes: the coordinate axes, graduated;
+    section: a 3D field cut by a plane (see sectioned), the outline of the
+    part removed by a clip, of the whole shape and its surface, faint,
+    around a slice; font_size: of the labels of the color bar (12 by
+    default), the other texts in proportion."""
     clear(plotter)
+    font = font_size or 12
+
+    def pt(size):                           # a font size, in proportion
+        return max(1, round(size * font / 12))
+    whole, planar, around = ds, is_planar(ds), None
+    if section and not planar and not is_curve(ds):
+        part = sectioned(ds, section, level)
+        if part.n_cells:
+            ds = part
+            around, _ = _with_values(whole, name, component, warp, scale)
+            if edges:                       # (the elements, not their subdivisions)
+                wire = section_edges(whole, around, section, level)
+                if "tri0" in wire.point_data:
+                    add_facing(plotter, wire, color=EDGES, line_width=1)
+                else:
+                    plotter.add_mesh(wire, color=EDGES, line_width=1, lighting=False, name="edges")
+                edges = False
+            outline = _outline(around, level)
+            if section.get("mode") != "slice":  # (that of the part removed: on the part kept, behind
+                outline.point_data["_side"] = _side(outline.points, section)     # its faces, it shows)
+                outline = outline.clip_scalar(scalars="_side", value=0.0, invert=False)
+            plotter.add_mesh(outline, color="#7d8690", line_width=1, lighting=False, name="section_outline")
+            if section.get("mode") == "slice":
+                plotter.add_mesh(surface(around, level), color="#b8c2cc", opacity=0.15, lighting=True,
+                                 name="section_around")
+        else:
+            plotter.add_text("The section plane does not cut the domain", position="lower_left",
+                             font_size=pt(9), color=CUT, name="section_note")
     shown, label = _with_values(ds, name, component, warp, scale)
     curved = is_curved(shown)
     line = is_curve(shown)                  # a curve: thick lines, the ends of the elements as dots
@@ -740,14 +911,13 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     else:
         drawn = surface(shown, level)       # quadratic elements: subdivided, values interpolated
     if warp and warp in ds.point_data:
-        plotter.add_mesh(_outline(ds, level), color="#7d8690", line_width=1, lighting=False,
+        plotter.add_mesh(_outline(whole, level), color="#7d8690", line_width=1, lighting=False,
                          name="undeformed")
     data = np.asarray(shown.point_data["_shown"])
     auto = (float(np.min(data)), float(np.max(data))) if data.size else (0.0, 1.0)
     clim = auto if clim is None else tuple(a if c is None else float(c) for c, a in zip(clim, auto))
     if not clim[1] > clim[0]:
         clim = (clim[0] - 0.5 * (abs(clim[0]) or 1.0), clim[0] + 0.5 * (abs(clim[0]) or 1.0))
-    planar = is_planar(ds)
     field = plotter.add_mesh(drawn, scalars="_shown", cmap=cmap or CMAP, clim=clim,
                          n_colors=(isolines + 1 if isolines > 0 else 10) if bands else 256,
                          show_edges=edges and not curved and not line, edge_color=EDGES,
@@ -757,7 +927,7 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
                                           "fmt": "%.3g", "color": "#333333",
                                           "n_labels": (isolines + 2 if isolines + 2 <= 12 else 5) if bands and isolines
                                           else 11 if bands else 5,
-                                          "title_font_size": 14, "label_font_size": 12},
+                                          "title_font_size": pt(14), "label_font_size": font},
                          name="field")
     behind_lines(field)                     # (the edges, the isolines in front of it)
     if edges and line:
@@ -781,12 +951,20 @@ def show_field(plotter, ds: pv.DataSet, name: str, component: int | None = None,
     if cut is not None:
         a, b = (np.pad(np.asarray(p, float)[:3], (0, 3 - len(p[:3]))) for p in cut)
         plotter.add_mesh(pv.Line(a, b), color=CUT, line_width=3, lighting=False, name="cut")
-        plotter.add_point_labels(np.array([a, b]), ["A", "B"], font_size=12, text_color=CUT,
+        plotter.add_point_labels(np.array([a, b]), ["A", "B"], font_size=font, text_color=CUT,
                                  shape=None, show_points=True, point_color=CUT, point_size=8,
                                  always_visible=True, name="cut_ends")
+    if axes:                                # (labels: fewer on the shorter sides)
+        box = drawn if around is None else surface(around, level)       # (a section: the whole shape)
+        size = np.ptp(np.asarray(box.bounds, float).reshape(3, 2), axis=1)
+        n = [int(np.clip(round(6 * x / max(size.max(), 1e-300)), 2, 6)) for x in size]
+        plotter.show_bounds(mesh=box, xtitle="x", ytitle="y", ztitle="z", show_zaxis=not planar,
+                            show_zlabels=not planar, n_xlabels=n[0], n_ylabels=n[1], n_zlabels=n[2],
+                            grid=False, location="outer", ticks="outside", color="#333333", font_size=pt(10),
+                            bold=False, fmt="%.3g")
     if title:
-        plotter.add_text(title, position="upper_left", font_size=10, color="#444444", name="title")
-    _camera(plotter, ds, reset)
+        plotter.add_text(title, position="upper_left", font_size=pt(10), color="#444444", name="title")
+    _camera(plotter, whole, reset)
 
 
 def add_layers(plotter, shown: pv.DataSet, ds: pv.DataSet, layers, level: int = CURVED,

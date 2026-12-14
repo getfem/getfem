@@ -216,10 +216,10 @@ def test_example_and_window():
     os.environ.update(QT_QPA_PLATFORM="offscreen", GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
-    model = M.load(EXAMPLES / "heated_dish.json")
+    model = M.load(EXAMPLES / "heated_dish.gflab")
     assert M.validate(model) == []
     with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "d.json"
+        path = Path(tmp) / "d.gflab"
         M.save(model, path)
         win = MainWindow(path)
         try:

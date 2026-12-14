@@ -43,7 +43,7 @@
       }
     }
   ],
-  "meshes": [{"name": "mesh", "geometry": "pulley", "mesher": "getfem", "h": 0.005, "order": 2}],
+  "meshes": [{"name": "mesh", "geometry": "pulley", "mesher": "gmsh", "size": 0.005, "order": 2}],
   "models": [
     {
       "name": "heat",

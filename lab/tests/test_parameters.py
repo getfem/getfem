@@ -54,7 +54,7 @@ def test_evaluation():
 
 
 def test_parameters_in_order_and_validation():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     vals, errors = P.values(m)
     assert errors == [] and vals["a"] == 0.01 and M.validate(m) == []
     m["parameters"] += [{"name": "b", "value": "c + 1"}, {"name": "c", "value": 1},
@@ -65,24 +65,24 @@ def test_parameters_in_order_and_validation():
     assert any("parameters[7].name: 'x' is reserved for the coordinates" in e for e in errors)
     assert any("parameters[8].name: 'sqrt' is a reserved GWFL name" in e for e in errors)
     assert any("parameters[10].name: 'L' is already a parameter" in e for e in errors)
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["parameters"].append({"name": "u", "value": 1})
     assert any("variables[0].name: 'u' is already a parameter" in e for e in M.validate(m))
     # an expression in a geometry field is checked when resolving
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["geometries"][0]["source"]["shape"]["of"][1]["radius"] = "a*2 +"
     assert any(e.startswith("geometries[0].source.shape.of[1].radius: syntax error")
                for e in M.validate(m))
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["fields"] = [{"name": "S", "values": [{"selection": "all", "value": 1.0}]}]
     assert any("'S' is already a parameter" in e for e in M.validate(m))
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["models"][0]["parameters"] = [{"name": "a", "value": 1.0}]       # no shadowing
     assert any("models[0].parameters[0].name: 'a' is already a parameter" in e for e in M.validate(m))
 
 
 def test_divisions_from_a_parameter():
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["parameters"] = [{"name": "n", "value": 8}]
     m["meshes"][0]["divisions"] = ["2*n", "n"]
     assert M.validate(m) == []
@@ -91,7 +91,7 @@ def test_divisions_from_a_parameter():
 
 
 def test_a_parameter_remeshes_only_when_used_by_the_mesh():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     name = m["models"][0]["variables"][0]["mesh"]
     with tempfile.TemporaryDirectory() as tmp:
         assert mesher.ensure_mesh(m, name, tmp).ok
@@ -102,7 +102,7 @@ def test_a_parameter_remeshes_only_when_used_by_the_mesh():
 
 
 def test_parameters_in_the_physics():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     r1 = solve(m)
     m["parameters"][4]["value"] = "2*1e8"
     r2 = solve(m)
@@ -112,10 +112,10 @@ def test_parameters_in_the_physics():
 
 
 def test_user_field_used_by_a_property():
-    base = load("plate.json")
-    direct = load("plate.json")
+    base = load("plate.gflab")
+    direct = load("plate.gflab")
     direct["materials"][0]["properties"]["k"] = 2 * base["materials"][0]["properties"]["k"]
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["fields"] = [{"name": "kfac", "values": [{"selection": "all", "value": 3.0},
                                               {"selection": "all", "value": "1 + 0*x"}]}]
     m["materials"] = []
@@ -131,7 +131,7 @@ def test_user_field_used_by_a_property():
 
 
 def test_user_field_is_exported():
-    m = load("plate.json")
+    m = load("plate.gflab")
     m["fields"] = [{"name": "dist", "values": [{"selection": "all", "value": "sqrt(sqr(x)+sqr(y))"}]}]
     with tempfile.TemporaryDirectory() as tmp:
         res = runner.run(m, tmp)
@@ -141,7 +141,7 @@ def test_user_field_is_exported():
 
 
 def test_rename_a_parameter_updates_its_uses():
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     i = next(k for k, p in enumerate(m["parameters"]) if p["name"] == "a")
     E.apply(m, E.Field(("parameters", i, "name"), "", "ident", op="rename_parameter"), "radius")
     shape = m["geometries"][0]["source"]["shape"]
@@ -154,7 +154,7 @@ def test_rename_a_parameter_updates_its_uses():
 def test_standalone_script():
     """The exported script meshes and solves alone, with the same results."""
     import subprocess
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     reference = solve(m)
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "model.py"
@@ -171,7 +171,7 @@ def test_standalone_script():
 
 
 def test_editing_nodes_and_actions():
-    m = load("plate.json")
+    m = load("plate.gflab")
     root = E.tree(m)
     assert E.find_node(root, ("parameters",)) and E.find_node(root, ("fields",))
     p = E.do_action(m, ("parameters",), "add_parameter")
@@ -230,7 +230,7 @@ def test_vector_and_matrix_evaluation():
 def test_vector_parameters_in_the_geometry():
     """A point given by a vector parameter, or by its components; the
     handles change the parameter."""
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["parameters"].append({"name": "C", "value": [0.0, 0.0]})
     hole = m["geometries"][0]["source"]["shape"]["of"][1]
     hole["center"] = "C"
@@ -243,12 +243,12 @@ def test_vector_parameters_in_the_geometry():
     assert m["parameters"][-1]["value"] == [0.001, 0.0] and hole["center"] == "C"
     assert notes == ["parameter C(1) = 0.001"]
     for value, msg in [([1, 2, 3], "2 numbers expected"), ([[1, 0], [0, 1]], "a 2x2 matrix")]:
-        bad = load("plate_hole_tension.json")
+        bad = load("plate_hole_tension.gflab")
         bad["parameters"].append({"name": "C", "value": value})
         bad["geometries"][0]["source"]["shape"]["of"][1]["center"] = "C"
         errors = M.validate(bad)
         assert any(msg in e for e in errors), (msg, errors)
-    bad = load("plate_hole_tension.json")
+    bad = load("plate_hole_tension.gflab")
     bad["parameters"].append({"name": "C", "value": [1, 2]})
     bad["geometries"][0]["source"]["shape"]["of"][1]["radius"] = "C"
     bad["meshes"][0]["h"] = "C"
@@ -277,7 +277,7 @@ def test_vector_parameters_in_the_geometry():
 
 def test_vector_and_matrix_parameters_in_the_physics():
     """GetFEM data with their sizes: components, products, the solve script."""
-    m = load("plate_hole_tension.json")
+    m = load("plate_hole_tension.gflab")
     m["parameters"] += [{"name": "g", "value": "[1, 2]"}, {"name": "K", "value": "[1, 2; 3, 4]"}]
     m["models"][0]["outputs"] += [{"name": "k12", "expr": "K(1, 2)", "selection": "all"},
                                   {"name": "kg2", "expr": "(K*g)(2)", "selection": "all"},
@@ -299,7 +299,7 @@ def test_editing_vector_and_matrix_parameters():
     assert E.parse_parameter("[[1, 0], [0, 2]]") == "[[1, 0], [0, 2]]"         # refused when evaluated
     assert E.parse_parameter("[1, 0; 0, 2]") == "[1, 0; 0, 2]"
     assert E.parse_parameter("[L, 0]") == "[L, 0]" and E.parse_parameter("2.5") == 2.5
-    m = load("plate.json")
+    m = load("plate.gflab")
     p = E.do_action(m, ("parameters",), "add_parameter")
     rows = E.parameter_rows(m, p)
     E.apply(m, rows[0]["fields"][1], "[1, 0; 0, 2]")
@@ -334,12 +334,12 @@ def test_anisotropic_option_converts_the_values():
 def test_anisotropic_conduction_and_tensor_fields():
     """A conductivity tensor: k Id gives the isotropic solution; the fibres
     of the example carry more heat along them; vector and matrix fields."""
-    m = load("anisotropic_plate.json")
+    m = load("anisotropic_plate.gflab")
     assert M.validate(m) == []
     q = solve(m)["quantities"]
     assert abs(q["outflow"] / q["injected_power"] - 1) < 1e-3
     assert q["flux_along_fibres"] > 3 * q["flux_across_fibres"]
-    iso = load("anisotropic_plate.json")
+    iso = load("anisotropic_plate.gflab")
     iso["parameters"][1]["value"] = 10.0                                   # k2 = k1: k1 Id
     aniso = solve(iso)["quantities"]
     del iso["models"][0]["modules"][0]["conductivity"]
@@ -348,7 +348,7 @@ def test_anisotropic_conduction_and_tensor_fields():
     assert abs(aniso["outflow"] - plain["outflow"]) < 1e-9 * abs(plain["outflow"])
     assert abs(aniso["flux_along_fibres"] - plain["flux_along_fibres"]) < 1e-8 * plain["flux_along_fibres"]
     # a number for a tensor is that number times the identity; a list of rows; a matrix field
-    m = load("anisotropic_plate.json")
+    m = load("anisotropic_plate.gflab")
     mod = m["models"][0]["modules"][0]
     mod["properties"]["k"] = [{"selection": "all", "value": [[10.0, 0.0], [0.0, 10.0]]}]
     m["models"][0]["fields"].append({"name": "Kf", "kind": "matrix", "values": [{"selection": "all", "value": 2.0}]})
@@ -357,17 +357,17 @@ def test_anisotropic_conduction_and_tensor_fields():
     assert abs(q["outflow"] - plain["outflow"]) < 1e-9 * abs(plain["outflow"])
     assert abs(q["kf12"] - 2 * 0.01) < 1e-12
     # errors
-    bad = load("anisotropic_plate.json")
+    bad = load("anisotropic_plate.gflab")
     bad["models"][0]["modules"][0]["properties"]["k"] = [{"selection": "all", "value": [[1, 0, 0], [0, 1, 0]]}]
     bad["models"][0]["fields"][0]["kind"] = "tensor"
     errors = M.validate(bad)
     assert any("properties.k[0].value: a 2x2 matrix expected" in e for e in errors), errors
     assert any("fields[0].kind: scalar, vector, matrix expected" in e for e in errors)
-    bad = load("anisotropic_plate.json")
+    bad = load("anisotropic_plate.gflab")
     del bad["models"][0]["modules"][0]["conductivity"]
     bad["models"][0]["modules"][0]["properties"]["k"] = [{"selection": "all", "value": [[1, 0], [0, 1]]}]
     assert any("anisotropic option" in e for e in M.validate(bad))
-    bad = load("anisotropic_plate.json")
+    bad = load("anisotropic_plate.gflab")
     bad["materials"] = [{"name": "composite", "properties": {"k": [[10, 0], [0, 1]]}}]
     bad["models"][0]["modules"][0]["properties"]["k"] = [{"selection": "all", "material": "composite"}]
     assert M.validate(bad) == []
@@ -377,7 +377,7 @@ def test_anisotropic_conduction_and_tensor_fields():
 
 def test_tensor_values_checked_by_getfem():
     from getfem_lab import gwfl
-    m = load("anisotropic_plate.json")
+    m = load("anisotropic_plate.gflab")
     m["models"][0]["modules"][0]["properties"]["k"] = [{"selection": "all", "value": "d"}]
     m["models"][0]["fields"][0]["values"][0]["value"] = "K"
     errors = gwfl.check(m)
@@ -386,7 +386,7 @@ def test_tensor_values_checked_by_getfem():
 
 
 def test_editing_tensor_fields():
-    m = load("anisotropic_plate.json")
+    m = load("anisotropic_plate.gflab")
     path = ("models", 0, "fields", 0)
     fields = {f.key[-1]: f for f in E.fields(m, path)}
     assert fields["kind"].op == "field_kind" and fields["value"].kind == "vector" and fields["value"].size == 2
@@ -405,7 +405,7 @@ def test_editing_tensor_fields():
 
 
 def test_vector_parameters_for_vertices_and_curve_points():
-    m = load("l_bracket.json")
+    m = load("l_bracket.gflab")
     m["parameters"].append({"name": "V", "value": [0.0, 0.0]})
     pts_path = ("geometries", 0, "source", "shape", "of", 0, "points")
     assert E.get_at(m, pts_path)[0] == [0, 0]

@@ -137,38 +137,47 @@ namespace getfem {
       are not face of another convex. Thus, a 3D model can have a mixture of
       3D solid, 2D plates and 1D rod elements. This feature is still yet to
       be tested.
+
+      The mesh keeps the points of the file, which are 3D: for a planar mesh
+      (z = 0), remove_last_dimension = true gives a 2D mesh (or
+      maybe_remove_last_dimension() after the import). Each node of the file
+      is one point: remove_duplicated_nodes = true merges the nodes at the
+      same place (a crack with duplicated nodes is then closed).
   */
   void import_mesh_gmsh(const std::string& filename, mesh& m,
                         std::map<std::string, size_type> &region_map,
-                        bool remove_last_dimension = true,
+                        bool remove_last_dimension = false,
                         std::map<size_type, std::set<size_type>> *nodal_map = NULL,
-                        bool remove_duplicated_nodes = true);
+                        bool remove_duplicated_nodes = false);
 
   void import_mesh_gmsh(std::istream& f, mesh& m,
                         std::map<std::string, size_type> &region_map,
-                        bool remove_last_dimension = true,
+                        bool remove_last_dimension = false,
                         std::map<size_type, std::set<size_type>> *nodal_map = NULL,
-                        bool remove_duplicated_nodes = true);
+                        bool remove_duplicated_nodes = false);
 
   void import_mesh_gmsh(const std::string& filename, mesh& m,
                         bool add_all_element_type = false,
                         std::set<size_type> *lower_dim_convex_rg = NULL,
                         std::map<std::string, size_type> *region_map = NULL,
-                        bool remove_last_dimension = true,
+                        bool remove_last_dimension = false,
                         std::map<size_type, std::set<size_type>> *nodal_map = NULL,
-                        bool remove_duplicated_nodes = true);
+                        bool remove_duplicated_nodes = false);
 
   void import_mesh_gmsh(std::istream& f, mesh& m,
                         bool add_all_element_type = false,
                         std::set<size_type> *lower_dim_convex_rg = NULL,
                         std::map<std::string, size_type> *region_map = NULL,
-                        bool remove_last_dimension = true,
+                        bool remove_last_dimension = false,
                         std::map<size_type, std::set<size_type>> *nodal_map = NULL,
-                        bool remove_duplicated_nodes = true);
+                        bool remove_duplicated_nodes = false);
 
   /** for gmsh and gid meshes, the mesh nodes are always 3D, so for a 2D mesh
       the z-component of nodes should be removed */
   void maybe_remove_last_dimension(mesh &msh);
+
+  /** whether the last coordinate of all the points of the mesh is zero */
+  bool is_flat(const mesh &msh);
 
   /** for gmsh meshes, create table linking region name to region_id. */
   std::map<std::string, size_type> read_region_names_from_gmsh_mesh_file(std::istream& f);

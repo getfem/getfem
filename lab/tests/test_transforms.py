@@ -238,7 +238,7 @@ def test_editing():
 
 def test_layers_dropped():
     """An extrusion meshed in layers copied in an array: meshed as a whole."""
-    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "heat_sink_3d.json")
+    m = M.load(Path(__file__).resolve().parents[1] / "examples" / "heat_sink_3d.gflab")
     assert m["meshes"][0].get("layers")
     E.do_action(m, ("geometries", 0, "source", "shape"), "wrap:array")
     assert "layers" not in m["meshes"][0] and M.validate(m) == []
@@ -280,7 +280,7 @@ def test_view_fitted_when_moved():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])  # noqa: F841
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(Path(__file__).resolve().parents[1] / "examples" / "plate_with_hole.json", tmp)
+        path = shutil.copy(Path(__file__).resolve().parents[1] / "examples" / "plate_with_hole.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer

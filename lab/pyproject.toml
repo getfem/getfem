@@ -5,8 +5,8 @@
 #                                    examples and the library of materials are
 #                                    read where they are)
 #
-# installs the command getfem_lab: "getfem_lab [model.json]" opens the window,
-# "getfem_lab run model.json" and the other commands are those of
+# installs the command getfem_lab: "getfem_lab [model.gflab]" opens the window,
+# "getfem_lab run model.gflab" and the other commands are those of
 # "python -m getfem_lab".
 
 [build-system]

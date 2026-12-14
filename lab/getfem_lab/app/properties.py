@@ -935,6 +935,16 @@ class PropertiesPanel(QScrollArea):
             fcombo.activated.connect(lambda i: fcombo.itemData(i) != graphic.get("field")
                                      and self.viewChanged.emit({"field": fcombo.itemData(i)}))
             form.addRow("Field", fcombo)
+            expr = QLineEdit(graphic.get("expr", ""))
+            expr.setObjectName("graphic_expr")
+            expr.setPlaceholderText("or an expression: Grad_u, sigma(1,1), Norm(Grad_T)...")
+            expr.setToolTip("A GWFL expression of the variables and of the macros of the model, computed "
+                            "from the saved states of the results (at each saved time), without solving "
+                            "again; empty: the field chosen above")
+            expr.editingFinished.connect(
+                lambda: expr.text().strip() != graphic.get("expr", "")
+                and self.viewChanged.emit({"expr": expr.text().strip()}))
+            form.addRow("Expression", expr)
         if ncomp > 1:
             combo = QComboBox()
             combo.setObjectName("component")
@@ -1131,6 +1141,20 @@ class PropertiesPanel(QScrollArea):
         edges.setChecked(bool(settings.get("edges")))
         edges.toggled.connect(lambda on: self.viewChanged.emit({"edges": on}))
         form.addRow("", edges)
+        axes = QCheckBox("axes")
+        axes.setObjectName("axes")
+        axes.setToolTip("The coordinate axes around the field, graduated")
+        axes.setChecked(bool(settings.get("axes")))
+        axes.toggled.connect(lambda on: self.viewChanged.emit({"axes": on}))
+        form.addRow("", axes)
+        font = QSpinBox()
+        font.setObjectName("font_size")
+        font.setRange(*M.FONT_SIZES)
+        font.setValue(int(settings.get("font_size") or M.GRAPHIC_DEFAULTS["font_size"]))
+        font.setSuffix(" pt")
+        font.setToolTip("The size of the labels of the color bar; the title, the axes in proportion")
+        font.valueChanged.connect(lambda v: self.viewChanged.emit({"font_size": v}))
+        form.addRow("Font size", font)
         if vectors:
             arrows = QComboBox()
             arrows.setObjectName("arrows")

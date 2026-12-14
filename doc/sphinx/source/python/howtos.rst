@@ -24,9 +24,11 @@ regions. We can import this file (*quad.msh*) into |gf|::
   import getfem as gf
 
   m = gf.Mesh('import','gmsh','quad.msh')
-  print m.regions()
+  m.transform([[1,0,0],[0,1,0]])
+  print(m.regions())
 
-The second command shows the *region ids*. When we import the mesh,
+|gmsh| always writes 3D points, kept by the import: the transformation
+makes the planar mesh 2D. The last command shows the *region ids*. When we import the mesh,
 we might get the following warning::
 
   Level 3 Warning in getfem_import.cc, line 137:

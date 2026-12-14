@@ -100,7 +100,7 @@ for i in range(DU.shape[2]):
 
 print('Von Mises range: ', VM.min(), VM.max())
 
-# export results to VTK (you can use http://mayavi.sourceforge.net/ to view these results )
+# export results to VTK (you can use https://docs.enthought.com/mayavi/mayavi/ to view these results )
 # i.e. with  "mayavi -d tripod.vtk -m BandedSurfaceMap -f WarpVector"
 #sl.export_to_vtk('tripod.vtk', 'ascii', mfe, VM,'Von Mises Stress', mfu, U, 'Displacement')
 #sl.export_to_vtk('tripod_edges.vtk','edges')

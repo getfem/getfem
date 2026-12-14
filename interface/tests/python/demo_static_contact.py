@@ -245,7 +245,7 @@ elif version == 9: # The integral version, Uzawa on the augmented Lagrangian
 
    for ii in range(100):
       print('iteration %d' % (ii+1))
-      md.solve('max_res', 1E-9, 'max_iter', niter)
+      md.solve('rtol', 1E-9, 'max_iter', niter)
       U = md.get('variable', 'u')
       lambda_n_old = lambda_n
       sol = gf.linsolve_superlu(M, gf.asm_integral_contact_Uzawa_projection(GAMMAC, mim_friction, mfu, U, mflambda_partial, lambda_n, mfd, OBS, r))
@@ -289,7 +289,7 @@ elif version == 14: # The integral version, Uzawa on the augmented Lagrangian wi
 
    for ii in range(100):
       print('iteration %d' % (ii+1))
-      md.solve('max_res', 1E-9, 'max_iter', niter)
+      md.solve('rtol', 1E-9, 'max_iter', niter)
       U = md.get('variable', 'u')
       lambda_nt_old = lambda_nt
       sol = gf.linsolve_superlu(M,
@@ -318,7 +318,7 @@ else:
 
 # Solve the problem
 if not solved:
-   md.solve('max_res', 1E-9, 'very noisy', 'max_iter', niter, 'lsearch', 'default') #, 'with pseudo potential')
+   md.solve('rtol', 1E-9, 'very noisy', 'max_iter', niter)
 
 U = md.get('variable', 'u')
 # LAMBDA = md.get('variable', 'lambda_n')

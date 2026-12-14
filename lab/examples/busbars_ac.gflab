@@ -1,0 +1,262 @@
+{
+  "format_version": 3,
+  "name": "Two busbars at 50 Hz: skin and proximity effects (eddy currents, 2D)",
+  "parameters": [
+    {
+      "name": "e",
+      "value": 0.01,
+      "description": "thickness of a bar (m)"
+    },
+    {
+      "name": "b",
+      "value": 0.05,
+      "description": "height of a bar (m)"
+    },
+    {
+      "name": "g",
+      "value": 0.01,
+      "description": "gap between the bars (m)"
+    },
+    {
+      "name": "R",
+      "value": 0.3,
+      "description": "radius of the air around (m)"
+    },
+    {
+      "name": "I0",
+      "value": 1000.0,
+      "description": "current amplitude (A)"
+    },
+    {
+      "name": "f",
+      "value": 50.0,
+      "description": "frequency (Hz)"
+    },
+    {
+      "name": "h",
+      "value": 0.03,
+      "description": "element size (m)"
+    }
+  ],
+  "materials": [
+    {
+      "name": "Copper",
+      "category": "metals",
+      "properties": {
+        "k": 401,
+        "E": 117000000000.0,
+        "nu": 0.34,
+        "alpha": 1.65e-05,
+        "rho": 8960,
+        "cp": 385,
+        "sigma_e": 58000000.0
+      }
+    }
+  ],
+  "geometries": [
+    {
+      "name": "bars",
+      "source": {
+        "type": "csg",
+        "dim": 2,
+        "shape": {
+          "type": "union",
+          "of": [
+            {
+              "type": "ball",
+              "center": [
+                0,
+                0
+              ],
+              "radius": "R"
+            },
+            {
+              "type": "rectangle",
+              "min": [
+                "-g/2 - e",
+                "-b/2"
+              ],
+              "max": [
+                "-g/2",
+                "b/2"
+              ]
+            },
+            {
+              "type": "rectangle",
+              "min": [
+                "g/2",
+                "-b/2"
+              ],
+              "max": [
+                "g/2 + e",
+                "b/2"
+              ]
+            }
+          ]
+        }
+      },
+      "selections": {
+        "bar1": {
+          "kind": "domain",
+          "criteria": {
+            "type": "regions",
+            "regions": [
+              [
+                [
+                  0
+                ],
+                [
+                  1
+                ]
+              ]
+            ]
+          }
+        },
+        "bar2": {
+          "kind": "domain",
+          "criteria": {
+            "type": "regions",
+            "regions": [
+              [
+                [
+                  0
+                ],
+                [
+                  2
+                ]
+              ]
+            ]
+          }
+        },
+        "outer": {
+          "kind": "boundary",
+          "criteria": {
+            "type": "edges",
+            "edges": [
+              {
+                "shape": [
+                  0
+                ],
+                "side": "circle"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "mesh",
+      "geometry": "bars",
+      "mesher": "getfem",
+      "h": "h",
+      "order": 2,
+      "sizes": [
+        {
+          "selection": "bar1",
+          "size": "e/8"
+        },
+        {
+          "selection": "bar2",
+          "size": "e/8"
+        }
+      ],
+      "growth": 1.3
+    }
+  ],
+  "fields": [],
+  "models": [
+    {
+      "name": "busbars",
+      "variables": [
+        {
+          "name": "Ar",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 2
+        },
+        {
+          "name": "Ai",
+          "mesh": "mesh",
+          "fem": "lagrange",
+          "degree": 2
+        }
+      ],
+      "modules": [
+        {
+          "type": "eddy_currents",
+          "variable": "Ar",
+          "imaginary": "Ai",
+          "joule_heating": "none",
+          "frequency": "f",
+          "properties": {
+            "mu_r": [
+              {
+                "selection": "all",
+                "value": 1.0
+              }
+            ],
+            "sigma_e": [
+              {
+                "selection": "all",
+                "value": 0.0
+              },
+              {
+                "selection": "bar1",
+                "material": "Copper"
+              },
+              {
+                "selection": "bar2",
+                "material": "Copper"
+              }
+            ]
+          },
+          "sources": [],
+          "conditions": [
+            {
+              "type": "flux_line",
+              "selection": "outer"
+            },
+            {
+              "type": "conductor",
+              "selection": "bar1",
+              "current": "I0",
+              "phase": 0.0
+            },
+            {
+              "type": "conductor",
+              "selection": "bar2",
+              "current": "I0",
+              "phase": 180.0
+            }
+          ]
+        }
+      ],
+      "terms": [],
+      "conditions": [],
+      "solver": {
+        "type": "auto"
+      },
+      "outputs": [],
+      "graphics": [
+        {
+          "name": "eddy_current_amplitude",
+          "field": "eddy_current_amplitude",
+          "layers": [
+            {
+              "type": "isolines",
+              "field": "Ar",
+              "count": 16,
+              "color": "white"
+            }
+          ]
+        }
+      ],
+      "vtu": "busbars.vtu"
+    }
+  ],
+  "solvers": [],
+  "outputs": [],
+  "graphics": []
+}

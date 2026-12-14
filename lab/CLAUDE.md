@@ -9,7 +9,8 @@ documentation is in `doc/sphinx/source/lab/`; the model format is in
 
 ## Principles
 
-- **The model is a plain JSON dictionary** (`model.py`, format v3). Every
+- **The model is a plain JSON dictionary** (`model.py`, format v3; files
+  `.gflab`, former `.json` still read). Every
   operation of the interface is a function of `editing.py` on that
   dictionary, without any GUI toolkit; the window (`app/window.py`) only
   calls them, through `change`, which keeps the undo history and validates.

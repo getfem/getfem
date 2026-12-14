@@ -2571,6 +2571,10 @@ namespace getfem {
                        gmm::scaled(dof_pr_values, scalar_type(-1)),
                        gmm::sub_vector(rrhs, SI));
             }
+            // the same rows of the rhs with the internal dofs
+            if ((version & BUILD_WITH_INTERNAL) && gmm::vect_size(full_rrhs))
+              gmm::copy(gmm::sub_vector(rrhs, SI),
+                        gmm::sub_vector(full_rrhs, SI));
           }
           if (version & BUILD_MATRIX) {
             // Rows (and columns) set to zero, the structure being kept
@@ -5682,6 +5686,44 @@ namespace getfem {
     model::varnamelist dl;
     return md.add_brick(pbr, vl, dl, tl, model::mimlist(), size_type(-1));
   }
+
+
+  // ----------------------------------------------------------------------
+  //
+  // Admissibility brick: a state out of the domain of the model detected
+  //
+  // ----------------------------------------------------------------------
+
+  std::string admissibility_term(const model &md, const std::string &expr,
+                                 const std::string &varname) {
+    const std::string v = sup_previous_and_dot_to_varname(varname);
+    std::string test = "Test_" + v;
+    bgeot::multi_index qdims = md.qdims_of_variable(v);
+    if (qdims.size() > 1 || qdims[0] > 1) {    // its first component
+      test += "(1";
+      for (size_type i = 1; i < qdims.size(); ++i) test += ",1";
+      test += ")";
+    }
+    return "Admissible(" + expr + ")*" + test;
+  }
+
+  size_type add_admissibility_brick
+  (model &md, const mesh_im &mim, const std::string &expr, size_type region) {
+    ga_workspace workspace(md);
+    workspace.add_expression(expr, mim, region);    // (a scalar, checked)
+    model::varnamelist vl, vl_test1, vl_test2, dl;
+    workspace.used_variables(vl, vl_test1, vl_test2, dl, 0);
+    model::varnamelist var;     // (the internal variables last: condensed)
+    for (const auto &v : dl) if (!md.is_true_data(v)) var.push_back(v);
+    for (const auto &v : vl) if (!md.is_true_data(v)) var.push_back(v);
+    GMM_ASSERT1(!var.empty(), "the expression " << expr
+                << " of the admissibility brick depends on no variable");
+    std::stable_partition(var.begin(), var.end(), [&md](const std::string &v)
+                          { return !md.is_internal_variable(v); });
+    return add_nonlinear_term(md, mim, admissibility_term(md, expr, var[0]),
+                              region, true, true, "Admissibility brick");
+  }
+
 
 
   // ----------------------------------------------------------------------

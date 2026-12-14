@@ -178,7 +178,7 @@ while t < 1 - 1e-12:
   saved = [md.variable(v) for v in names]
   md.set_variable("delta", [(t + dt)*delta_max])
   try:
-    nit, conv = md.solve('max_iter', 20, 'max_res', 1e-3)
+    nit, conv, _ = md.solve('max_iter', 20, 'rtol', 1e-3)
   except RuntimeError:   # e.g. an inverted element during the iterations
     nit, conv = 0, False
   if not conv:   # back, half the step

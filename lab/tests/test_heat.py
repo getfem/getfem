@@ -376,7 +376,7 @@ def test_empty_selection_is_reported():
 
 def test_json_round_trip():
     with tempfile.TemporaryDirectory() as tmp:
-        p = Path(tmp) / "m.json"
+        p = Path(tmp) / "m.gflab"
         m = base()
         M.save(m, p)
         m2 = M.load(p)

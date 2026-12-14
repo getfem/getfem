@@ -423,6 +423,14 @@ A number of predefined scalar functions can be used. The exhaustive list is the 
   - ``sqr_pos_part(t)`` (:math:`(tH(t))^2`)
   - ``neg_part(t)`` (:math:`-tH(-t)`), ``max(t, u)``, ``min(t, u)``
   - ``sqr_neg_part(t)`` (:math:`(tH(-t))^2`)
+  - ``Admissible(t)`` (0 for :math:`t > 0`, NaN otherwise). For one use
+    only: the check of the domain of a model in a residual term, as
+    ``Admissible(Det(Id(meshdim)+Grad_u))*Test_u(1)`` (see
+    :ref:`ud-model-solvers-admissibility`). Its
+    derivative is taken as zero, so that the term adds nothing to the
+    tangent matrix: it is not a function to differentiate, and in a
+    potential (an order 0 expression differentiated by the model) the
+    check is lost.
 
 A scalar function can be applied to a scalar expression, but also to a tensor one. If it is applied to a tensor expression, it is applied componentwise and the result is a tensor with the same dimensions. For functions with two arguments (pow(t,u), min(t,u), ...), if two non-scalar arguments are passed, their dimensions have to be the same. For instance "max([1;2],[0;3])" returns "[1;3]".
 

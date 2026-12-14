@@ -240,6 +240,8 @@ namespace getfem {
         (both the yield limit and the hardening variable values are
          assumed to be Frobenius norms of appropriate stress and strain
          tensors, respectively),
+      Its term includes the admissibility limits det F > 0 and 1-2 ksi > 0
+      for the plastic multiplier ksi (see admissibility_term).
   */
   size_type add_finite_strain_elastoplasticity_brick
   (model &md, const mesh_im &mim,

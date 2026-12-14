@@ -5,6 +5,8 @@ replaces the format v2 of `model.py`, without compatibility.
 
 ## Principles
 
+- A model is a JSON file with the suffix `.gflab` (the former `.json`
+  files are still read).
 - The format follows GetFEM: a file holds shared definitions, then one or
   several **models**; each model becomes one `gf.Model`, with its own
   parameters, data and variables. Strong (monolithic) couplings are written
@@ -165,7 +167,9 @@ expression (a GWFL macro), so that it may depend on the variables.
 Global (`solvers`): `sequence` (`steps`), `staggered` (`steps`, `max_iter`,
 `tolerance`, `relaxation`), `transient` (`steps`, `time`: `start`, `end`,
 `step`; `coupling`: `sequence` or `staggered` at each time step; `save`:
-`every`; `schemes`: per model, `{"type": "theta", "theta": 1}`); later:
+`every`; `schemes`: per model, `{"type": "theta", "theta": 1}`;
+`substeps`: the halvings of a time step whose Newton fails, 6 by
+default); later:
 `sweep` (`parameter`, `values`, `steps`), other schemes (Newmark, HHT).
 Without a global solver, the models are solved in the order of their
 imports.
@@ -185,8 +189,14 @@ file of the exported fields; later: extrema, global outputs and `history`
 `{"name": "T bands", "field": "T", "bands": true, "isolines": 12, "cmap":
 "coolwarm", "range": [20, null], "arrows": "heat_flux", "cut": [[0, 0.05],
 [0.1, 0.05]]}` (other keys: `component`, `warp`, `scale`, `edges` (the edges of
-the elements over the field, false by default); a missing key takes
-its default value). Global graphics (later): curves of histories.
+the elements over the field, false by default), `section` (a 3D field cut
+by a plane: `{"mode": "clip" or "slice", "origin": [x, y, z], "normal":
+[nx, ny, nz]}`, and `"count"`: parallel slices), `font_size` (of the
+labels of the color bar, 12 by default; the other texts in proportion); a missing key takes
+its default value). A graphic of an expression (`"expr"`: GWFL) shows, in
+place of its `"field"`, the field computed from it (named by it) from the
+saved states of the results (`.npz` files next to the VTU files) by the
+post-processing script (`post_getfem.py`), without solving again. Global graphics (later): curves of histories.
 
 ## Interface
 

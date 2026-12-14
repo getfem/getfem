@@ -188,6 +188,31 @@ namespace getfem {
 
   };
 
+  // An orthonormal basis t[0..N-2] of the hyperplane orthogonal to the unit
+  // vector n: the canonical vectors orthogonalized, the best conditioned
+  // first (deterministic: random vectors made the contact detection, and
+  // the Newton iterations of a contact problem, differ from run to run)
+  static void tangent_basis(const base_small_vector &n,
+                            std::vector<base_small_vector> &t) {
+    size_type N = gmm::vect_size(n);
+    std::vector<bool> used(N, false);
+    base_small_vector v(N);
+    for (size_type k = 0; k+1 < N; ++k) {
+      size_type best = 0;
+      scalar_type best_norm(-1);
+      for (size_type j = 0; j < N; ++j) {
+        if (used[j]) continue;
+        gmm::clear(v); v[j] = scalar_type(1);
+        v -= gmm::vect_sp(v, n) * n;
+        for (size_type l = 0; l < k; ++l) v -= gmm::vect_sp(v, t[l]) * t[l];
+        scalar_type nv = gmm::vect_norm2(v);
+        if (nv > best_norm) { best_norm = nv; best = j; gmm::resize(t[k], N); t[k] = v; }
+      }
+      used[best] = true;
+      t[k] /= best_norm;
+    }
+  }
+
   //=========================================================================
   //
   //  Raytracing interpolate transformation for generic assembly
@@ -685,19 +710,7 @@ namespace getfem {
             ti[k][k] = scalar_type(1);
           }
         } else {
-          const base_small_vector &NY0 = cvr_y->normals()[face_y];
-          for (size_type k = 0; k < N-1; ++k) { // A basis for the face
-            gmm::resize(ti[k], N);
-            scalar_type norm(0);
-            while(norm < 1E-5) {
-              gmm::fill_random(ti[k]);
-              ti[k] -= gmm::vect_sp(ti[k], NY0) * NY0;
-              for (size_type l = 0; l < k; ++l)
-                ti[k] -= gmm::vect_sp(ti[k], ti[l]) * ti[l];
-              norm = gmm::vect_norm2(ti[k]);
-            }
-            ti[k] /= norm;
-          }
+          tangent_basis(cvr_y->normals()[face_y], ti); // A basis for the face
         }
 
         scalar_type h(0); // estimate of element face size
@@ -710,18 +723,7 @@ namespace getfem {
 
         gmm::clear(a);
 
-        for (size_type k = 0; k < N-1; ++k) {
-          gmm::resize(Ti[k], N);
-          scalar_type norm(0);
-          while (norm < 1E-5) {
-            gmm::fill_random(Ti[k]);
-            Ti[k] -= gmm::vect_sp(Ti[k], n_x) * n_x;
-            for (size_type l = 0; l < k; ++l)
-              Ti[k] -= gmm::vect_sp(Ti[k], Ti[l]) * Ti[l];
-            norm = gmm::vect_norm2(Ti[k]);
-          }
-          Ti[k] /= norm;
-        }
+        tangent_basis(n_x, Ti);
 
         slice_vector_on_basic_dof_of_element(mfu_y, *(cb_y.U), cv_y, coeff_y);
 
@@ -1142,19 +1144,7 @@ namespace getfem {
             ti[k][k] = scalar_type(1);
           }
         } else {
-          const base_small_vector &NY0 = cvr_y->normals()[face_y];
-          for (size_type k = 0; k < N-1; ++k) { // A basis for the face
-            gmm::resize(ti[k], N);
-            scalar_type norm(0);
-            while(norm < 1E-5) {
-              gmm::fill_random(ti[k]);
-              ti[k] -= gmm::vect_sp(ti[k], NY0) * NY0;
-              for (size_type l = 0; l < k; ++l)
-                ti[k] -= gmm::vect_sp(ti[k], ti[l]) * ti[l];
-              norm = gmm::vect_norm2(ti[k]);
-            }
-            ti[k] /= norm;
-          }
+          tangent_basis(cvr_y->normals()[face_y], ti); // A basis for the face
         }
 
         scalar_type h(0); // estimate of element face size

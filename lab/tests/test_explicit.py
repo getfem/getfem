@@ -235,7 +235,7 @@ def test_thermoelastic_shock():
         return
 
     def strip(scheme, one):
-        m = M.load(Path(__file__).resolve().parents[1] / "examples" / "thermal_shock_strip.json")
+        m = M.load(Path(__file__).resolve().parents[1] / "examples" / "thermal_shock_strip.gflab")
         s = m["solvers"][0]
         s["time"], s["save"] = {"start": 0, "end": 5e-6, "step": 1.5e-8}, {"every": 20}
         if one:

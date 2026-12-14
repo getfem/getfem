@@ -30,15 +30,15 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtGui import QAction, QKeySequence, QPalette
 from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QInputDialog, QLabel,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QSplitter, QStackedWidget, QStyle,
                                QTabWidget,
                                QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from .. import EXPERIMENTAL, editing as E, geometry2d as G, mesher, model as M, parameters as P
-from .jobs import GwflChecker, JobRunner
+from .. import EXPERIMENTAL, editing as E, geometry2d as G, mesher, model as M, parameters as P, runner
+from .jobs import GwflChecker, JobRunner, PostRunner
 from .plot import PlotPanel
 from .properties import PropertiesPanel
 from .viewer import Viewer
@@ -64,11 +64,17 @@ class MainWindow(QMainWindow):
         self.jobs.meshFinished.connect(self._mesh_finished)
         self.jobs.solveFinished.connect(self._solve_finished)
         self.jobs.runningChanged.connect(self._running_changed)
+        self.jobs.progress.connect(self._job_progress)
         self._tmpdir = None
         self._discard_job = False
         # GWFL check in the background, a moment after the last change
         self.checker = GwflChecker(python, self)
         self.checker.finished.connect(self._gwfl_checked)
+        # the fields of the graphics of expressions, computed from the saved states
+        self.post = PostRunner(python, self)
+        self.post.finished.connect(self._post_finished)
+        self._post_queue: list[str] = []
+        self._post_errors: dict[str, str] = {}
         self.gwfl_errors: list[str] = []
         self._gwfl_key = None              # model for which gwfl_errors hold
         self._gwfl_failure_logged = False
@@ -128,8 +134,9 @@ class MainWindow(QMainWindow):
         self.viewer.field_edges_saved = True
         self.viewer.regionClicked.connect(self._region_clicked)
         self.viewer.faceClicked.connect(self._face_clicked)
-        self.viewer.cutDrawn.connect(lambda ab: self._set_cut(ab))
-        self.viewer.cutCleared.connect(lambda: self._set_cut(None))
+        self.viewer.cutDrawn.connect(lambda ab: self._set_from_view({"cut": ab}))
+        self.viewer.cutCleared.connect(lambda: self._set_from_view({"cut": None}))
+        self.viewer.sectionChanged.connect(lambda s: self._set_from_view({"section": s}))
         self.viewer.shapeDrawn.connect(self._shape_drawn)
         self.viewer.polygonEntered.connect(self._polygon_entered)
         self.viewer.escaped.connect(self._cancel_plane_pick)
@@ -220,6 +227,10 @@ class MainWindow(QMainWindow):
         self.a_stop = self._action("S&top", self.jobs.stop, None, SP.SP_MediaStop,
                                    "Interrupt the running computation")
         self.a_stop.setEnabled(False)
+        self.a_live = self._action("Show the solution &while computing", self._live_toggled, None, None,
+                                   "In time: each saved state shown as soon as it is computed")
+        self.a_live.setCheckable(True)
+        self.a_live.setChecked(QSettings().value("live", False, type=bool))
         self.a_script = self._action("Show the solve &script", self.show_script)
         self.a_folder = self._action("Show the &working folder", self.show_workdir)
 
@@ -228,7 +239,7 @@ class MainWindow(QMainWindow):
         for a in (self.a_new, self.a_open):
             m.addAction(a)
         ex = m.addMenu("Open an &example")
-        for p in sorted(EXAMPLES_DIR.glob("*.json")):
+        for p in sorted(EXAMPLES_DIR.glob("*" + M.MODEL_SUFFIX)):
             ex.addAction(self._action(p.stem, lambda _=False, p=p: self.open_example(p)))
         m.addSeparator()
         for a in (self.a_save, self.a_save_as, self.a_export, self.a_export_geometry, self.a_export_mesh,
@@ -242,6 +253,7 @@ class MainWindow(QMainWindow):
         m = bar.addMenu("&Compute")
         for a in (self.a_mesh, self.a_compute, self.a_stop):
             m.addAction(a)
+        m.addAction(self.a_live)
         m.addSeparator()
         m.addAction(self.a_script)
         m.addAction(self.a_folder)
@@ -302,7 +314,8 @@ class MainWindow(QMainWindow):
         if not self._confirm_discard():
             return
         start = str(self.path.parent if self.path else Path.cwd())
-        name, _ = QFileDialog.getOpenFileName(self, "Open a model", start, "Models (*.json)")
+        name, _ = QFileDialog.getOpenFileName(self, "Open a model", start,
+                                              "Models (" + " ".join("*" + s for s in M.MODEL_SUFFIXES) + ")")
         if name:
             self.open_file(name, confirm=False)
 
@@ -339,13 +352,13 @@ class MainWindow(QMainWindow):
         return True
 
     def save_as(self) -> bool:
-        start = str(self.path or Path(self.model.get("_source_dir", Path.cwd())) / "model.json")
-        name, _ = QFileDialog.getSaveFileName(self, "Save the model", start, "Models (*.json)")
+        start = (self.path or Path(self.model.get("_source_dir", Path.cwd())) / "model").with_suffix(M.MODEL_SUFFIX)
+        name, _ = QFileDialog.getSaveFileName(self, "Save the model", str(start), f"Models (*{M.MODEL_SUFFIX})")
         if not name:
             return False
         path = Path(name)
-        if path.suffix != ".json":
-            path = path.with_suffix(".json")
+        if path.suffix not in M.MODEL_SUFFIXES:
+            path = path.with_suffix(M.MODEL_SUFFIX)
         old_dir = Path(self.model.get("_source_dir", "."))
         self._rebase_files(old_dir, path.parent)
         self.path = path.resolve()
@@ -440,6 +453,10 @@ class MainWindow(QMainWindow):
             if errs:
                 item.setIcon(0, warn)
                 item.setToolTip(0, "\n".join(errs))
+            elif node.kind in ("graphic_pending", "plot_pending"):
+                item.setForeground(0, self.palette().brush(QPalette.ColorGroup.Disabled,
+                                                           QPalette.ColorRole.Text))
+                item.setToolTip(0, "Not computed yet (Compute, F8)")
             (parent.addChild(item) if parent is not None else self.tree.addTopLevelItem(item))
             items[node.path] = item
             for c in node.children:
@@ -552,9 +569,6 @@ class MainWindow(QMainWindow):
             return
         if getattr(self, "_focus_piece", None) is not None and self._focus_piece[:len(path)] != path:
             self._focus_piece = None
-        if path[:1] == (E.RESULTS,) and len(path) == 4 and path[2] == "plots":
-            self._show_result_plot(path[1], path[3])
-            return
         self._show_view()
         if path[:1] == (E.RESULTS,):
             self._show_result_node(path)
@@ -574,6 +588,10 @@ class MainWindow(QMainWindow):
             if (self.results or {}).get("models", {}).get(md["name"], {}).get("plots", {}).get(p.get("name")):
                 self._show_plot(md["name"], p["name"])         # (its results, if computed)
                 return
+            self.viewer.show_message(f"Plot {p.get('name')!r}: " + (
+                "no results yet (Compute, F8)" if self.results is None else
+                "computing..." if self.post.running else "not computed"))
+            return
         self.update_view()
 
     def result_plots(self) -> dict:
@@ -595,30 +613,17 @@ class MainWindow(QMainWindow):
         if self.view_stack.currentWidget() is not self.viewer:
             self.view_stack.setCurrentWidget(self.viewer)
 
-    def _show_result_plot(self, mname, pname):
-        """A plot of the results: its curves; the form: its definition, to edit."""
-        md = M.model_by_name(self.model, mname)
-        k = self.model["models"].index(md) if md else None
-        i = next((j for j, p in enumerate((md or {}).get("plots", [])) if p.get("name") == pname), None)
-        if i is not None:
-            path = ("models", k, "plots", i)
-            self.props.show_node(self.model, f"Plot {pname}", path, E.fields(self.model, path), self.errors,
-                                 self.node_errors.get(path, []), self._node_actions(path),
-                                 Path(self.model.get("_source_dir", ".")))
-            self._panel_fields = E.fields(self.model, path)
-        if not self._show_plot(mname, pname):
-            self._show_view()
-            self.viewer.show_message(f"Plot {pname!r}: no curve computed")
-
     def _show_result_node(self, path):
         """A result node: the summary of all the models or of one, or a field,
         shown with its graphic (the one named after it, if any)."""
-        if self.results is None:
+        if self.results is None:         # (graphics only, before a computation)
+            self.props.show_results({}, False, self._graphic_actions(path))
+            self.viewer.show_message("No results yet (Compute, F8)")
             return
         target = self._result_target(path)
         if len(path) < 3:
             data = self._results_summary(path[1] if len(path) == 2 else None)
-            self.props.show_results(data, self.results_stale, self._results_actions())
+            self.props.show_results(data, self.results_stale, self._results_actions() + self._graphic_actions(path))
             if target is not None:
                 self._show_field(*target)
             return
@@ -632,12 +637,20 @@ class MainWindow(QMainWindow):
         """A saved graphic: its form, and its field if the results have it."""
         md = E.get_at(self.model, path[:2])
         g = E.get_at(self.model, path)
-        self._show_settings_form(md["name"], g.get("field"), g, graphic_path=path)
+        shown = E.shown_field(g)
+        self._show_settings_form(md["name"], shown, g, graphic_path=path)
         fields = self.result_fields.get(md["name"], {})
-        if g.get("field") in fields:
-            self._show_field(md["name"], g["field"], g)
+        if shown in fields:
+            self._show_field(md["name"], shown, g)
         elif self.results is None:
             self.viewer.show_message(f"Graphic {g.get('name')!r}: no results yet (Compute, F8)")
+        elif g.get("expr"):
+            key = self._post_key(md["name"])
+            self.viewer.show_message(
+                f"Graphic {g.get('name')!r}: {self._post_errors[key]}" if key in self._post_errors else
+                f"Graphic {g.get('name')!r}: computing {g['expr']}..." if self.post.running else
+                f"Graphic {g.get('name')!r}: no saved states in these results to compute {g['expr']} "
+                "(Compute again)")
         else:
             self.viewer.show_message(f"Graphic {g.get('name')!r}: the results of {md['name']!r} have no "
                                      f"field {g.get('field')!r} ({', '.join(fields) or 'none'})")
@@ -646,7 +659,8 @@ class MainWindow(QMainWindow):
         fields = self.result_fields.get(mname, {})
         md = M.model_by_name(self.model, mname)
         planar = (M.model_dim(self.model, md) if md else 2) == 2
-        known = list(fields) or [v.get("name") for v in (md or {}).get("variables", [])]
+        derived = E.derived_fields(md) if md else {}         # (the fields of expressions: not a Field)
+        known = [n for n in fields if n not in derived] or [v.get("name") for v in (md or {}).get("variables", [])]
         self.props.show_result_field(name, fields.get(name, 1), self._settings(mname, name, graphic),
                                      can_warp=self._warp_field(mname) is not None,
                                      vectors=tuple(n for n, c in fields.items() if c > 1),
@@ -738,7 +752,7 @@ class MainWindow(QMainWindow):
             if len(t) < 2:
                 continue
             for key, values in series.items():
-                if key not in ("t", "vtu", "labels") and isinstance(values, list) and len(values) == len(t):
+                if key not in ("t", "vtu", "labels", "state") and isinstance(values, list) and len(values) == len(t):
                     out[key if len(models) == 1 else f"{m}.{key}"] = (t, values)
         return out
 
@@ -749,6 +763,9 @@ class MainWindow(QMainWindow):
         if not series or self.time_index is None or len(series.get("t", [])) < 2:
             return mr
         k = min(self.time_index, len(series["t"]) - 1)
+        if series.get("t_vtu"):                          # (the scalars more often: those of the fields' time)
+            t = series["t_vtu"][min(self.time_index, len(series["t_vtu"]) - 1)]
+            k = min(range(len(series["t"])), key=lambda j: abs(series["t"][j] - t))
         out = dict(mr)
         if series.get("labels"):                         # (a mode)
             out["mode"] = series["labels"][k]
@@ -843,6 +860,10 @@ class MainWindow(QMainWindow):
                 return
             change["name"] = name
         self._layers_before = len(graphic.get("layers", []))
+        keys = set(change)
+        if "expr" in change:
+            E.set_graphic_expr(graphic, change["expr"])
+            change = {k: v for k, v in change.items() if k != "expr"}
         E.set_graphic(graphic, change)
         if self.model == before:
             return
@@ -853,21 +874,26 @@ class MainWindow(QMainWindow):
         self.setWindowModified(True)
         self._update_title()
         path = self.current_path()
-        rebuild = bool({"name", "field"} & set(change)) or len(E.get_at(before, gpath[:3], [])) != \
+        rebuild = bool({"name", "field", "expr"} & keys) or len(E.get_at(before, gpath[:3], [])) != \
             len(E.get_at(self.model, gpath[:3], [])) or "layers" in change and \
             len(change["layers"]) != self._layers_before
+        if {"expr", "field"} & keys:
+            mname = E.get_at(self.model, gpath[:2])["name"]
+            if mname in self.result_files:
+                self.result_fields[mname] = self._read_fields(self.result_files[mname], mname)
         self.refresh(select=path, rebuild_panel=False)
         if rebuild or path[0] != E.RESULTS:
             self._node_selected()
         else:
             self._show_field(path[1], path[2])
+        self._update_post()
 
-    def _set_cut(self, ab):
-        """A cut line drawn in the view (or removed): saved in the graphic."""
+    def _set_from_view(self, change: dict):
+        """A setting changed in the view (a cut line, a section): saved in the graphic."""
         path = self.current_path()
         if path[:1] == (E.RESULTS,) and len(path) == 3 or path[:1] == ("models",) and \
                 len(path) == 4 and path[2] == "graphics":
-            self._result_view_changed({"cut": ab})
+            self._result_view_changed(change)
 
     def _show_field(self, mname, name, graphic=None):
         file = self.result_files.get(mname)
@@ -888,8 +914,8 @@ class MainWindow(QMainWindow):
         try:
             view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False),
                     "cmap": s.get("cmap"), "clim": s.get("range"), "arrows": s.get("arrows"),
-                    "cut": s.get("cut"), "edges": bool(s.get("edges", False)),
-                    "layers": s.get("layers") or []}
+                    "cut": s.get("cut"), "edges": bool(s.get("edges", False)), "axes": bool(s.get("axes")),
+                    "layers": s.get("layers") or [], "section": s.get("section"), "font_size": s.get("font_size")}
             times = self.result_times(mname)
             labels = self.result_labels.get(mname)
             if times:
@@ -1525,9 +1551,116 @@ class MainWindow(QMainWindow):
         self.setWindowModified(True)
         self._schedule_gwfl_check()
         if self.results is not None:
-            self.results_stale = _results_key(self.model) != self.results_model
+            self.results_stale = _solution_key(self.model) != _solution_key(self.results_model)
         self._update_title()
         self.refresh(select=select, rebuild_panel=rebuild_panel)
+        self._update_post()
+
+    # ================================================================ fields of expressions
+
+    def _post_key(self, mname) -> str:
+        return f"{(self.results or {}).get('solver_name') or ''}/{mname}"
+
+    def _post_done(self) -> dict:
+        """{solver/model: {field: expression}} computed (post.json of the results)."""
+        try:
+            return json.loads((self._results_dir / "post.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return {}
+
+    def _post_request(self, mname) -> dict | None:
+        """What to compute again from the saved states of a model: the fields
+        of the graphics of expressions (not computed yet), its integrated
+        quantities and plots (changed since the solve); None if nothing (or
+        impossible: results without saved states)."""
+        from .. import codegen
+        from .scene import post_file
+        md = M.model_by_name(self.model, mname)
+        if md is None or not (self._results_dir / "post_getfem.py").exists():
+            return None
+        request = {"solver": (self.results or {}).get("solver_name"), "model": mname}
+        fields = E.derived_fields(md)
+        files = [f for _, f in self.result_series.get(mname, [])] or \
+            ([self.result_files[mname]] if mname in self.result_files else [])
+        pairs = [[str(f.with_suffix(".npz")), str(post_file(f))] for f in files]
+        if fields and pairs and Path(pairs[0][0]).exists() and not (
+                self._post_done().get(self._post_key(mname)) == fields and all(Path(p).exists() for _, p in pairs)):
+            request.update(fields=fields, files=pairs)
+        used = M.model_by_name(self.results_model or {}, mname) or {}
+        mr = (self.results or {}).get("models", {}).get(mname, {})
+        S = mr.get("series") or {}
+        if S.get("state"):
+            shown = set(S.get("t_vtu", S["t"]))
+            states = [[t, str(self._results_dir / f), t in shown] for t, f in zip(S["t"], S["state"])]
+        else:
+            states = [[None, str(self._results_dir / mr["state"]), True]] if mr.get("state") else []
+        if states and Path(states[0][1]).exists() and any(
+                json.loads(json.dumps(md.get(k) or [])) != (used.get(k) or []) for k in ("outputs", "plots")):
+            try:
+                request.update(codegen.scalar_request(self.model, mname), states=states,
+                               out=str(self._results_dir / "post_results.json"),
+                               defined={k: json.loads(json.dumps(md.get(k) or [])) for k in ("outputs", "plots")})
+            except (ValueError, KeyError, TypeError, P.ParameterError):
+                pass                          # (an invalid plot: reported by the validation)
+        return request if "files" in request or "states" in request else None
+
+    def _update_post(self) -> None:
+        """The fields of expressions to compute (the models in turn)."""
+        if self.results is None or getattr(self, "_results_dir", None) is None:
+            return
+        self._post_queue = [m for m in self.result_files if self._post_request(m) is not None]
+        if self._post_queue and not self.post.running:
+            self._next_post()
+
+    def _next_post(self) -> None:
+        while self._post_queue:
+            request = self._post_request(self._post_queue.pop(0))
+            if request is not None:
+                what = list(request.get("fields", {})) + (["quantities and plots"] if "states" in request else [])
+                self.state.setText(f"Computing {', '.join(what)} ({request['model']})...")
+                self.post.run(self._results_dir, request)
+                return
+
+    def _post_finished(self, request, ok: bool, message: str) -> None:
+        mname, key = request["model"], self._post_key(request["model"])
+        if ok:
+            if "fields" in request:
+                done = self._post_done()
+                done[key] = request["fields"]
+                (self._results_dir / "post.json").write_text(json.dumps(done, indent=1), encoding="utf-8")
+            if "states" in request:
+                self._take_scalars(mname, json.loads(Path(request["out"]).read_text(encoding="utf-8")),
+                                   request["defined"])
+            self._post_errors.pop(key, None)
+            self._log(message)
+            self.state.setText(message)
+        else:
+            self._post_errors[key] = message or "the computation failed"
+            self._log(f"Fields of {mname!r} not computed: {self._post_errors[key]}", error=True)
+            self.state.setText(f"Not computed: {self._post_errors[key]}")
+        if mname in self.result_files:
+            self.result_fields[mname] = self._read_fields(self.result_files[mname], mname)
+            self.__dict__.pop("_time_ranges", None)
+        self.refresh(rebuild_panel=True)
+        self._next_post()
+
+    def _take_scalars(self, mname, R: dict, defined: dict) -> None:
+        """The integrated quantities and the plots of a model computed again
+        (defined: their definitions): in its results, those of the file too."""
+        mr = self.results["models"][mname]
+        used = M.model_by_name(self.results_model, mname)
+        S = mr.get("series")
+        if S is not None and len(S.get("t", [])) > 1:
+            for q in used.get("outputs") or []:
+                S.pop(q["name"], None)
+            S.update(R["series"])
+        mr["quantities"] = R["quantities"]
+        mr["plots"] = R["plots"]
+        used.update(defined)
+        (self._results_dir / "results.json").write_text(json.dumps(self.results_all, indent=2, ensure_ascii=False),
+                                                       encoding="utf-8")
+        (self._results_dir / "model_used.json").write_text(json.dumps(self.results_model, indent=1),
+                                                           encoding="utf-8")
 
     def change(self, f: E.Field, value):
         """Apply a field change coming from the properties panel."""
@@ -1559,6 +1692,8 @@ class MainWindow(QMainWindow):
             self.update_view()
 
     def _node_actions(self, path):
+        if path[:1] == (E.RESULTS,):
+            return self._graphic_actions(path)
         actions = E.actions(self.model, path)
         if path[:1] == ("meshes",) and len(path) == 2:
             actions = [("cmd:build_mesh", "Build mesh"), ("cmd:export_mesh", "Export...")] + actions
@@ -1571,13 +1706,29 @@ class MainWindow(QMainWindow):
             actions = actions + [("cmd:compute_solver", "Compute this solver")]
         return actions
 
+    def _graphic_actions(self, path) -> list[tuple[str, str]]:
+        """A model of the results, or one of its fields: add a graphic (of that field)."""
+        if len(path) not in (2, 3) or M.model_by_name(self.model, path[1]) is None:
+            return []
+        if len(path) == 2:
+            return [("cmd:add_graphic", "Add a graphic"), ("cmd:add_plot", "Add a plot")]
+        return [("cmd:add_graphic", "Add a graphic of this field")]
+
+    def _add_graphic(self, path):
+        """A new graphic of the model of a result node (of its field), selected."""
+        md = M.model_by_name(self.model, path[1])
+        k = self.model["models"].index(md)
+        self._snapshot()
+        new = E.add_graphic(md, path[2] if len(path) == 3 else None, ("models", k), new_view=True)
+        self._changed(select=new)
+
     def menu_actions(self, path, adding_only=False) -> list[tuple[str, str]]:
         """Actions of a node for its menus; "add a module" lists the module types."""
         out = []
         for ident, label in self._node_actions(path):
             if ident == "add_module":
                 out += [(i, l) for i, l in E.actions(self.model, path[:2] + ("modules",))]
-            elif not adding_only or ident.startswith("add"):
+            elif not adding_only or ident.startswith(("add", "cmd:add")):
                 out.append((ident, label))
         return out
 
@@ -1661,6 +1812,13 @@ class MainWindow(QMainWindow):
         if ident == "cmd:compute":
             self.compute()
             return
+        if ident == "cmd:add_graphic":
+            self._add_graphic(path)
+            return
+        if ident == "cmd:add_plot":         # (a plot of the model of a result node)
+            md = M.model_by_name(self.model, path[1])
+            self._run_action(("models", self.model["models"].index(md)), "add_plot")
+            return
         if ident == "cmd:compute_solver":
             self.compute(E.get_at(self.model, path + ("name",)))
             return
@@ -1709,13 +1867,20 @@ class MainWindow(QMainWindow):
             self._redo.append(copy.deepcopy(self.model))
             self.model = self._undo.pop()
             self._update_undo()
+            self._reread_fields()
             self._changed()
+
+    def _reread_fields(self):
+        """The fields of the results again (those of expressions may have changed)."""
+        for mname, file in self.result_files.items():
+            self.result_fields[mname] = self._read_fields(file, mname)
 
     def redo(self):
         if self._redo:
             self._undo.append(copy.deepcopy(self.model))
             self.model = self._redo.pop()
             self._update_undo()
+            self._reread_fields()
             self._changed()
 
     def _update_undo(self):
@@ -1746,7 +1911,58 @@ class MainWindow(QMainWindow):
         self.a_mesh.setEnabled(not running)
         self.a_compute.setEnabled(not running)
         if running:
+            self.progress.setRange(0, 0)            # (busy, until the steps are known)
             self.state.setText("Computing...")
+
+    def _job_progress(self, info: dict):
+        """A line of the solve script: a time step done (the progress bar, the
+        status), the fields saved (shown, if asked: a_live)."""
+        if info["kind"] == "step":
+            self.progress.setRange(0, int(info["n"]))
+            self.progress.setValue(int(info["k"]))
+            self.state.setText(f"Computing... {info['solver']}: step {info['k']}/{info['n']}, t = {info['t']:.6g}")
+        elif info["kind"] == "saved" and self.a_live.isChecked():
+            for mname, file in info.get("vtu", {}).items():
+                if self._show_live(mname, Path(file), info["t"]):
+                    break
+
+    def _live_toggled(self, on: bool):
+        QSettings().setValue("live", bool(on))
+
+    def _live_field(self, mname: str):
+        """The field shown while computing: that of the result node or graphic
+        selected, of that model; otherwise its first graphic, its first
+        variable."""
+        md = M.model_by_name(self.model, mname) or {}
+        path = self.current_path() or ()
+        if path[:2] == (E.RESULTS, mname) and len(path) >= 3:
+            return path[2]
+        if len(path) == 4 and path[0] == "models" and path[2] == "graphics" and \
+                E.get_at(self.model, path[:2], {}).get("name") == mname:
+            return E.shown_field(E.get_at(self.model, path, {}) or {})
+        for g in md.get("graphics", []):
+            if E.shown_field(g):
+                return E.shown_field(g)
+        return next((v.get("name") for v in md.get("variables", [])), None)
+
+    def _show_live(self, mname: str, file: Path, t: float) -> bool:
+        """A state saved by the running computation, in the view."""
+        name = self._live_field(mname)
+        if name is None or not file.exists() or not self.viewer.available:
+            return False
+        md = M.model_by_name(self.model, mname) or {}
+        gi = E.find_graphic(md, name)
+        s = E.graphic_settings(md["graphics"][gi] if gi is not None else None)
+        view = {"isolines": s.get("isolines", 0), "bands": s.get("bands", False), "cmap": s.get("cmap"),
+                "clim": s.get("range"), "arrows": s.get("arrows"), "cut": s.get("cut"),
+                "edges": bool(s.get("edges", False)), "layers": s.get("layers") or [],
+                "section": s.get("section"), "font_size": s.get("font_size")}
+        try:
+            self.viewer.show_field(file, name, s.get("component"), None, 1.0,
+                                   status=f"Computing {mname}: {name}, t = {t:.6g}", view=view)
+        except Exception:  # noqa: BLE001 (a field not in the file)
+            return False
+        return True
 
     def _check_gwfl(self) -> bool:
         if self.gwfl_errors:
@@ -1833,7 +2049,7 @@ class MainWindow(QMainWindow):
         self._results_dir = res.workdir
         self._read_result_files(res.workdir)
         self.results_model = _results_key(self.jobs.model)
-        self.results_stale = _results_key(self.model) != self.results_model
+        self.results_stale = _solution_key(self.model) != _solution_key(self.results_model)
         (res.workdir / "model_used.json").write_text(json.dumps(self.results_model, indent=1),
                                                      encoding="utf-8")
         solver = r.get("solver", {})
@@ -1845,8 +2061,12 @@ class MainWindow(QMainWindow):
             res_ = mr.get("relative_residual")
             self._log(f"Model {mname}: {mr.get('nb_dofs')} unknowns"
                       + (f", relative residual {res_:.1e}" if res_ is not None else "")
-                      + (f", {mr.get('iterations')} Newton iterations" if res_ is None and mr.get('iterations')
-                         else ""))
+                      + (f", {mr.get('iterations')} linear solves (Newton)" if res_ is None
+                         and mr.get('iterations') else ""))
+            if mr.get("newton"):
+                self._log(f"  Newton: {runner.newton_summary(mr['newton'])}")
+            for note in mr.get("notes", []):
+                self._log(f"  Newton: {note}")
             if mr.get("eigensolver"):
                 self._log(f"  eigensolver: {mr['eigensolver']}")
             if "frequencies" in mr:
@@ -1866,19 +2086,23 @@ class MainWindow(QMainWindow):
         the saved times (the last one shown first)."""
         self.result_files, self.result_fields = {}, {}
         self.result_series, self.time_index, self.result_labels = {}, None, {}
+        self.post.cancel()
+        self._post_errors.clear()
         for mname, mr in (self.results or {}).get("models", {}).items():
             if not mr.get("vtu"):
                 continue
             file = workdir / mr["vtu"]
             self.result_files[mname] = file
-            self.result_fields[mname] = self._read_fields(file)
+            self.result_fields[mname] = self._read_fields(file, mname)
             series = mr.get("series", {})
             if len(series.get("vtu", [])) > 1:
-                self.result_series[mname] = [(t, workdir / f) for t, f in zip(series["t"], series["vtu"])]
+                self.result_series[mname] = [(t, workdir / f) for t, f in
+                                             zip(series.get("t_vtu", series["t"]), series["vtu"])]
                 if series.get("labels"):                 # (the modes: the first one shown first)
                     self.result_labels[mname] = list(series["labels"])
                     self.time_index = 0
                     self.result_files[mname] = self.result_series[mname][0][1]
+        QTimer.singleShot(0, self._update_post)       # (once the results are all set)
 
     def result_times(self, mname=None) -> list[float]:
         """The saved times of the results (of a model; of the first one in
@@ -1920,16 +2144,30 @@ class MainWindow(QMainWindow):
         elif path and path[:1] == ("models",) and len(path) == 4 and path[2] == "graphics":
             self._show_graphic_node(path)
 
-    def _read_fields(self, file: Path) -> dict[str, int]:
+    def _read_fields(self, file: Path, mname=None) -> dict[str, int]:
+        """The fields of a result file: those of the solve, and those computed
+        afterwards of the graphics of expressions of the model (not the others
+        left in its post_file)."""
         if not file.exists():
             return {}
+        from .scene import post_file
         if self.viewer.available:
             from . import scene
             try:
-                return scene.field_names(scene.read(file))
+                fields = scene.field_names(scene.read(file))
             except Exception:  # noqa: BLE001
                 return {}
-        return _vtu_field_names(file)
+        else:
+            fields = _vtu_field_names(file)
+        post = post_file(file)
+        if post.exists():          # (the fields of the expressions as they are, computed)
+            md = M.model_by_name(self.model, mname) if mname else None
+            derived = E.derived_fields(md) if md else {}
+            done = self._post_done().get(self._post_key(mname), {})
+            extra = _post_field_names(post)
+            fields = {n: c for n, c in fields.items()
+                      if n not in extra or derived.get(n) is not None and derived[n] == done.get(n)}
+        return fields
 
     def _load_previous_results(self):
         """Results of an earlier session (marked out of date if the model changed since)."""
@@ -1950,12 +2188,11 @@ class MainWindow(QMainWindow):
         self.results = r
         self.results_all, self._results_dir = r, self.workdir
         self.results_model = used_model
-        self.results_stale = _results_key(self.model) != used_model
+        self.results_stale = _solution_key(self.model) != _solution_key(used_model)
         self._read_result_files(self.workdir)
 
     def export_script(self, path: str | Path | None = None) -> bool:
         """Write the standalone script (meshing then solving) of the model."""
-        from .. import runner
         if not self._check() or not self._check_gwfl():
             return False
         if path is None:
@@ -2183,9 +2420,32 @@ def _results_key(model: dict) -> dict:
     return json.loads(json.dumps(m))
 
 
+def _solution_key(model: dict) -> dict:
+    """The part of the model that determines the solution: the results go out
+    of date when it changes (not the integrated quantities and the plots,
+    computed again from the saved states)."""
+    m = _results_key(model)
+    m["models"] = [{k: v for k, v in md.items() if k not in ("outputs", "plots")} for md in m.get("models", [])]
+    return m
+
+
+_POST_NAMES: dict = {}
+
+
+def _post_field_names(path: Path) -> dict[str, int]:
+    """The fields of a post_file (cached while it is not modified)."""
+    key = (str(path), path.stat().st_mtime)
+    if key not in _POST_NAMES:
+        _POST_NAMES[key] = _vtu_field_names(path)
+    return _POST_NAMES[key]
+
+
 def _vtu_field_names(path: Path) -> dict[str, int]:
-    """Array names of a VTU file without VTK (used when PyVista is missing)."""
+    """Array names of a VTU file (and of the fields computed afterwards, next
+    to it) without VTK (used when PyVista is missing)."""
     import re
+    post = path.with_name(path.stem + ".post.vtu")
+    extra = _vtu_field_names(post) if post.exists() and not path.name.endswith(".post.vtu") else {}
     text = path.read_text(encoding="utf-8", errors="replace")
     piece = text.split("<PointData", 1)[-1]
     out = {}
@@ -2194,4 +2454,4 @@ def _vtu_field_names(path: Path) -> dict[str, int]:
         ncomp = re.search(r'NumberOfComponents="(\d+)"', tag)
         if name and name.group(1) != "Points":
             out[name.group(1)] = int(ncomp.group(1)) if ncomp else 1
-    return out
+    return {**extra, **out}

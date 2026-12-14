@@ -241,7 +241,7 @@ def test_drawing_a_polygon_in_the_window():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     examples = Path(__file__).resolve().parents[1] / "examples"
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(examples / "plate.json", tmp)
+        path = shutil.copy(examples / "plate.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer
@@ -304,7 +304,7 @@ def test_middle_and_right_clicks():
     app.processEvents()
     examples = Path(__file__).resolve().parents[1] / "examples"
     with tempfile.TemporaryDirectory() as tmp:
-        win = MainWindow(shutil.copy(examples / "plate.json", tmp))
+        win = MainWindow(shutil.copy(examples / "plate.gflab", tmp))
         try:
             v = win.viewer
             win.select(("geometries", 0))
@@ -382,7 +382,7 @@ def test_adding_a_polygon_enters_its_vertices():
 def test_drawing_in_a_profile():
     """A shape drawn in the profile of a revolution: added to the profile;
     when it is wrapped in a new boolean, the faces swept by its sides follow."""
-    model = M.load(Path(__file__).resolve().parents[1] / "examples" / "pulley_3d.json")
+    model = M.load(Path(__file__).resolve().parents[1] / "examples" / "pulley_3d.gflab")
     prof = ("geometries", 0, "source", "shape", "profile")
     rect = prof + ("of", 0)
     assert E.draw_root(model, rect) == prof and E.primitive_node(model, rect)["type"] == "rectangle"
@@ -410,7 +410,7 @@ def test_entering_a_polygon_in_the_window():
     app = QApplication.instance() or QApplication([])  # noqa: F841
     examples = Path(__file__).resolve().parents[1] / "examples"
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(examples / "plate_hole_tension.json", tmp)
+        path = shutil.copy(examples / "plate_hole_tension.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer
@@ -496,7 +496,7 @@ def test_grid_and_axes_while_drawing():
     assert G.next_step(0.01, finer=True) == 0.005 and G.next_step(0.2, finer=True) == 0.1
     assert G.major_step(0.01, 0.3) == 0.05
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(examples / "plate.json", tmp)
+        path = shutil.copy(examples / "plate.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer

@@ -22,6 +22,7 @@ Skipped when PyVista is not installed.
 """
 
 import sys
+import json
 import tempfile
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def highlight_pixels(img):
 
 def test_mesh_and_selection():
     from getfem_lab.app import scene
-    model = M.load(EXAMPLES / "plate_with_hole.json")
+    model = M.load(EXAMPLES / "plate_with_hole.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         name = model["models"][0]["variables"][0]["mesh"]
         mres = mesher.ensure_mesh(model, name, tmp)
@@ -75,7 +76,7 @@ def test_mesh_and_selection():
 
 def test_result_field_and_deformed_shape():
     from getfem_lab.app import scene
-    model = M.load(EXAMPLES / "plate_hole_tension.json")
+    model = M.load(EXAMPLES / "plate_hole_tension.gflab")
     with tempfile.TemporaryDirectory() as tmp:
         res = runner.run(model, tmp)
         assert res.ok, res.error
@@ -106,7 +107,7 @@ def test_preview_and_picking_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_hole_tension.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_hole_tension.gflab", tmp)
         win = MainWindow(path)
         try:
             assert win.viewer.available
@@ -174,7 +175,7 @@ def test_regions_picked_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_inclusion.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_inclusion.gflab", tmp)
         win = MainWindow(path)
         try:
             # the material of the inclusion, edited in the form of the module: its region
@@ -244,7 +245,7 @@ def test_drawing_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer
@@ -288,7 +289,7 @@ def test_handles_in_the_window():
     from getfem_lab.app.window import MainWindow
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_hole_tension.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_hole_tension.gflab", tmp)
         win = MainWindow(path)
         try:
             v = win.viewer
@@ -342,12 +343,21 @@ def test_field_display_options():
         return
     os.environ.update(QT_QPA_PLATFORM="offscreen", GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
     from getfem_lab import editing as E
-    from getfem_lab.app.window import MainWindow
+    from getfem_lab.app.window import MainWindow, PATH_ROLE
     app = QApplication.instance() or QApplication([])
     with tempfile.TemporaryDirectory() as tmp:
-        path = shutil.copy(EXAMPLES / "plate_inclusion.json", tmp)
+        path = shutil.copy(EXAMPLES / "plate_inclusion.gflab", tmp)
         win = MainWindow(path)
         try:
+            # a graphic added from the model before computing: in the results, pending
+            win.select(("models", 0))
+            win._panel_action("add_graphic")
+            gp = win.current_path()
+            assert gp == ("models", 0, "graphics", 0)
+            assert win.tree.currentItem().parent().data(0, PATH_ROLE) == (E.RESULTS, "heat")
+            assert "no results yet" in win.viewer.status.text()
+            win.undo()
+            assert not win.model["models"][0].get("graphics")
             win.compute()
             t0 = time.time()
             while (win.results is None or win.jobs.running) and time.time() - t0 < 120:
@@ -375,6 +385,21 @@ def test_field_display_options():
             plotter = win.viewer.plotter
             assert {"isolines", "arrows", "field"} <= set(plotter.actors)
             assert plotter.actors["field"].mapper.scalar_range[0] == 30
+            # the axes, graduated: on, then off (back to the default: not stored)
+            assert plotter.renderer.cube_axes_actor is None
+            p.findChild(QCheckBox, "axes").setChecked(True)
+            assert md["graphics"][0]["axes"] is True and plotter.renderer.cube_axes_actor is not None
+            p.findChild(QCheckBox, "axes").setChecked(False)
+            assert "axes" not in md["graphics"][0] and plotter.renderer.cube_axes_actor is None
+            # the font size: the labels of the color bar, the title in proportion; back to the default
+            bar = next(iter(plotter.scalar_bars.values()))
+            assert bar.GetLabelTextProperty().GetFontSize() == 12
+            p.findChild(QSpinBox, "font_size").setValue(24)
+            bar = next(iter(plotter.scalar_bars.values()))
+            assert md["graphics"][0]["font_size"] == 24 and bar.GetLabelTextProperty().GetFontSize() == 24
+            assert bar.GetTitleTextProperty().GetFontSize() == 28
+            p.findChild(QSpinBox, "font_size").setValue(12)
+            assert "font_size" not in md["graphics"][0]
             # probe
             v = win.viewer.probe_world((0.05, 0.05, 0.0))
             assert abs(v - 50) < 0.5 and "T = " in win.viewer.probe_label.text()
@@ -405,18 +430,27 @@ def test_field_display_options():
             line.editingFinished.emit()
             assert md["graphics"][1] == {"name": "heat_flux", "field": "heat_flux",
                                          "cut": [[0.05, 0.0], [0.05, 0.1]]}
-            # the graphic node: the same view; the cut line removed with the panel button
-            win.select(("models", 0, "graphics", 0))
-            assert "cut" in plotter.actors and p.findChild(QLineEdit, "graphic_name").text() == "T"
+            # the field node again: the same view; the cut line removed with the panel button
+            win.select((E.RESULTS, "heat", "T"))
+            assert "cut" in plotter.actors
             win.viewer.cutCleared.emit()
             assert "cut" not in md["graphics"][0] and "cut" not in plotter.actors
             assert not win.viewer.cut_panel.isVisibleTo(win.viewer)
+            # a section from the view: saved in the graphic (no section bar for a 2D field)
+            assert not win.viewer.section_bar.isVisibleTo(win.viewer)
+            sec = {"mode": "slice", "origin": [0.0, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]}
+            win.viewer.sectionChanged.emit(sec)
+            assert md["graphics"][0]["section"] == sec
+            win.viewer.sectionChanged.emit(None)
+            assert "section" not in md["graphics"][0]
+            win.undo()
+            win.undo()
             win.undo()
             md = win.model["models"][0]
             assert win.model["models"][0]["graphics"][0]["cut"] == [[0.0, 0.05], [0.1, 0.05]]
             # a second graphic of T, renamed, with bands
-            win.select(("models", 0, "graphics"))
-            win._panel_action("add_graphic")
+            win.select((E.RESULTS, "heat", "T"))
+            win._panel_action("cmd:add_graphic")
             gp = win.current_path()
             assert gp == ("models", 0, "graphics", 2)
             name = p.findChild(QLineEdit, "graphic_name")
@@ -439,6 +473,81 @@ def test_field_display_options():
             win.select(("models", 0, "variables"))
             assert not win.viewer.result_bar.isVisibleTo(win.viewer)
             assert not win.viewer.cut_panel.isVisibleTo(win.viewer)
+        finally:
+            win.setWindowModified(False)
+            win.close()
+
+
+def test_graphic_of_an_expression():
+    """A graphic of a GWFL expression: computed from the saved states after
+    the solve (each saved time), not solving again; an error reported."""
+    import os
+    import shutil
+    import time
+    try:
+        from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit
+    except ImportError:
+        return
+    os.environ.update(QT_QPA_PLATFORM="offscreen", GETFEM_LAB_NO_3D="", GETFEM_LAB_OFFSCREEN_3D="1")
+    from getfem_lab import editing as E
+    from getfem_lab.app.window import MainWindow
+    app = QApplication.instance() or QApplication([])
+
+    def wait(done, limit=120):
+        t0 = time.time()
+        while not done() and time.time() - t0 < limit:
+            app.processEvents()
+            time.sleep(0.01)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = shutil.copy(EXAMPLES / "plate_heating.gflab", tmp)
+        win = MainWindow(path)
+        try:
+            win.compute()
+            wait(lambda: win.results is not None and not win.jobs.running)
+            assert win.results is not None, win.log.toPlainText()
+            win.select((E.RESULTS, "heat"))
+            win._panel_action("cmd:add_graphic")
+            gp = win.current_path()
+            assert gp == ("models", 0, "graphics", 0)
+            expr = win.props.findChild(QLineEdit, "graphic_expr")
+            expr.setText("Grad_T")
+            expr.editingFinished.emit()
+            assert win.model["models"][0]["graphics"][0] == {"name": "T2", "field": "T", "expr": "Grad_T"}
+            wait(lambda: not win.post.running)
+            assert win.result_fields["heat"]["Grad_T"] == 3 and not win.results_stale
+            assert win.current_path() == gp and "heat: Grad_T" in win.viewer.status.text()
+            field = win.props.findChild(QComboBox, "graphic_field")      # (not the fields of expressions)
+            assert field.currentData() == "T" and field.findData("Grad_T") < 0
+            win._time_changed(2)
+            assert "t = 10" in win.viewer.status.text()
+            expr = win.props.findChild(QLineEdit, "graphic_expr")
+            expr.setText("Grad_X")
+            expr.editingFinished.emit()
+            wait(lambda: not win.post.running)
+            assert "Grad_X: Unknown variable" in win.viewer.status.text() and "Grad_X" not in win.result_fields["heat"]
+            win.undo()
+            wait(lambda: not win.post.running)
+            assert win.result_fields["heat"]["Grad_T"] == 3
+            # an integrated quantity added, a plot removed: computed again, not solving again
+            win.select(("models", 0, "outputs"))
+            win._panel_action("add_quantity")
+            md = win.model["models"][0]
+            md["outputs"][-1]["expr"] = "2"
+            win._changed()
+            plot = md["plots"][0]["name"]
+            win.select(("models", 0, "plots", 0))
+            win._panel_action("remove")
+            assert win.current_path() == (E.RESULTS, "heat")
+            assert not win.results_stale
+            wait(lambda: not win.post.running)
+            mr = win.results["models"]["heat"]
+            area = 0.05 * 0.05
+            assert abs(mr["quantities"]["quantity"] - 2 * area) < 1e-12 and plot not in mr["plots"]
+            assert len(mr["series"]["quantity"]) == len(mr["series"]["t"])
+            used = json.loads((win.workdir / "model_used.json").read_text())["models"][0]
+            assert used["outputs"][-1]["expr"] == "2" and json.loads(
+                (win.workdir / "results.json").read_text())["models"]["heat"]["quantities"]["quantity"] > 0
         finally:
             win.setWindowModified(False)
             win.close()
@@ -485,7 +594,7 @@ def test_3d_geometry_preview():
         model["meshes"][0] = {"name": "mesh", "geometry": "geometry", "mesher": "getfem", "h": 0.1}
         model["models"][0]["modules"][0]["conditions"] = [
             {"type": "temperature", "selection": "boundary", "value": 0.0}]
-        path = Path(tmp) / "m.json"
+        path = Path(tmp) / "m.gflab"
         M.save(model, path)
         win = MainWindow(path)
         try:

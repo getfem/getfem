@@ -38,6 +38,7 @@
 #define GETFEM_GENERIC_ASSEMBLY_COMP_EXEC_H__
 
 #include "getfem/getfem_generic_assembly_semantic.h"
+#include <deque>
 
 namespace getfem {
 
@@ -208,7 +209,27 @@ namespace getfem {
                               // contain the intermediary tensors.
     std::list<ga_tree> interpolation_trees;
 
-    std::map<region_mim, region_mim_instructions> all_instructions;
+    // The instructions of each (mim, region, secondary domain), run in the
+    // order of their first insertion: not of their addresses (the regions
+    // are copied anew in each workspace: the summation order, and the
+    // results at round-off level, changed from one assembly to another)
+    class ordered_instructions {
+      std::map<region_mim, size_type> index;
+      std::deque<std::pair<const region_mim, region_mim_instructions>> list;
+    public:
+      region_mim_instructions &operator[](const region_mim &rm) {
+        auto it = index.find(rm);
+        if (it != index.end()) return list[it->second].second;
+        index[rm] = list.size();
+        list.emplace_back(std::piecewise_construct, std::forward_as_tuple(rm),
+                          std::forward_as_tuple());
+        return list.back().second;
+      }
+      void clear() { index.clear(); list.clear(); }
+      auto begin() { return list.begin(); }
+      auto end() { return list.end(); }
+    };
+    ordered_instructions all_instructions;
 
     // storage of intermediary tensors for condensation of variables
     std::list<std::shared_ptr<base_tensor>> condensation_tensors;

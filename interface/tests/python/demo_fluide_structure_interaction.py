@@ -226,10 +226,10 @@ while t < T+1e-8:
      md.set_private_matrix(ibp, Bp)
    
    # Solve
-   # md.solve("noisy", "lsolver", "mumps", "max_res", 1e-8)
+   # md.solve("noisy", "lsolver", "mumps", "rtol", 1e-8)
    md.set_variable("v0", md.variable("v"))
    md.set_variable("p0", md.variable("p"))
-   md.solve("max_res", 1e-8, "max_iter", 25)
+   md.solve("rtol", 1e-8, "max_iter", 25)
 
    # Post-processing
    cut_m = mls.cut_mesh();

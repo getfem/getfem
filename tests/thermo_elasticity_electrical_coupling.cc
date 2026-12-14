@@ -255,20 +255,28 @@ int main(int argc, char *argv[]) {
   // Model solve
   //
 
-  gmm::iteration iter(1E-9, 1, 100);
+  // Newton's method with a scaled residual norm
+  getfem::scaled_newton_options opt;
+  opt.rtol = 1E-9;
+  opt.max_iter = 100;
+  opt.noisy = 1;
+  auto solve = [&]() {
+    getfem::scaled_newton_report rep = getfem::scaled_newton_solve
+      (md, getfem::rselect_linear_solver(md, "auto"), opt);
+    GMM_ASSERT1(rep.converged, "no convergence: " << rep.message);
+  };
   if (solve_in_two_steps) {
     md.disable_variable("u");
     cout << "First problem with " << md.nb_dof() << " dofs" << endl;
-    getfem::standard_solve(md, iter);
+    solve();
     md.enable_variable("u");
     md.disable_variable("T");
     md.disable_variable("V");
     cout << "Second problem with " << md.nb_dof() << " dofs" << endl;
-    iter.init();
-    getfem::standard_solve(md, iter);
+    solve();
   } else {
     cout << "Global problem with " << md.nb_dof() << " dofs" << endl;
-    getfem::standard_solve(md, iter);
+    solve();
   }
 
 

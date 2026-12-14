@@ -6,8 +6,8 @@
 
 .. _ud-install-mac:
 
-How to install from sources on macOS
-======================================
+macOS, from sources
+===================
 
 See the `download and install <../download.html>`_ page for the general requirements and the download of the last stable version of |gf|.
 

@@ -84,6 +84,18 @@ static void filter_lawname(std::string &lawname) {
     { if (c == ' ') c = '_'; if (c >= 'A' && c <= 'Z') c = char(c+'a'-'A'); }
 }
 
+// The history of a Newton solve, a row per step (see 'solve')
+static void history_output(mexargs_out &out, const getfem::newton_history &h) {
+  darray a = out.pop().create_darray(unsigned(h.size()), 8);
+  for (size_type i = 0; i < h.size(); ++i) {
+    const getfem::newton_step &s = h[i];
+    scalar_type row[8] = {scalar_type(s.method), s.residual, s.scaled_residual,
+                          s.increment, s.step, s.load,
+                          scalar_type(s.evaluations), scalar_type(s.linear_solves)};
+    for (unsigned j = 0; j < 8; ++j) a(i, j) = row[j];
+  }
+}
+
 
 static void
 build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
@@ -391,8 +403,15 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
-  /*@GET @CELL{nbit, converged} = ('solve'[, ...])
-    Run the standard getfem solver.
+  /*@GET @CELL{nbit, converged, info, history} = ('solve'[, ...])
+    Run the getfem solver. For a real model, it is by default Newton's
+    method with a scaled residual norm (full Newton steps with a watchdog,
+    then damped Newton methods if needed, see the options 'rtol' to
+    'methods' and the user documentation, section on the model solvers).
+    With the options 'max_res', 'diverged_res', 'lsearch' or the line search
+    ones, or for a complex model, it is Newton's method with a line search
+    (the default solver before GetFEM 6.0; 'lsearch', 'default' selects it
+    with its default line search).
 
     Note that you should be able to use your own solver if you want
     (it is possible to obtain the tangent matrix and its right hand
@@ -406,10 +425,11 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     - 'max_iter', @int NIT
        set the maximum iterations numbers.
     - 'max_res', @float RES
-       set the target residual value.
+       set the target residual value (Newton's method with a line search).
     - 'diverged_res', @float RES
        set the threshold value of the residual beyond which the iterative
-       method is considered to diverge (default is 1e200).
+       method is considered to diverge (default is 1e200; Newton's method
+       with a line search).
     - 'lsolver', @str SOLVER_NAME
        select explicitely the solver used for the linear systems (the
        default value is 'auto', which lets getfem choose itself).
@@ -419,9 +439,40 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        select explicitely the line search method used for the linear systems (the
        default value is 'default').
        Possible values are 'simplest', 'systematic', 'quadratic' or 'basic'.
+    - 'rtol', @scalar RTOL
+       the relative tolerance of Newton's method with a scaled residual
+       norm (see the user documentation, section on the model solvers): the solve converges when :math:`\|R\|_D \le
+       RTOL\, \|R_0\|_D`, the residual norm scaled by the diagonal of the
+       tangent matrix (default 1e-8). It does not depend on the units of
+       the variables. For real models.
+    - 'atol', @scalar ATOL
+       the same solver; it also converges when :math:`\|R\| \le` ATOL
+       (default 0: no absolute test).
+    - 'methods', @str METHODS
+       the same solver; the methods tried in turn, each one from the
+       initial values, separated by commas, among 'newton' (full Newton
+       steps), 'nleq_err' and 'nleq_res' (damped Newton methods of
+       Deuflhard, error and residual oriented). Default
+       'newton,nleq_err,nleq_res'. `max_iter` is then a cap on the linear
+       solves of all the methods (default 1000).
+    - 'history'
+       also return the history of the nonlinear solve: an array of one row
+       per accepted step (of all the methods for the scaled solver), with
+       the columns: the method (0: Newton with a line search, 1: Newton with
+       step control, 2: full Newton, 3: NLEQ-ERR, 4: NLEQ-RES), the residual
+       :math:`\|R\|` (2-norm) after the step, the scaled residual
+       :math:`\|R\|_D` (scaled solver, -1 otherwise), :math:`\|dx\|` of the
+       Newton direction, the fraction of it taken (line search, damping),
+       the load factor (step control, 1 otherwise), the evaluations of the
+       residual and the linear solves in the step. Empty for a linear
+       problem; `info` is then returned too (empty for the standard solver).
 
-      Return the number of iterations, if an iterative method is used, and
-      whether the solver converged. For a linear problem, `converged` is 0
+      Return the number of iterations (with the scaled solver: of linear
+      solves), whether the solver converged, when one of the options 'rtol',
+      'atol', 'methods' or 'history' is given a message (and the history if
+      asked): with the scaled solver why it did not converge, or a remark on
+      a converged solve (for instance a convergence at the rounding level),
+      empty otherwise. For a linear problem, `converged` is 0
       when the linear solver failed: singular matrix detected by the solver
       (zero pivot), or computed solution whose normwise backward error
       :math:`\|K U - F\| / (\|K\| \|U\| + \|F\|)`
@@ -438,10 +489,16 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
       disabled variables are then considered as data) for instance to
       replace the global Newton strategy with a fixed point one.@*/
   sub_command
-    ("solve", 0, 17, 0, 2,
+    ("solve", 0, 24, 0, 4,
      getfemint::interruptible_iteration iter;
      std::string lsolver = "auto";
      std::string lsearch = "default";
+     getfem::scaled_newton_options sopt;
+     bool scaled = false; // the scaled Newton solver
+     bool newton_options = false; // options of the other one
+     bool diverged_res = false;   // (an option of the other one only)
+     bool max_iter = false;
+     bool history = false;
      scalar_type alpha_max_ratio(-1);
      scalar_type alpha_min(-1);
      scalar_type alpha_mult(-1);
@@ -451,21 +508,49 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        if (cmd_strmatch(opt, "noisy")) iter.set_noisy(1);
        else if (cmd_strmatch(opt, "very noisy") ||
                 cmd_strmatch(opt, "very_noisy")) iter.set_noisy(3);
+       else if (cmd_strmatch(opt, "history")) history = true;
        else if (cmd_strmatch(opt, "max_iter")) {
          if (in.remaining()) iter.set_maxiter(in.pop().to_integer());
          else THROW_BADARG("missing value for " << opt);
+         max_iter = true;
        } else if (cmd_strmatch(opt, "max_res")) {
          if (in.remaining()) iter.set_resmax(in.pop().to_scalar());
          else THROW_BADARG("missing value for " << opt);
+         newton_options = true;
+       } else if (cmd_strmatch(opt, "rtol")) {
+         if (in.remaining()) sopt.rtol = in.pop().to_scalar();
+         else THROW_BADARG("missing value for " << opt);
+         scaled = true;
+       } else if (cmd_strmatch(opt, "atol")) {
+         if (in.remaining()) sopt.atol = in.pop().to_scalar();
+         else THROW_BADARG("missing value for " << opt);
+         scaled = true;
+       } else if (cmd_strmatch(opt, "methods")) {
+         if (!in.remaining()) THROW_BADARG("missing value for " << opt);
+         std::stringstream ss(in.pop().to_string());
+         sopt.methods.clear();
+         for (std::string m; std::getline(ss, m, ',');) {
+           m.erase(0, m.find_first_not_of(' '));
+           m.erase(m.find_last_not_of(' ') + 1);
+           if (m == "newton") sopt.methods.push_back(sopt.NEWTON);
+           else if (m == "nleq_err") sopt.methods.push_back(sopt.NLEQ_ERR);
+           else if (m == "nleq_res") sopt.methods.push_back(sopt.NLEQ_RES);
+           else THROW_BADARG("unknown method " << m
+                             << ": 'newton', 'nleq_err' or 'nleq_res'");
+         }
+         if (sopt.methods.empty()) THROW_BADARG("no method given");
+         scaled = true;
        } else if (cmd_strmatch(opt, "diverged_res")) {
          if (in.remaining()) iter.set_diverged_residual(in.pop().to_scalar());
          else THROW_BADARG("missing value for " << opt);
+         diverged_res = true;
        } else if (cmd_strmatch(opt, "lsolver")) {
          if (in.remaining()) lsolver = in.pop().to_string();
          else THROW_BADARG("missing solver name for " << opt);
        } else if (cmd_strmatch(opt, "lsearch")) {
          if (in.remaining()) lsearch = in.pop().to_string();
          else THROW_BADARG("missing line search name for " << opt);
+         newton_options = true;
        } else if (cmd_strmatch(opt, "alpha mult")) {
          if (in.remaining()) alpha_mult = in.pop().to_scalar();
          else THROW_BADARG("missing line search value for " << opt);
@@ -479,6 +564,34 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
          if (in.remaining()) alpha_threshold_res = in.pop().to_scalar();
          else THROW_BADARG("missing line search value for " << opt);
        } else THROW_BADARG("bad option: " << opt);
+       if (opt.compare(0, 5, "alpha") == 0) newton_options = true;
+     }
+
+     // the default solver for a real model (the message then output only
+     // when asked for, by a scaled solver option or the history)
+     bool scaled_default = !scaled && !newton_options && !diverged_res
+                            && !md->is_complex();
+#if GETFEM_PARA_LEVEL > 1
+     scaled_default = false;
+#endif
+     if (scaled || scaled_default) { // Newton's method with a scaled residual norm
+       if (newton_options)
+         THROW_BADARG("'max_res', 'lsearch' and the line search options "
+                      "do not apply to the scaled Newton solver");
+       if (md->is_complex())
+         THROW_BADARG("the scaled Newton solver is for real models");
+       if (max_iter) sopt.max_iter = iter.get_maxiter();
+       sopt.noisy = iter.get_noisy();
+       getfem::scaled_newton_report rep
+         = getfem::scaled_newton_solve(*md, getfem::rselect_linear_solver
+                                       (*md, lsolver), sopt);
+       if (out.remaining()) out.pop().from_integer(int(rep.iterations));
+       if (out.remaining()) out.pop().from_integer(int(rep.converged));
+       if (out.remaining() && (scaled || history))
+         out.pop().from_string(rep.converged ? rep.hint.c_str()
+                                             : rep.message.c_str());
+       if (history && out.remaining()) history_output(out, rep.history);
+       return;
      }
 
      // default values in sync with getfem_model_solvers.h
@@ -495,7 +608,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
                                                      alpha_min, alpha_mult, alpha_threshold_res);
      getfem::systematic_newton_line_search systematic_ls(size_type(-1), alpha_min, alpha_mult);
      getfem::basic_newton_line_search basic_ls(size_type(-1), alpha_max_ratio, alpha_min, alpha_mult);
-     getfem::quadratic_newton_line_search quadratic_ls(size_type(-1));
+     getfem::quadratic_newton_line_search quadratic_ls;
 
      getfem::abstract_newton_line_search *ls = 0;
      if (lsearch == "default")
@@ -510,16 +623,21 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        ls = &quadratic_ls;
      else GMM_ASSERT1(false, "unknown line search");
 
+     getfem::newton_history steps;
      if (!md->is_complex())
        getfem::standard_solve(*md, iter,
                               getfem::rselect_linear_solver(*md,
-                                                            lsolver), *ls);
+                                                            lsolver), *ls, &steps);
      else
        getfem::standard_solve(*md, iter,
                               getfem::cselect_linear_solver(*md,
-                                                            lsolver), *ls);
+                                                            lsolver), *ls, &steps);
      if (out.remaining()) out.pop().from_integer(int(iter.get_iteration()));
      if (out.remaining()) out.pop().from_integer(int(iter.converged()));
+     if (history) {
+       if (out.remaining()) out.pop().from_string("");
+       if (out.remaining()) history_output(out, steps);
+     }
      );
 
 

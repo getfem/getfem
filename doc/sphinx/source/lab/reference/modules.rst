@@ -207,6 +207,140 @@ Macros: ``E_field``, ``J_field``, ``Q_joule``.
 
 Exported fields: ``electric_field`` (vector), ``current_density`` (vector).
 
+.. _lab-ref-module-magnetostatics:
+
+magnetostatics: Magnetostatics
+------------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Variable
+     - Kind
+     - Default name
+     - May be imported
+   * - ``variable``
+     - magnetic vector potential
+     - scalar
+     - ``A``
+     -
+
+Properties:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Meaning
+     - Unit (SI)
+     - Default
+   * - ``mu_r``
+     - relative permeability
+     - 1
+     - ``1.0``
+   * - ``B_r``
+     - remanent flux density
+     - T
+     - ``0.0``
+
+Sources: scalar values per domain selection.
+
+Conditions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Values
+     - Fixes the solution
+   * - ``flux_line``
+     - none
+     - yes
+   * - ``potential``
+     - ``value`` (scalar)
+     - yes
+   * - ``surface_current``
+     - ``value`` (scalar)
+     -
+
+Macros: ``B_field``, ``H_field``, ``B_norm``, ``T_maxwell``, ``mu_0``.
+
+Exported fields: ``magnetic_flux_density`` (vector), ``magnetic_field`` (vector).
+
+.. _lab-ref-module-eddy_currents:
+
+eddy_currents: Eddy currents (time harmonic)
+--------------------------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Variable
+     - Kind
+     - Default name
+     - May be imported
+   * - ``variable``
+     - magnetic vector potential, real part
+     - scalar
+     - ``Ar``
+     -
+   * - ``imaginary``
+     - magnetic vector potential, imaginary part
+     - scalar
+     - ``Ai``
+     -
+
+Properties:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Meaning
+     - Unit (SI)
+     - Default
+   * - ``mu_r``
+     - relative permeability
+     - 1
+     - ``1.0``
+   * - ``sigma_e``
+     - electrical conductivity
+     - S/m
+     - ``0.0``
+
+Option ``joule_heating``: ``none``, ``heat_conduction``.
+
+Value ``frequency``: scalar, default ``50.0``.
+
+Sources: scalar values per domain selection.
+
+Conditions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Values
+     - Fixes the solution
+   * - ``flux_line``
+     - none
+     -
+   * - ``potential``
+     - ``value`` (scalar)
+     -
+   * - ``surface_current``
+     - ``value`` (scalar)
+     -
+   * - ``conductor``
+     - ``current`` (scalar), ``phase`` (scalar)
+     -
+
+Macros: ``B_re``, ``B_im``, ``B_norm``, ``omega``, ``E_re``, ``E_im``, ``Q_joule``, ``T_maxwell``, ``mu_0``.
+
+Exported fields: ``magnetic_flux_density_re`` (vector), ``magnetic_flux_density_im`` (vector), ``flux_density_amplitude`` (scalar), ``eddy_current_re`` (scalar), ``eddy_current_im`` (scalar), ``eddy_current_amplitude`` (scalar), ``joule_heat`` (scalar).
+
 .. _lab-ref-module-linear_elasticity:
 
 linear_elasticity: Linear elasticity
@@ -329,6 +463,88 @@ Properties:
 Value ``T_ref``: scalar, default ``0.0``.
 
 Requires a ``linear_elasticity`` module (on its displacement).
+
+.. _lab-ref-module-incompressible_flow:
+
+incompressible_flow: Incompressible flow
+----------------------------------------
+
+See :ref:`lab-models-flow`. Conditions: ``wall``, no-slip; ``velocity``, imposed (an inlet); ``slip``, u.n = 0 without tangential stress (a symmetry); ``pressure``, mu grad u n - p n = -p0 n (an outlet); ``traction``, sigma_f n = g. The vorticity is a scalar in 2D, a vector in 3D. ``tau_flow`` and ``res_flow``: the stabilization parameter and the residual of the momentum equation, with ``supg_pspg`` (``tau_heat``: that of the heat convected). With ``"heat": "boussinesq"``, the property ``beta`` (1/K) and the values ``gravity`` (a vector, ``[0, -9.81]`` by default) and ``T_ref`` (0 by default). With ``"turbulence": "k_epsilon"``: two more variables ``log_k`` and ``log_epsilon`` (``lnk``, ``lneps``), the option ``production`` (``kato_launder``: the limiter of Kato and Launder); with ``"k_omega_sst"``: ``log_k`` and ``log_omega`` (``lnk``, ``lnomega``); both: the values ``intensity``, ``length_scale``, ``U_ref``; walls by wall functions.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Key
+     - Variable
+     - Kind
+     - Default name
+     - May be imported
+   * - ``variable``
+     - velocity
+     - vector
+     - ``u``
+     -
+   * - ``pressure``
+     - pressure
+     - scalar
+     - ``p``
+     -
+
+Properties:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Property
+     - Meaning
+     - Unit (SI)
+     - Default
+   * - ``rho``
+     - density
+     - kg/m³
+     - ``1.0``
+   * - ``mu``
+     - dynamic viscosity
+     - Pa·s
+     - ``1.0``
+
+Option ``convection``: ``navier_stokes``, ``stokes``.
+
+Option ``stabilization``: ``none``, ``supg_pspg``.
+
+Option ``heat``: ``none``, ``convection``, ``boussinesq``.
+
+Option ``turbulence``: ``none``, ``k_epsilon``, ``k_omega_sst``.
+
+Sources: vector values per domain selection.
+
+Conditions:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Condition
+     - Values
+     - Fixes the solution
+   * - ``wall``
+     - none
+     - yes
+   * - ``velocity``
+     - ``value`` (vector)
+     - yes
+   * - ``slip``
+     - none
+     - yes
+   * - ``pressure``
+     - ``value`` (scalar)
+     -
+   * - ``traction``
+     - ``value`` (vector)
+     -
+
+Macros: ``strain_rate``, ``sigma_f``, ``vorticity``, ``nitsche_gamma0_f``, ``tau_flow``, ``res_flow``, ``tau_heat``, ``mu_eff``.
+
+Exported fields: ``vorticity`` (scalar).
 
 .. _lab-ref-module-pde:
 

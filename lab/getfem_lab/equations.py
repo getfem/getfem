@@ -42,8 +42,8 @@ def _v(value) -> str:
 def equation(model: dict, md: dict, mod: dict) -> str:
     """The equation solved by a module and its data, as HTML."""
     fn = {"heat_conduction": _heat, "linear_elasticity": _elasticity, "electrostatics": _electrostatics,
-          "electric_currents": _currents,
-          "thermal_expansion": _expansion, "pde": _pde}.get(mod.get("type"))
+          "electric_currents": _currents, "magnetostatics": _magnetostatics, "eddy_currents": _eddy,
+          "incompressible_flow": _flow, "thermal_expansion": _expansion, "pde": _pde}.get(mod.get("type"))
     return fn(model, md, mod) if fn else ""
 
 
@@ -78,8 +78,14 @@ def _time(model: dict, md: dict, mod: dict) -> str:
 def _heat(model: dict, md: dict, mod: dict) -> str:
     T = html.escape(mod.get("variable", "T"))
     timed = M.in_time(model, md, mod)
-    lhs = f"ρ c<sub>p</sub> ∂{T}/∂t − " if timed else "−"
     k = "k" if mod.get("conductivity", "isotropic") == "isotropic" else "K"
+    flow = next((m for m in md.get("modules", []) if m.get("type") == "incompressible_flow"), None)
+    if M.convected(md, mod):
+        u = html.escape(flow.get("variable", "u"))
+        rate = f"(∂{T}/∂t + {u}·{NABLA}{T})" if timed else f"{u}·{NABLA}{T}"
+        return _time(model, md, mod) + _block([f"ρ c<sub>p</sub> {rate} − {DIV}({k} {NABLA}{T}) = f &nbsp; in Ω",
+                                               f"{u}: the velocity of the incompressible flow"])
+    lhs = f"ρ c<sub>p</sub> ∂{T}/∂t − " if timed else "−"
     return _time(model, md, mod) + _block([f"{lhs}{DIV}({k} {NABLA}{T}) = f &nbsp; in Ω"])
 
 
@@ -102,6 +108,26 @@ def _currents(model: dict, md: dict, mod: dict) -> str:
         T = html.escape(heat.get("variable", "T")) if heat else "T"
         lines.append(f"the Joule heat, a source of the heat conduction ({T})")
     return _block(lines)
+
+
+def _magnetostatics(model: dict, md: dict, mod: dict) -> str:
+    A = html.escape(mod.get("variable", "A"))
+    return _block([f"−{DIV}((∇{A} − <b>B</b><sub>r</sub><sup>⊥</sup>)/(μ<sub>0</sub> μ<sub>r</sub>)) "
+                   "= J<sub>z</sub> &nbsp; in Ω (2D, plane)",
+                   f"<b>B</b> = curl({A} <b>e</b><sub>z</sub>) = (∂{A}/∂y, −∂{A}/∂x) (B_field), &nbsp; "
+                   "<b>H</b> = (<b>B</b> − <b>B</b><sub>r</sub>)/(μ<sub>0</sub> μ<sub>r</sub>) (H_field)",
+                   "μ<sub>r</sub> may depend on |<b>B</b>| (B_norm), <b>B</b><sub>r</sub>: the remanent flux "
+                   "density of a magnet, &nbsp; μ<sub>0</sub> = 1.2566 10<sup>−6</sup> H/m (mu_0)"])
+
+
+def _eddy(model: dict, md: dict, mod: dict) -> str:
+    ar, ai = (html.escape(mod.get(r, d)) for r, d in (("variable", "Ar"), ("imaginary", "Ai")))
+    return _block([f"−{DIV}(∇A/(μ<sub>0</sub> μ<sub>r</sub>)) = J<sub>z</sub> + σ<sub>e</sub> E, &nbsp; "
+                   f"E = −iω A + U, &nbsp; A = {ar} + i {ai} &nbsp; in Ω (2D, time harmonic: e<sup>iωt</sup>)",
+                   "<b>B</b> = curl(A <b>e</b><sub>z</sub>) (B_re, B_im), &nbsp; E (E_re, E_im), &nbsp; "
+                   "U: the voltage per unit length of a conductor, of net current I e<sup>iφ</sup>",
+                   "the mean Joule heat ½σ<sub>e</sub>|E|<sup>2</sup> (Q_joule), &nbsp; ω = 2π f (omega), "
+                   "&nbsp; μ<sub>r</sub> may depend on |<b>B</b>| (B_norm)"])
 
 
 def _elasticity(model: dict, md: dict, mod: dict) -> str:
@@ -129,6 +155,51 @@ def _elasticity(model: dict, md: dict, mod: dict) -> str:
                    "σ = λ tr(ε) I + 2μ ε" + (" − β α (T − T<sub>ref</sub>) I" if expansion else "")
                    + f", &nbsp; ε = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2",
                    f"λ, μ: from E and ν{plane}"])
+
+
+def _flow(model: dict, md: dict, mod: dict) -> str:
+    u, p = html.escape(mod.get("variable", "u")), html.escape(mod.get("pressure", "p"))
+    inertia = [f"∂{u}/∂t"] if M.in_time(model, md, mod) else []
+    if mod.get("convection", "navier_stokes") == "navier_stokes":
+        inertia.append(f"({NABLA}{u}) {u}")
+    rate = inertia[0] if len(inertia) == 1 else f"({' + '.join(inertia)})"
+    lhs = (f"ρ {rate} − " if inertia else "−") + f"{DIV} σ<sub>f</sub>"
+    turbulence = mod.get("turbulence", "none")
+    mu = "μ" if turbulence == "none" else "(μ + μ<sub>t</sub>)"
+    lines = [f"{lhs} = f, &nbsp; {DIV} {u} = 0 &nbsp; in Ω",
+             f"σ<sub>f</sub> = −{p} I + 2{mu} D({u}) (sigma_f), &nbsp; "
+             f"D({u}) = ({NABLA}{u} + {NABLA}{u}<sup>T</sup>)/2 (strain_rate)"]
+    dt = "∂/∂t + " if M.in_time(model, md, mod) else ""
+    K = html.escape(mod.get("log_k", "lnk"))
+    if turbulence == "k_epsilon":
+        E = html.escape(mod.get("log_epsilon", "lneps"))
+        lines += [f"k-ε: ρ ({dt}{u}·{NABLA}) k − {DIV}((μ + μ<sub>t</sub>/σ<sub>k</sub>) {NABLA}k) = P − ρ ε, "
+                  f"&nbsp; ρ ({dt}{u}·{NABLA}) ε − {DIV}((μ + μ<sub>t</sub>/σ<sub>ε</sub>) {NABLA}ε) = "
+                  "(C<sub>1</sub> P − C<sub>2</sub> ρ ε) ε/k",
+                  "μ<sub>t</sub> = ρ C<sub>μ</sub> k²/ε (mu_t), &nbsp; "
+                  + ("P = μ<sub>t</sub> S Ω (Kato-Launder); " if mod.get("production") == "kato_launder"
+                     else "P = 2 μ<sub>t</sub> D:D; ") +
+                  f"solved for {K} = ln k, {E} = ln ε; walls: wall functions"]
+    elif turbulence == "k_omega_sst":
+        W = html.escape(mod.get("log_omega", "lnomega"))
+        lines += [f"k-ω SST: ρ ({dt}{u}·{NABLA}) k − {DIV}((μ + σ<sub>k</sub> μ<sub>t</sub>) {NABLA}k) = "
+                  "min(P, 10 β* ρ k ω) − β* ρ k ω, &nbsp; "
+                  f"ρ ({dt}{u}·{NABLA}) ω − {DIV}((μ + σ<sub>ω</sub> μ<sub>t</sub>) {NABLA}ω) = γ ρ S² − β ρ ω² "
+                  f"+ 2 (1 − F<sub>1</sub>) ρ σ<sub>ω2</sub> {NABLA}k·{NABLA}ω/ω",
+                  "μ<sub>t</sub> = ρ a<sub>1</sub> k/max(a<sub>1</sub> ω, S F<sub>2</sub>) (mu_t), &nbsp; "
+                  "P = μ<sub>t</sub> S², S² = 2 D:D; the constants blended by F<sub>1</sub> (of the distance to the "
+                  f"walls, wall_dist); solved for {K} = ln k, {W} = ln ω; walls: wall functions"]
+    heat = next((m for m in md.get("modules", []) if m.get("type") == "heat_conduction"), None)
+    if mod.get("heat", "none") != "none" and heat is not None:
+        T = html.escape(heat.get("variable", "T"))
+        lines.append(f"the heat conduction ({T}) convected: + ρ c<sub>p</sub> {u}·{NABLA}{T}")
+        if mod.get("heat") == "boussinesq":
+            lines.append(f"f gets the buoyancy −ρ β ({T} − T<sub>ref</sub>) <b>g</b> (Boussinesq)")
+    if mod.get("stabilization", "none") != "none":
+        supg = "" if mod.get("convection") == "stokes" else f"ρ ({NABLA}v) {u} "
+        lines.append(f"stabilization: + Σ<sub>K</sub> τ ({supg}− {NABLA}q)·r + τ<sub>C</sub> ρ {DIV} {u} {DIV} v, "
+                     "&nbsp; r the residual of the momentum equation (res_flow), τ = τ<sub>M</sub>/ρ (tau_flow)")
+    return _time(model, md, mod) + _block(lines)
 
 
 def _expansion(model: dict, md: dict, mod: dict) -> str:

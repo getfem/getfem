@@ -28,7 +28,8 @@ A module is a predefined physics acting on variables
 (:ref:`lab-ref-modules`):
 
 ``heat_conduction``
-   stationary heat conduction, of conductivity ``k``; conditions
+   heat conduction, of conductivity ``k`` (convected by the flow of an
+   ``incompressible_flow`` module of the model with its option ``heat``); conditions
    ``temperature``, ``heat_flux``, ``convection``; macro ``q`` (the heat
    flux). With its option ``"conductivity": "anisotropic"``, ``k`` is a
    matrix (see below).
@@ -51,6 +52,20 @@ A module is a predefined physics acting on variables
    :math:`-\mathrm{div}(\sigma \nabla V) = Q_j`, of electrical
    conductivity ``sigma_e``; its option ``joule_heating`` heats a heat
    conduction module of the model (see below).
+``magnetostatics``
+   the potential ``A`` (2D), :math:`-\mathrm{div}((\nabla A -
+   B_r^\perp)/(\mu_0\mu_r)) = J_z`, of relative permeability ``mu_r``
+   (possibly of :math:`|B|`) and remanent flux density ``B_r`` (magnets);
+   the forces on the parts (see below).
+``eddy_currents``
+   the potential ``Ar`` + i ``Ai`` (2D, time harmonic),
+   :math:`-\mathrm{div}(\nabla A/(\mu_0\mu_r)) = J_z + \sigma_e(-i\omega A + U)`;
+   the conductors of given currents, their impedance, the Joule heat
+   (induction heating), the mean forces (see below).
+``incompressible_flow``
+   the velocity ``u`` and the pressure ``p`` of an incompressible
+   Newtonian fluid (Navier-Stokes, or Stokes), of density ``rho`` and
+   dynamic viscosity ``mu`` (see below).
 ``pde``
    a partial differential equation of a scalar or vector unknown, in
    coefficient or general form, of order 0, 1 or 2 in time (see below).
@@ -94,7 +109,7 @@ Choosing ``anisotropic`` in the form of the module turns the numbers into
 the matrices they stand for (``1`` becomes ``[1, 0; 0, 1]``), the field
 being labelled as a matrix; back to ``isotropic``, a multiple of the
 identity becomes a number again (an expression is left as it is). In
-``examples/anisotropic_plate.json``, the conductivity tensor of a fibre
+``examples/anisotropic_plate.gflab``, the conductivity tensor of a fibre
 composite is built from the direction ``d`` of the fibres:
 
 .. code-block:: text
@@ -148,7 +163,7 @@ accurate as the energy (the flux :math:`D\cdot n` integrated on the
 boundary is less). A capacitance follows: :math:`C = Q/\Delta V = 2W/\Delta
 V^2`. The equation is written divided by :math:`\varepsilon_0` in the
 script (its matrix of order 1), so are the sources. In 2D, the quantities
-are per unit length along :math:`z`. ``examples/coax_cable.json`` computes
+are per unit length along :math:`z`. ``examples/coax_cable.gflab`` computes
 the capacitance of a coaxial cable.
 
 .. _lab-models-electric_currents:
@@ -199,7 +214,355 @@ a source of the heat conduction module of the same model, whose
 temperature is then a variable of the model: the conductivity may depend on
 it, ``sigma0/(1 + alpha_R*(T - T0))`` for instance (the resistivity of a
 metal increasing linearly), the problem being then solved by Newton's
-method. ``examples/busbar_joule.json`` heats a copper bar.
+method. ``examples/busbar_joule.gflab`` heats a copper bar.
+
+.. _lab-models-magnetostatics:
+
+Magnetostatics module
+---------------------
+
+The ``magnetostatics`` module computes the magnetic field of steady
+currents and of permanent magnets in 2D, in a plane section (the fields
+independent of :math:`z`). The vector potential is :math:`A\,e_z`, its
+component :math:`A` the variable of the module (Wb/m), and
+
+.. math::
+
+   B = \mathrm{curl}(A\,e_z) = \left(\frac{\partial A}{\partial y},
+   -\frac{\partial A}{\partial x}\right), \qquad
+   H = \frac{B - B_r}{\mu_0\mu_r}, \qquad \mathrm{curl}\,H = J_z, \qquad
+   \text{that is} \quad
+   -\mathrm{div}\left(\frac{\nabla A - B_r^\perp}{\mu_0\mu_r}\right) = J_z,
+
+:math:`B_r^\perp = (-B_{r,y}, B_{r,x})`, in SI units:
+:math:`\mu_0 = 1.25663706212\,10^{-6}` H/m (the data ``mu_0`` of the
+model), the relative permeability ``mu_r`` (a property), the remanent flux
+density ``B_r`` (a vector property, T, zero but in the permanent magnets,
+whose ``mu_r`` is then their recoil permeability, close to 1), the current
+density :math:`J_z` (its source, A/m², positive out of the plane). The
+permeability of an iron may depend on :math:`|B|`, the macro ``B_norm``:
+``1 + 999/(1 + pow(B_norm/1.5, 6))`` saturates above 1.5 T, for instance
+(the problem is then solved by Newton's method; :math:`H = B/(\mu_0\mu_r)`
+should increase with :math:`B`). The macros ``B_field`` and ``H_field``
+are exported as ``magnetic_flux_density`` and ``magnetic_field``. The
+isolines of :math:`A` are the flux lines (:math:`B` is tangent to them),
+and the flux between two points, per unit length, is the difference of the
+values of :math:`A`. Its conditions:
+
+- ``flux_line``: :math:`A = 0`, the boundary is a flux line (:math:`B`
+  tangent): the far boundary of the air around a device, a plane of
+  antisymmetry;
+- ``potential``: :math:`A = A_0` (:math:`A = -B_0 x`: a uniform field
+  :math:`B_0` along :math:`y`);
+- ``surface_current``: a current density on the boundary,
+  :math:`-n\times H = K_z` (A/m), with no field outside; a boundary
+  without condition has :math:`n\times H = 0`, :math:`B` normal to it (a
+  plane of symmetry, the face of an iron of infinite permeability).
+
+At least one ``flux_line`` or ``potential`` condition fixes the potential.
+The results give the energy :math:`W = \frac12\int H\cdot B`
+(``magnetic_energy``, for linear materials without magnets), the mean of
+:math:`A` on each domain of a source (``mean_A``: the flux linking a turn
+of a coil is the difference of the means on its two sides; with :math:`N`
+turns and a current :math:`I`, :math:`J_z = NI/S`, its inductance is
+:math:`N(\bar A_+ - \bar A_-)/I`), and the force and the torque about the
+origin (``forces``, ``torques``, by selection) on each part: the domain
+selections of its properties and sources but ``all``. They come from the
+Maxwell stress tensor of the air, :math:`T = (B\otimes B - \frac12|B|^2
+I)/\mu_0`, as :math:`F = -\int T\nabla\varphi` and :math:`\tau = -\int
+x\times T\nabla\varphi`, :math:`\varphi` equal to 1 on the nodes of the
+part and 0 elsewhere: the integral of :math:`T n` around the part, on the
+layer of elements that surrounds it, as accurate as the energy (the virtual
+work). A part should then be surrounded by air (no current, :math:`\mu_r`
+= 1), not touch another one. Two wires of opposite currents repel each other
+by :math:`\mu_0 I^2/(2\pi d)` per unit length, and the torque on a
+magnet in a uniform field is :math:`m B_0`: both found within
+:math:`4\,10^{-4}` (``tests/test_magnetostatics.py``). The equation
+is written multiplied by :math:`\mu_0` in the script (its matrix of order
+1), so are the sources. The quantities are per unit length along :math:`z`.
+``examples/electromagnet.gflab`` computes the force of an electromagnet on
+its armature.
+
+.. _lab-models-eddy:
+
+Eddy currents module
+--------------------
+
+The ``eddy_currents`` module computes the magnetic field of alternating
+currents and the currents it induces in the conductors, in 2D (a plane
+section) and in the time harmonic regime: the fields are phasors, a
+quantity :math:`a(t) = \mathrm{Re}(\hat a\,e^{i\omega t})`, :math:`\omega =
+2\pi f` (``frequency``: :math:`f` in Hz). With :math:`A = A_r + iA_i` the
+potential (the variables ``Ar`` and ``Ai``, its real and imaginary parts),
+
+.. math::
+
+   -\mathrm{div}\left(\frac{\nabla A}{\mu_0\mu_r}\right) = J_z + \sigma_e E,
+   \qquad E = -i\omega A + U,
+
+:math:`\sigma_e` the electrical conductivity (a property, 0 in the air and
+the coils), :math:`J_z` the amplitude of the current density in the coils
+(its source, with its ``phase`` in degrees, :math:`J_z e^{i\varphi}`:
+polyphase coils), :math:`U` the voltage per unit length of a
+conductor (its source along :math:`z`, uniform on it). GWFL is real: the
+script writes the real and imaginary parts of the equation, two coupled
+real equations (``B_re``, ``B_im``, ``E_re``, ``E_im`` the parts of
+:math:`B = \mathrm{curl}(A\,e_z)` and :math:`E`). The relative permeability
+``mu_r`` may depend on ``B_norm``, :math:`(|B_r|^2 + |B_i|^2)^{1/2}`: an
+effective permeability, an approximation of a saturation (the transient
+eddy currents describe it exactly). Its conditions: ``flux_line``,
+``potential`` and ``surface_current`` as in magnetostatics (of phase 0),
+and ``conductor``, on a domain: :math:`U` is an unknown of the conductor
+(two of the problem), such that its net current :math:`\int\sigma_e E` is
+:math:`I e^{i\varphi}` (``current``, the amplitude, along :math:`z`;
+``phase`` in degrees). A conducting domain without such a condition has
+:math:`U = 0`: its net current is free (a conductor short-circuited at its
+ends); an isolated conductor needs one, with a zero current. Without a
+flux line or an imposed potential, the conductivity fixes the potential.
+The results give the extreme values of ``Ar`` and ``Ai``, the mean Joule power (``joule_power``, of the mean Joule
+heat :math:`\frac12\sigma_e|E|^2`, the macro ``Q_joule``), on each
+conductor its voltage per unit length ``U`` (its parts), its losses, and
+with a current its impedance per unit length :math:`Z = U/I`, as its
+resistance (:math:`\Omega`/m) and its inductance (:math:`X/\omega`, H/m),
+and the mean forces and torques on the parts, from the mean Maxwell stress
+:math:`\frac{1}{2\mu_0}(B_r\otimes B_r + B_i\otimes B_i - \frac12(|B_r|^2 +
+|B_i|^2)I)` (as in magnetostatics; the parts: the domain selections of the
+properties, the sources and the conductors). The option ``joule_heating``
+makes the mean Joule heat a source of the heat conduction of the model
+(the induction heating). Exported: the parts of :math:`B` and of the eddy currents
+:math:`\sigma_e E`, their amplitudes, the Joule heat.
+
+``tests/test_eddy_currents.py`` checks the skin effect in a plate (the
+analytical losses within :math:`2\,10^{-3}`), the phase of a source, the impedance of a round wire
+of radius :math:`2\delta` (the Bessel functions: :math:`R_{ac}/R_{dc}` =
+1.265, its resistance and inductance within :math:`5\,10^{-3}`), the mean
+force between two conductors of opposite currents and the induction
+heating of the plate (the heat flowing out, the Joule power).
+
+.. _lab-models-flow:
+
+Incompressible flow module
+--------------------------
+
+The ``incompressible_flow`` module computes the velocity :math:`u` and the
+pressure :math:`p` of an incompressible Newtonian fluid,
+
+.. math::
+
+   \rho\left(\frac{\partial u}{\partial t} + (\nabla u)\,u\right)
+   - \mathrm{div}\,\sigma = f, \qquad \mathrm{div}\,u = 0, \qquad
+   \sigma = -p I + 2\mu D(u), \quad D(u) = \frac{\nabla u + \nabla u^T}{2},
+
+of density ``rho`` (kg/m³) and dynamic viscosity ``mu`` (Pa·s; the fluids
+of the library give both), the volume force :math:`f` its source (N/m³,
+:math:`\rho g` for the gravity). With ``"convection": "stokes"``, the
+convection term :math:`(\nabla u)\,u` is left out: a creeping flow, a
+linear problem, the density then only needed in time; otherwise (the
+default, ``navier_stokes``) the problem is solved by Newton's method. The
+module acts on two variables of the model, created with it: the velocity
+(``variable``, a vector of degree 2) and the pressure (``pressure``, a
+scalar of degree 1): the Taylor-Hood elements, stable (the degree of the
+velocity must be above that of the pressure, unless the flow is stabilized,
+see below). The macros ``strain_rate``
+(:math:`D(u)`), ``sigma_f`` (:math:`\sigma`) and ``vorticity`` (the curl of
+:math:`u`, a scalar in 2D, a vector in 3D, exported) can be used in the
+expressions. Its conditions:
+
+- ``wall``: :math:`u = 0` (no-slip);
+- ``velocity``: an imposed velocity (an inlet, a moving wall); an
+  expression of the coordinates and of the time, ``[4*Um*y*(H-y)/sqr(H), 0]``
+  for a parabolic profile;
+- ``slip``: :math:`u\cdot n = 0` without tangential stress (a plane of
+  symmetry, a free surface that does not move), imposed by Nitsche's method;
+- ``pressure``: an outlet, :math:`\mu \nabla u\, n - p n = -p_0 n`
+  (the "do-nothing" condition: a developed flow leaves the domain unchanged,
+  the Poiseuille flow being exact);
+- ``traction``: an imposed stress vector, :math:`\sigma n = g`.
+
+A boundary without condition is a ``traction`` with :math:`g = 0`. When
+the velocity is imposed on the whole boundary (a closed cavity), the
+pressure is only defined up to a constant: the script then fixes it at a
+node (a multiplier of a single node: the mean as a constraint would fill
+the factorization of the matrix), then sets its mean to zero after the
+solve. The results give the maximum velocity, the extreme
+pressures, the flow rate :math:`\int_\Gamma u\cdot n` through each
+boundary of imposed velocity, pressure or traction (``flow_rates``,
+positive when leaving), and the force of the fluid on each boundary of
+imposed velocity (``forces``, :math:`-\int_\Gamma \sigma n`, a vector),
+computed as the charges of the electrostatics module from the momentum
+equation tested by the functions equal to :math:`e_k` on its nodes (much
+more accurate than the stress integrated on the boundary; at a node shared
+with another boundary of imposed velocity, the force is split between both).
+
+In time (a transient solver), the velocity has a time derivative of the
+first order, the pressure none: the implicit schemes only (theta-method,
+BDF2). The Newton iterations start from the solution of the previous step;
+a stationary Navier-Stokes flow, from zero: at higher Reynolds numbers, a
+transient solver run up to the steady state helps them converge.
+
+With ``"stabilization": "supg_pspg"``, the script adds to the equations
+the residual of the momentum equation,
+:math:`r = \rho(\partial u/\partial t + (\nabla u)\,u) + \nabla p -
+\mu\Delta u - f` (the macro ``res_flow``; :math:`\mu\Delta u` from
+degree 2, for :math:`\mathrm{div}\,2\mu D(u)`, :math:`\mu` constant on
+each element), tested on each element by :math:`\tau(\rho(\nabla v)\,u -
+\nabla q)`, :math:`v` and :math:`q` the test functions of the velocity and
+of the pressure (SUPG, which stabilizes a dominant convection, and PSPG,
+which makes equal degrees stable: P1/P1, P2/P2), and a grad-div term
+:math:`\tau_C\rho\,\mathrm{div}\,u\,\mathrm{div}\,v` (better mass
+conservation), with
+
+.. math::
+
+   \tau = \frac{\tau_M}{\rho}, \quad
+   \tau_M = \left(\frac{4}{\Delta t^2} + \frac{4|u|^2}{h^2}
+   + 9\left(\frac{4\nu}{h^2}\right)^2\right)^{-1/2}, \quad
+   \tau_C = \frac{h^2}{4 d\,\tau_M}
+
+(``tau_flow``; :math:`\nu = \mu/\rho`, :math:`h` the size of the element
+over the degree of the velocity, :math:`d` the dimension, the first term in
+time only, the second with the convection only). The method is consistent:
+the exact solution satisfies the stabilized equations, the Poiseuille flow
+stays exact with P2 elements. With P1/P1 elements, the viscous term of the
+residual vanishes, and the pressure converges at first order only. The
+stabilization makes the flow somewhat more diffusive on a coarse mesh: on
+the cylinder of the example, the drag coefficient 5.590 with P2/P1, 5.581
+with P2/P2, 5.601 with P1/P1 (for 5.579 without).
+
+The option ``heat`` couples the flow with the ``heat_conduction`` module
+of the same model (its temperature :math:`T`, solved together with the
+flow by Newton's method):
+
+- ``convection``: the heat is carried by the flow (forced convection), the
+  term :math:`\rho c_p\, u\cdot\nabla T` added to the heat equation, its
+  density (that of the fluid, the same data ``rho``) and its heat capacity
+  ``cp`` then needed; with the stabilization of the flow, the heat equation
+  gets its SUPG term too, :math:`\tau_T (u\cdot\nabla w)` times its
+  residual, :math:`\tau_T` as :math:`\tau_M` with the thermal diffusivity
+  :math:`\kappa = k/(\rho c_p)` for :math:`\nu` (the macro ``tau_heat``;
+  the temperature does not then oscillate at the boundary layers that the
+  mesh does not resolve);
+- ``boussinesq``: besides, the buoyancy (natural convection), the volume
+  force :math:`-\rho\beta(T - T_{ref})\,g`, of volumetric thermal
+  expansion coefficient ``beta`` (a property, 1/K), gravity ``gravity``
+  (a vector, :math:`[0, -9.81]` by default, along :math:`-z` in 3D) and
+  reference temperature ``T_ref`` (Boussinesq's approximation: the density
+  varies with the temperature in this term only; the pressure is that
+  without the hydrostatic part :math:`\rho\, g\cdot x`).
+
+``examples/cylinder_flow.gflab`` is
+the benchmark 2D-1 of Schäfer and Turek, the flow around a cylinder in a
+channel at :math:`Re = 20`: its drag and lift coefficients
+:math:`2F/(\rho U^2 D)` (500 times the components of the force on the
+cylinder), 5.5795 and 0.0106, within :math:`10^{-3}` on the mesh of the
+example. ``examples/cylinder_wake.gflab``, the benchmark 2D-2, is the
+same flow at :math:`Re = 100`, in time: the von Kármán vortex street.
+
+Turbulence: the k-epsilon and k-omega SST models
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+With ``"turbulence": "k_epsilon"`` (and the stabilization), the flow is
+turbulent, described by its mean (Reynolds averaged) velocity and pressure
+and by the standard k-epsilon model of Launder and Spalding: the turbulent
+kinetic energy :math:`k` (m²/s²) and its dissipation rate
+:math:`\varepsilon` (m²/s³) give a turbulent viscosity
+:math:`\mu_t = \rho C_\mu k^2/\varepsilon` (the macro ``mu_t``), added to
+:math:`\mu` in :math:`\sigma` (``mu_eff``; the pressure includes
+:math:`2\rho k/3`), and
+
+.. math::
+
+   \rho\left(\frac{\partial k}{\partial t} + u\cdot\nabla k\right)
+   - \mathrm{div}\left(\left(\mu + \frac{\mu_t}{\sigma_k}\right)\nabla k\right)
+   = P - \rho\varepsilon, \qquad
+   \rho\left(\frac{\partial \varepsilon}{\partial t} + u\cdot\nabla \varepsilon\right)
+   - \mathrm{div}\left(\left(\mu + \frac{\mu_t}{\sigma_\varepsilon}\right)\nabla \varepsilon\right)
+   = \left(C_1 P - C_2\rho\varepsilon\right)\frac{\varepsilon}{k},
+
+:math:`P = 2\mu_t D(u):D(u)` the production, :math:`C_\mu` = 0.09,
+:math:`C_1` = 1.44, :math:`C_2` = 1.92, :math:`\sigma_k` = 1,
+:math:`\sigma_\varepsilon` = 1.3 (data of the model: ``C_mu``,
+``C1_eps``, ``C2_eps``, ``sigma_k``, ``sigma_eps``). With the option
+``"production": "kato_launder"``, :math:`P = \mu_t S\Omega` (the limiter of
+Kato and Launder, :math:`S^2 = 2D(u):D(u)`, :math:`\Omega^2 = 2W(u):W(u)`,
+:math:`W` the rotation rate): no production where the flow is a pure
+strain, as at a stagnation point, where the standard model overproduces
+:math:`k`. The module creates
+two more variables, of degree 1, the logarithms ``lnk`` and ``lneps`` of
+:math:`k` and :math:`\varepsilon`: positive by construction, whatever
+Newton's iterations do (dividing each equation by its unknown,
+:math:`\mathrm{div}(a\nabla k)/k = \mathrm{div}(a\nabla \ln k) +
+a|\nabla \ln k|^2`); :math:`k`, :math:`\varepsilon` and :math:`\mu_t`
+are exported (``k_turb``, ``eps_turb``, ``mu_t``). Both equations get
+their SUPG term, as the heat (:math:`\tau` with the diffusivity
+:math:`(\mu + \mu_t/\sigma)/\rho`).
+
+The walls (``wall``) are treated by wall functions, as in most codes: the
+mesh does not resolve the viscous sublayer; its boundary is taken at the
+distance :math:`\delta_w` from the wall, half the height of the elements
+there, at least 11.06 viscous lengths (``delta_w``), where the velocity
+follows the log law :math:`u^+ = \ln(\delta_w^+)/\kappa + B`
+(:math:`\kappa` = 0.41, :math:`B` = 5.2): :math:`u\cdot n = 0` (by
+Nitsche's method), the friction :math:`\rho u_\tau u/u^+` with
+:math:`u_\tau = C_\mu^{1/4}k^{1/2}`, :math:`\nabla k\cdot n = 0`,
+:math:`\varepsilon = C_\mu^{3/4}k^{3/2}/(\kappa\delta_w)`. The mesh
+there should then not be too fine (the first nodes at :math:`y^+` of 30
+to some hundreds). At an imposed velocity (an inlet), :math:`k =
+\frac{3}{2}(IU)^2` and :math:`\varepsilon = C_\mu^{3/4}k^{3/2}/l`,
+:math:`U` the mean of :math:`|u|` there, :math:`I` the turbulence
+intensity (``intensity``, 0.05 by default) and :math:`l` its length scale
+(``length_scale``, about 7 % of the hydraulic diameter); the reference
+velocity ``U_ref`` gives the first values of :math:`k` and
+:math:`\varepsilon` everywhere. Outlets, slip conditions: zero normal
+gradients. With the heat convected, its conductivity gets the turbulent
+part :math:`c_p\mu_t/Pr_t`, :math:`Pr_t` = 0.85.
+
+The steady state is reached in time: Newton's method alone does not
+converge from the first values. A transient solver (implicit Euler, steps
+of about the time the flow takes to cross some elements), the inflow
+ramped up in time (``min(1, t/10)*...``), runs until nothing changes. Like any k-epsilon model, it is fair for
+attached flows, less so for separated ones: on a plane channel at
+:math:`Re = 10^5` (on its height), the developed flow has a friction
+coefficient of 0.0036 with 10 elements across (0.0038 with 20, 20 to 30
+heights from the inlet, nearly developed), for 0.0041 by the correlation
+of Dean; behind a backward-facing step, the reattachment is at 5.3 step
+heights (5.25 with Kato-Launder), the experiment at 6.26 (the k-epsilon
+models are known to find it too short).
+
+With ``"turbulence": "k_omega_sst"``, the model is the k-omega SST of
+Menter (in its 2003 form): :math:`\varepsilon` is replaced by the specific
+dissipation rate :math:`\omega` (1/s, the variable ``lnomega``, its
+logarithm, :math:`\omega` exported as ``omega_turb``),
+
+.. math::
+
+   \rho\left(\frac{\partial k}{\partial t} + u\cdot\nabla k\right)
+   - \mathrm{div}\left(\left(\mu + \sigma_k\mu_t\right)\nabla k\right)
+   = \tilde P - \beta^*\rho\omega k, \qquad
+   \rho\left(\frac{\partial \omega}{\partial t} + u\cdot\nabla \omega\right)
+   - \mathrm{div}\left(\left(\mu + \sigma_\omega\mu_t\right)\nabla \omega\right)
+   = \gamma\rho S^2 - \beta\rho\omega^2
+   + 2(1 - F_1)\rho\sigma_{\omega 2}\frac{\nabla k\cdot\nabla\omega}{\omega},
+
+:math:`\mu_t = \rho a_1 k/\max(a_1\omega, SF_2)`, :math:`\tilde P =
+\min(\mu_t S^2, 10\beta^*\rho\omega k)`; the coefficients
+:math:`\sigma_k`, :math:`\sigma_\omega`, :math:`\beta`, :math:`\gamma`
+blend those of a k-omega model near the walls and those of a k-epsilon
+model away, by the function :math:`F_1` (``F1_sst``), of the distance to
+the walls. That distance (``wall_dist``, exported) is computed first, by a
+Poisson problem: :math:`-\Delta\varphi = 1`, :math:`\varphi = 0` on the
+walls, :math:`y = \sqrt{|\nabla\varphi|^2 + 2\varphi} -
+|\nabla\varphi|` (exact for a plane wall). Constants: :math:`\beta^*` =
+0.09, :math:`a_1` = 0.31, :math:`\sigma_{k1}` = 0.85, :math:`\sigma_{k2}` = 1,
+:math:`\sigma_{\omega 1}` = 0.5, :math:`\sigma_{\omega 2}` = 0.856,
+:math:`\beta_1` = 0.075, :math:`\beta_2` = 0.0828, :math:`\gamma_1` = 5/9,
+:math:`\gamma_2` = 0.44 (``beta_star``, ``a1``, ``sigma_k1``...). The
+wall functions are those above, with :math:`\omega =
+u_\tau/(\sqrt{\beta^*}\kappa\delta_w)` at the walls, :math:`\omega =
+\varepsilon/(\beta^* k)` at the inlets. Its friction on the channel above
+is 0.0038 (10 elements across), and it finds the reattachment behind the
+step at 6.5 step heights (``examples/backward_step.gflab``): the SST model
+is meant for the separated flows.
 
 .. _lab-models-pde:
 
@@ -277,7 +640,7 @@ of them, a source ``f`` depending on the other unknowns...), solved
 together, each unknown with its order in time and its scheme. Their
 coefficients do not clash: ``K_u`` and ``K_w`` for two PDEs on ``u`` and
 ``w``. Its node in the tree reads *PDE on u*.
-``examples/convection_diffusion.json`` and ``examples/membrane_wave.json``
+``examples/convection_diffusion.gflab`` and ``examples/membrane_wave.gflab``
 use it.
 
 Materials
@@ -313,8 +676,23 @@ Solvers
 -------
 
 The solver of a model is ``auto`` (linear or Newton, depending on the
-terms), ``linear`` or ``newton`` (maximum number of iterations, residual
-tolerance). For a linear model, the solve script checks the relative
+terms), ``linear`` or ``newton``. Newton's method is the one of GetFEM with
+a scaled residual norm (see :ref:`ud-model-solvers-scaled`): its residual,
+scaled by the diagonal of the tangent matrix, does not depend on the units
+of the variables (a temperature and a magnetic potential, a velocity and a
+turbulent energy...), and it converges when it is reduced by the relative
+tolerance ``rtol`` (:math:`10^{-8}` by default) or is at the rounding
+level; full Newton steps first, then damped ones (NLEQ-ERR, NLEQ-RES) if
+they fail. ``max_iter`` caps its linear solves (100 by default),
+``max_res`` adds an absolute tolerance on the norm of the residual (none by
+default). A remark of the solver, a convergence at the rounding level for
+instance, is in the ``notes`` of the results of the model, and the history
+of the solve (the last one, in time) in its ``newton``: for each step, its
+method, the residual and the scaled residual after it, the norm of the
+Newton direction, the fraction of it taken, the evaluations of the
+residual and the linear solves (see :ref:`ud-model-solvers-scaled`); the
+log sums it up ("6 steps (full Newton 6), scaled residual 2.9e+01 to
+1.5e-09"). For a linear model, the solve script checks the relative
 residual :math:`|KU - F|/|F|` and stops with an explicit error when it
 exceeds :math:`10^{-6}` (a singular system); when the system is singular but
 compatible, it is solved, with a warning.
@@ -341,7 +719,7 @@ by an **import**, on the same mesh for now::
   {"name": "T", "model": "thermal", "variable": "T"}
 
 Without a global solver, the models are solved in an order compatible with
-their imports. See ``examples/thermoelastic_plate.json``.
+their imports. See ``examples/thermoelastic_plate.gflab``.
 
 **Several global solvers** run one after the other (*Compute*), in the
 order of the list. Each one starts from the initial values of the
@@ -481,6 +859,17 @@ written at the new time (see :ref:`lab-time-schemes`), variables with
 different schemes and stationary variables are solved together without
 difficulty, in one model or in coupled ones.
 
+A time step whose Newton iterations do not converge (a load step too large
+for a quasi-static nonlinear model, a sharp change in a dynamics) is solved
+again in **substeps**: from the state at the start of the step, halved at
+each failure, up to ``"substeps"`` times (6 by default, 0: none; the
+*Substeps* field of the solver), doubled again after two successes. The
+results stay at the time steps; the warnings list the steps cut, and
+``results['solver']['substeps']`` gives them with their number of
+substeps. In the substeps, BDF2 is replaced by an implicit Euler step (its
+two previous values then those of the time steps again); there are none
+with an explicit scheme (no Newton iterations, and a stability limit).
+
 - The variables start from their **initial** value (a number or an
   expression of the coordinates and the parameters; 0 by default) and,
   second order in time, their **initial velocity** (``initial_velocity``,
@@ -496,11 +885,14 @@ difficulty, in one model or in coupled ones.
 - The time step is the same for all the variables of a solver.
 - The results are saved every ``save.every`` steps and at the end: a |vtu|
   file each (``heat_00005.vtu``...), a ParaView collection ``heat.pvd``,
-  and the scalar results (outputs, extrema) as series of the saved times
-  (``series`` in the results); the final values are those shown as for a
-  stationary model.
+  and the scalar results (outputs, extrema, and those given per selection:
+  the forces of a flow, ``forces.cylinder.x``...) as series of the saved
+  times (``series`` in the results, curves in the window); the final values
+  are those shown as for a stationary model. A model without |vtu| file
+  (``"vtu": null``) saves its series without the fields, at every step
+  with ``"save": {"every": 1}``.
 
-See ``examples/plate_heating.json`` and ``examples/beam_vibration.json``.
+See ``examples/plate_heating.gflab`` and ``examples/beam_vibration.gflab``.
 
 .. _lab-time-schemes:
 
@@ -835,7 +1227,7 @@ When the ``getfem`` module has an eigensolver, ``gf.eigsh(K, M, nev,
 sigma)`` (that of getfem-rs: ARPACK-ng, the shifted matrix factorized by
 MUMPS; the same arguments as SciPy's), it is used for a symmetric problem;
 the results name the eigensolver used (``eigensolver``). See
-``examples/tuning_fork.json``.
+``examples/tuning_fork.gflab``.
 
 Outputs
 -------

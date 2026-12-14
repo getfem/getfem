@@ -24,7 +24,7 @@ import math
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 
@@ -49,6 +49,29 @@ COLORS = ("#1f77b4", "#d62728", "#2ca02c", "#ff7f0e", "#9467bd", "#8c564b", "#e3
 def as_floats(values) -> np.ndarray:
     """Values of a curve (None: NaN, a gap)."""
     return np.array([np.nan if v is None else v for v in values], float)
+
+
+def runs(y: np.ndarray) -> list[tuple[int, int]]:
+    """The runs [i, j) of finite values of a curve (NaN: a gap)."""
+    ok = np.concatenate(([False], np.isfinite(y), [False]))
+    edges = np.flatnonzero(ok[1:] != ok[:-1])
+    return list(zip(edges[::2], edges[1::2]))
+
+
+def decimate(px: np.ndarray, py: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The points of a run of a curve, in pixels, reduced to its first, lowest,
+    highest and last ones in each column of pixels where there are more, in
+    their order (the same drawing: a curve saved at each time step has
+    thousands of points)."""
+    col = np.floor(px)
+    start = np.flatnonzero(np.concatenate(([True], col[1:] != col[:-1])))
+    if len(start) * 4 >= len(px):
+        return px, py
+    end = np.append(start[1:], len(px))
+    seg = np.repeat(np.arange(len(start)), end - start)
+    order = np.lexsort((py, seg))                  # by column, then by value
+    keep = np.unique(np.concatenate((start, end - 1, order[start], order[end - 1])))
+    return px[keep], py[keep]
 
 
 class LinePlot(QWidget):
@@ -143,24 +166,19 @@ class LinePlot(QWidget):
         p.restore()
         p.setClipRect(area.adjusted(-2, -2, 2, 2))
         single = len(self.series) == 1
+        pixels = []                                   # (the points of the curves, in pixels)
         for k, (xs, ys, _label) in enumerate(self.series):
             color = self.COLOR if single else QColor(COLORS[k % len(COLORS)])
-            path, drawing, alone = QPainterPath(), False, []
-            for i, (xv, yv) in enumerate(zip(xs, ys)):        # NaN (outside the domain): a gap
-                if not math.isfinite(yv):
-                    drawing = False
-                    continue
-                pt = QPointF(X(xv), Y(yv))
-                path.lineTo(pt) if drawing else path.moveTo(pt)
-                isolated = not drawing and (i + 1 >= len(ys) or not math.isfinite(ys[i + 1]))
-                if isolated:                          # (a single value: a dot)
-                    alone.append(pt)
-                drawing = True
+            px, py = X(xs), Y(ys)
+            pixels.append((px[np.isfinite(py)], py[np.isfinite(py)]))
             p.setPen(QPen(color, 2))
-            p.drawPath(path)
             p.setBrush(color)
-            for pt in alone:
-                p.drawEllipse(pt, 3, 3)
+            for i, j in runs(ys):                     # NaN (outside the domain): a gap
+                if j - i == 1:                        # (a single value: a dot)
+                    p.drawEllipse(QPointF(px[i], py[i]), 3, 3)
+                else:
+                    qx, qy = decimate(px[i:j], py[i:j])
+                    p.drawPolyline(QPolygonF([QPointF(a, b) for a, b in zip(qx.tolist(), qy.tolist())]))
             p.setBrush(Qt.BrushStyle.NoBrush)
         p.setClipping(False)
         labels = [label for _, _, label in self.series]
@@ -173,8 +191,8 @@ class LinePlot(QWidget):
                        QRectF(area.left() + 6, area.bottom() - h - 6, w, h)]
 
             def covered(box):            # the points of the curves under a box (the fewest: its corner)
-                return sum(int(box.contains(QPointF(X(xv), Y(yv)))) for xs, ys, _ in self.series
-                           for xv, yv in zip(xs, ys) if math.isfinite(yv))
+                return sum(int(np.count_nonzero((px >= box.left()) & (px <= box.right()) & (py >= box.top())
+                                                & (py <= box.bottom()))) for px, py in pixels)
             box = min(corners, key=covered)
             p.setPen(QPen(QColor("#bbbbbb")))
             p.setBrush(QColor(255, 255, 255, 220))

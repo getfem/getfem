@@ -222,7 +222,7 @@ def test_tuning_fork():
     opposition: no effective mass) at 440 Hz; the first one sideways."""
     if not _getfem():
         return
-    R = run(M.load(EXAMPLES / "tuning_fork.json"), "fork")["models"]["fork"]
+    R = run(M.load(EXAMPLES / "tuning_fork.gflab"), "fork")["models"]["fork"]
     assert abs(R["frequencies"][1] - 440) < 2 and R["frequencies"][0] < 300
     mx = [x / R["mass"]["x"] for x in R["effective_mass"]["x"]]
     assert mx[1] < 1e-6 and mx[0] > 0.5 and R["warp"] == "u"

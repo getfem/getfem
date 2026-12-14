@@ -57,8 +57,8 @@ There is potentially several points to be improved in |gmm| (partial
 introduction of expression template for some base types of matrix and vectors,
 think about the way to represent in a more coherent manner sparse sub-vectors
 and sub-matrices, introduction of C++ concepts, etc.). However, since |gmm|
-globally cover the needs of |gf| and since there exists some other project like
-`Glas <http://glas.sourceforge.net/>`_ to build a reference C++ library for
+globally cover the needs of |gf| and since there exists some other projects
+to build a reference C++ library for
 linear algebra, a global change seem to be unnecessary. This part
 is considered to be stabilized.
 

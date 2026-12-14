@@ -846,6 +846,32 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      );
 
 
+  /*@SET ind = ('add admissibility brick', @tmim mim, @str expression[, @int region])
+    Adds a brick checking that the scalar expression `expression` stays
+    positive at the integration points of `mim` (on `region`): the
+    interpolated values, whatever the finite element method. It is the term
+    "Admissible(expression)*Test_v" (on the first component of a variable v
+    of the expression; see the GWFL function Admissible). It adds nothing
+    to the tangent matrix; when the expression is not positive, the residual
+    is NaN, a state out of the domain of the model, which the nonlinear
+    solvers reject, reducing their step. For instance
+    "Det(Id(meshdim)+Grad_u)" in large deformations. Added to the
+    expression of a nonlinear term, on its integration method and region,
+    the check shares the computation of the expression with it.@*/
+  sub_command
+    ("add admissibility brick", 2, 3, 0, 1,
+     getfem::mesh_im *mim = to_meshim_object(in.pop());
+     std::string expr = in.pop().to_string();
+     size_type region = size_type(-1);
+     if (in.remaining()) region = in.pop().to_integer();
+     size_type ind
+     = getfem::add_admissibility_brick(*md, *mim, expr, region)
+     + config::base_index();
+     workspace().set_dependence(md, mim);
+     out.pop().from_integer(int(ind));
+     );
+
+
   /*@SET ind = ('add nonlinear twodomain term', @tmim mim, @str expression, @int region, @str secondary_domain[, @int is_symmetric[, @int is_coercive]])
     Adds a nonlinear term given by a weak form language expression like
     MODEL:SET('add nonlinear term') but for an integration on a direct
@@ -2118,7 +2144,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     coefficients. `region` is an optional mesh region on which the term
     is added. If it is not specified, it is added on the whole mesh.
     Since GetFEM 6.0, this brick is a GWFL term (the variable should have
-    the same dimension as the mesh).
+    the same dimension as the mesh). Its term includes the admissibility
+    limit det F > 0 (see 'add admissibility brick').
     Returns the brick index in the model.@*/
   sub_command
     ("add nonlinear elasticity brick", 4, 5, 0, 1,
@@ -2157,7 +2184,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     vector field described on a finite element method for variable
     coefficients. `region` is an optional mesh region on which the term
     is added. If it is not specified, it is added on the whole mesh.
-    This brick use the high-level generic assembly.
+    This brick use the high-level generic assembly. Its term includes the
+    admissibility limit det F > 0 (see 'add admissibility brick').
     Returns the brick index in the model.@*/
   sub_command
     ("add finite strain elasticity brick", 4, 5, 0, 1,
@@ -2372,6 +2400,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
     As usual, `region` is an optional mesh region on which the term is added.
     If it is not specified, it is added on the whole mesh.
+    Its term includes the admissibility limits det F > 0 and 1-2 ksi > 0
+    for the plastic multiplier ksi (see 'add admissibility brick').
     Return the brick index in the model.@*/
   sub_command
     ("add finite strain elastoplasticity brick", 10, 11, 0, 1,

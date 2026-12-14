@@ -53,7 +53,7 @@ each time action is taken on the bug.
      why it is useful.
 
    * `Bug Writing Guidelines
-     <https://developer.mozilla.org/en/Bug_writing_guidelines>`_
+     <https://developer.mozilla.org/en-US/docs/Mozilla/QA/Bug_writing_guidelines>`_
      Information about writing a good bug report.  Some of this is
      specific to the Mozilla project, but describes general good
      practices.

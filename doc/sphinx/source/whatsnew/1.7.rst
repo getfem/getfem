@@ -26,11 +26,11 @@
      * Simplifications and optimizations in elementary computations.
 
      * A direct sparse solver (`SuperLU 3.0
-       <http://crd.lbl.gov/~xiaoye/SuperLU/>`_) is available "out of
-       the box".
+       <https://portal.nersc.gov/project/sparse/superlu/>`_)
+       is available "out of the box".
 
      * Ability to export results to `VTK`_ and
-       `OpenDX <http://www.opendx.org>`_.
+       `OpenDX`_.
 
    * Major changes in Gmm++ 1.7:
 
@@ -49,9 +49,8 @@
 
 getfem-matlab has been renamed "getfem-interface" since it now
 provides an interface for Matlab and `Python
-<http://www.python.org>`_ (with the `Numarray
-<http://www.stsci.edu/resources/software_hardware/numarray>`_
-package). Note that, while it is `documented
+<http://www.python.org>`_ (with the Numarray package).
+Note that, while it is `documented
 <http://getfem.org/python/index.html>`_ and
 working, the python interface is still considered a *work in
 progress*. You have to enable it explicitly with ``./configure

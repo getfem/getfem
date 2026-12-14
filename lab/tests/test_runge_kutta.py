@@ -169,7 +169,7 @@ def test_quasi_static_displacement():
         return
 
     def strip(scheme):
-        m = M.load(Path(__file__).resolve().parents[1] / "examples" / "thermal_shock_strip.json")
+        m = M.load(Path(__file__).resolve().parents[1] / "examples" / "thermal_shock_strip.gflab")
         s = m["solvers"][0]
         s["time"], s["save"] = {"start": 0, "end": 3e-6, "step": 1.5e-8}, {"every": 20}
         thermal, mech = m["models"]

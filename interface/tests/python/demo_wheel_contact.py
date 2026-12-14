@@ -179,7 +179,7 @@ else:
 #
 
 print('Solve problem with ', md.nbdof(), ' dofs')
-md.solve('max_res', 1E-9, 'max_iter', 40, 'noisy') # , 'lsearch', 'simplest',  'alpha min', 0.8)
+md.solve('rtol', 1E-9, 'max_iter', 40, 'noisy')
 if not(Dirichlet_version):
   print('alpha_D = ', md.variable('alpha_D')[0])
 # print('Contact multiplier ', md.variable('lambda1'))

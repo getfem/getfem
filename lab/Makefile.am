@@ -33,6 +33,9 @@ LAB_TESTS =                                     \
     tests/test_elasticity.py                    \
     tests/test_electrostatics.py                \
     tests/test_electric_currents.py             \
+    tests/test_magnetostatics.py                \
+    tests/test_eddy_currents.py                 \
+    tests/test_flow.py                          \
     tests/test_modal.py                         \
     tests/test_ellipse.py                       \
     tests/test_ellipsoid.py                     \
@@ -55,11 +58,13 @@ LAB_TESTS =                                     \
     tests/test_splines.py                       \
     tests/test_transforms.py                    \
     tests/test_transient.py                     \
+    tests/test_substeps.py                      \
     tests/test_view.py                          \
     tests/test_elastodynamics.py                \
     tests/test_explicit.py                      \
     tests/test_runge_kutta.py                   \
     tests/test_plots.py                         \
+    tests/test_post.py                          \
     tests/test_partial_steps.py                 \
     tests/test_pde.py                           \
     tests/test_solvers.py                       \

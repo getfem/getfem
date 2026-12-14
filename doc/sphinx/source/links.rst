@@ -12,64 +12,51 @@ Some related links
 Jean Garrigues courses (in french)
 ----------------------------------
 
-.. |link1| replace:: http://jean.garrigues.perso.centrale-marseille.fr
-.. _link1: http://jean.garrigues.perso.centrale-marseille.fr
+.. |link1| replace:: http://jgarrigues.perso.centrale-marseille.fr
+.. _link1: http://jgarrigues.perso.centrale-marseille.fr
 
 |link1|_
 
 
 
-Internet Finite Element Resources
----------------------------------
-
-.. |link2| replace:: http://homepage.usask.ca/~ijm451/finite/fe_resources
-.. _link2: http://homepage.usask.ca/~ijm451/finite/fe_resources
-
-|link2|_
-
-
 MUMPS: a MUltifrontal Massively Parallel sparse direct Solver
 -------------------------------------------------------------
 
-.. |link3| replace:: http://graal.ens-lyon.fr/MUMPS/
-.. _link3: http://graal.ens-lyon.fr/MUMPS/
+.. |link3| replace:: https://mumps-solver.org
+.. _link3: https://mumps-solver.org
 
-.. |link4| replace:: http://mumps.enseeiht.fr/
-.. _link4: http://mumps.enseeiht.fr/
 
-|link3|_ or |link4|_
+|link3|_
 
 
 SuperLu: Sparse Gaussian Elimination on High Performance Computers
 ------------------------------------------------------------------
 
-.. |link5| replace:: http://crd.lbl.gov/~xiaoye/SuperLU/
-.. _link5: http://crd.lbl.gov/~xiaoye/SuperLU/
-
-.. |link6| replace:: http://www.cs.berkeley.edu/~demmel/SuperLU.html
-.. _link6: http://www.cs.berkeley.edu/~demmel/SuperLU.html
+.. |link5| replace:: https://portal.nersc.gov/project/sparse/superlu/
+.. _link5: https://portal.nersc.gov/project/sparse/superlu/
 
 
-|link5|_ or |link6|_
+
+|link5|_
 
 
 Some project using GetFEM and/or Gmm++
 --------------------------------------
 
 .. |link7| replace:: an open source model for glaciers
-.. _link7: http://icetools.sourceforge.net
+.. _link7: https://sourceforge.net/projects/icetools/
 
 * IceTools: |link7|_.
 
 .. |link7b| replace:: A Problem Solving Environment for Electochemistry
-.. _link7b: http://www.echem.uni-tuebingen.de/~bs/echem/software/EChem++/echem++.shtml
+.. _link7b: https://www.echem.uni-tuebingen.de/index.html/echem++.html
 
 
 * EChem++: |link7b|_.
 
 
 .. |link7c| replace:: a software for the Simulation of Non-invasive Brain Stimulation
-.. _link7c: http://simnibs.de/
+.. _link7c: https://simnibs.github.io/simnibs/
 
 * SimNIBS: |link7c|_.
 
@@ -77,8 +64,8 @@ Some project using GetFEM and/or Gmm++
 Examples of publications based on GetFEM
 ----------------------------------------
 
-.. |link8| replace:: www3.interscience.wiley.com
-.. _link8: http://www3.interscience.wiley.com/journal/122440964/abstract
+.. |link8| replace:: doi.org
+.. _link8: https://doi.org/10.1002/nme.2636
 
 * Andreykiv A. and Rixen D.J., Numerical modelling of electromechanical coupling using fictitious domain and level set methods. Int. J. Numer. Meth. Engng 2009. |link8|_.
 
@@ -97,8 +84,8 @@ Examples of publications based on GetFEM
 
 * Poulios K., Renard Y. An unconstrained integral approximation of large sliding frictional contact between deformable solids. Computers and Structures, 153:75--90, 2015. |link8_3|_.
 
-.. |link8_5| replace:: orbit.dtu.dk
-.. _link8_5: http://orbit.dtu.dk/ws/files/125153379/Postprint_Homogenization_of_long_fiber_reinforced_composites_including_fiber_bending_effects.pdf
+.. |link8_5| replace:: doi.org
+.. _link8_5: https://doi.org/10.1016/j.jmps.2016.04.010
 
 * Poulios K., Niordson C.F., Homogenization of long fiber reinforced composites including fiber bending effects, Journal of the Mechanics and Physics of Solids, 94, 433-452, 2016. |link8_5|_.
 
@@ -117,11 +104,3 @@ Examples of publications based on GetFEM
 
 * Windhoff M., Opitz A., and Thielscher A., Electric Field Calculations in Brain Stimulation Based on Finite Elements: An Optimized Processing Pipeline for the Generation and Usage of Accurate Individual Head Models. Human Brain Mapping, 34(4), 923-35, 2013. DOI: 10.1002/hbm.21479. |link12|_.
 
-
-An evaluation of Gmm++ performance
-----------------------------------
-
-.. |linkalpha| replace:: Benchmark of C++ Libraries for Sparse Matrix Computation
-.. _linkalpha: http://grh.mur.at/misc/sparselib_benchmark
-
-|linkalpha|_.

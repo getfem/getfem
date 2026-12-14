@@ -273,8 +273,7 @@ for nit in range(steps+1):
       md.set_variable('wB', md.variable('uB'))
 
    starttime = time.process_time()
-   md.solve('noisy', 'max_iter', 40, 'max_res', 1e-8, #)[0]
-            'lsearch', 'simplest', 'alpha max ratio', 1.5, 'alpha min', 0.2, 'alpha mult', 0.6)[0]
+   md.solve('noisy', 'max_iter', 40, 'rtol', 1e-8)[0]
    print('solution time for iteration %i is %f sec' % (nit, time.process_time()-starttime))
 
    U_R = md.variable('uR')

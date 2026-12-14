@@ -224,8 +224,32 @@ namespace getfem {
 
 
   /* ***************************************************************** */
+  /*     History of a Newton solve                                     */
+  /* ***************************************************************** */
+
+  /** A step of a Newton solve, as recorded in its history. */
+  struct newton_step {
+    enum method_type { NEWTON, STEP_CONTROL, FULL_NEWTON, NLEQ_ERR, NLEQ_RES };
+    method_type method;
+    scalar_type residual;        ///< |R| (2-norm) after the step
+    scalar_type scaled_residual; ///< |R|_D after the step (scaled solver; else -1)
+    scalar_type increment;       ///< |dx| (2-norm), the Newton direction
+    scalar_type step;            ///< the fraction of dx taken (line search, damping)
+    scalar_type load;            ///< the load factor (step control; else 1)
+    size_type evaluations;       ///< evaluations of the residual in the step
+    size_type linear_solves;     ///< linear solves in the step
+  };
+  typedef std::vector<newton_step> newton_history;
+
+  /* ***************************************************************** */
   /*     Newton Line search definition                                 */
   /* ***************************************************************** */
+
+  /** A residual (or its scalar product with the direction) not finite
+      (a state out of the domain of the model) taken as the largest value:
+      rejected by the line searches, which then reduce the step. */
+  template <typename T> inline T finite_or_max(T r)
+  { return std::isfinite(r) ? r : std::numeric_limits<T>::max(); }
 
   struct abstract_newton_line_search {
     double conv_alpha, conv_r;
@@ -270,16 +294,18 @@ namespace getfem {
     }
     virtual double next_try(void) {
       ++it;
-      if (it == 1) return double(1);
+      if (it == 1) return conv_alpha = double(1);
       GMM_ASSERT1(R1_ != 0.0, "You have to specify R1");
       double a = R0_ / R1_;
-      return (a < 0) ? (a*0.5 + sqrt(a*a*0.25-a)) : a*0.5;
+      // (the step tried is the one taken when the search stops)
+      return conv_alpha = (a < 0) ? (a*0.5 + sqrt(a*a*0.25-a)) : a*0.5;
     }
     virtual bool is_converged(double r, double R1 = 0.0) {
       conv_r = r;
       R1_ = R1; return ((gmm::abs(R1_) < gmm::abs(R0_*0.5)) || it >= itmax);
     }
-    quadratic_newton_line_search(size_t imax = size_t(-1))  { itmax = imax; }
+    // (a finite number of tries: the test above may never pass)
+    quadratic_newton_line_search(size_t imax = 10)  { itmax = imax; }
   };
 
 
@@ -351,7 +377,9 @@ namespace getfem {
     virtual double next_try(void)
     { conv_alpha = alpha; alpha *= alpha_mult; ++it; return conv_alpha; }
     virtual bool is_converged(double r, double = 0.0) {
-      if (glob_it == 0 || (r < first_res / double(2))
+      // (the first Newton step taken whole, unless out of the domain)
+      if ((glob_it == 0 && r < std::numeric_limits<double>::max())
+          || (r < first_res / double(2))
           || (conv_alpha <= alpha_min && r < first_res * alpha_max_augment)
           || it >= itmax)
         { conv_r = r; return true; }
@@ -419,7 +447,8 @@ namespace getfem {
   /*********************************************************************/
 
   template <typename PB>
-  void Newton_with_step_control(PB &pb, gmm::iteration &iter)
+  void Newton_with_step_control(PB &pb, gmm::iteration &iter,
+                                newton_history *history = nullptr)
   {
     typedef typename gmm::linalg_traits<typename PB::VECTOR>::value_type T;
     typedef typename gmm::number_traits<T>::magnitude_type R;
@@ -456,7 +485,9 @@ namespace getfem {
         gmm::iteration iter_linsolv = iter_linsolv0;
 
         int is_singular = 1;
+        size_type solves = 0, evaluations = 1;
         while (is_singular) { // Linear system solve
+          ++solves;
           gmm::clear(dr);
           pb.add_to_residual(b0, alpha-R(1)); // canceled at next compute_residual
           iter_linsolv.init();
@@ -487,21 +518,29 @@ namespace getfem {
 
         gmm::add(dr, pb.state_vector());
         pb.compute_residual(); // cancels add_to_residual
-        R res = gmm::vect_dist1(pb.residual(), gmm::scaled(b0, R(1)-alpha));
-        R dec = R(1)/R(2), coeff2 = coeff * R(1.5);
+        R res = finite_or_max(gmm::vect_dist1(pb.residual(),
+                                              gmm::scaled(b0, R(1)-alpha)));
+        R dec = R(1)/R(2), coeff2 = coeff * R(1.5), taken(1);
 
         while (dec > R(1E-5) && res >= res0 * coeff) {
           gmm::add(gmm::scaled(dr, -dec), pb.state_vector());
-          pb.compute_residual();
-          R res2 = gmm::vect_dist1(pb.residual(), gmm::scaled(b0, R(1)-alpha));
+          pb.compute_residual(); ++evaluations; taken -= dec;
+          R res2 = finite_or_max(gmm::vect_dist1(pb.residual(),
+                                                 gmm::scaled(b0, R(1)-alpha)));
           if (res2 < res*R(0.95) || res2 >= res0 * coeff2) {
             dec /= R(2); res = res2; coeff2 *= R(1.5);
           } else {
             gmm::add(gmm::scaled(dr, dec), pb.state_vector());
+            taken += dec; // (the residual is not evaluated again)
             break;
           }
         }
         dec *= R(2);
+        if (history)
+          history->push_back({newton_step::STEP_CONTROL,
+                              gmm::vect_dist2(pb.residual(), gmm::scaled(b0, R(1)-alpha)),
+                              -1., gmm::vect_norm2(dr), taken, alpha,
+                              evaluations, solves});
 
         nit++;
         coeff = std::max(R(1.05), coeff*R(0.93));
@@ -549,10 +588,12 @@ namespace getfem {
 
   /* ***************************************************************** */
   /*     Classical Newton(-Raphson) algorithm.                         */
+  /*     (with a history: PB::line_search_evaluations() needed)        */
   /* ***************************************************************** */
 
   template <typename PB>
-  void classical_Newton(PB &pb, gmm::iteration &iter)
+  void classical_Newton(PB &pb, gmm::iteration &iter,
+                        newton_history *history = nullptr)
   {
     typedef typename gmm::linalg_traits<typename PB::VECTOR>::value_type T;
     typedef typename gmm::number_traits<T>::magnitude_type R;
@@ -572,7 +613,9 @@ namespace getfem {
       gmm::iteration iter_linsolv = iter_linsolv0;
 
       int is_singular = 1;
+      size_type solves = 0;
       while (is_singular) {
+        ++solves;
         gmm::clear(dr);
         iter_linsolv.init();
         if (iter.get_noisy() > 1)
@@ -603,6 +646,10 @@ namespace getfem {
       R alpha = pb.line_search(dr, iter); //it is assumed that the linesearch
                                           //executes a pb.compute_residual();
       if (iter.get_noisy()) cout << "alpha = " << std::setw(6) << alpha << " ";
+      if (history)
+        history->push_back({newton_step::NEWTON, gmm::vect_norm2(pb.residual()),
+                            -1., gmm::vect_norm2(dr), alpha, 1.,
+                            pb.line_search_evaluations(), solves});
       ++iter;
       crit = std::min(pb.residual_norm() / approx_eln,
                       gmm::vect_norm1(dr) / std::max(1E-25, pb.state_norm()));
@@ -754,15 +801,25 @@ namespace getfem {
   disabled variables are the considered as data) for instance to
   replace the global Newton strategy with a fixed point one.
 
+  With a line search `ls`, Newton's method with this line search (with
+  step control for newton_search_with_step_control). Without, for a real
+  nonlinear model, scaled_newton_solve (full Newton steps with a watchdog,
+  then NLEQ-ERR and NLEQ-RES) with the resmax of `iter` as relative
+  tolerance rtol, at most its maxiter linear solves; `iter` then gets the
+  number of linear solves. A complex model: Newton's method with step
+  control.
+
   @ingroup bricks
   */
   void standard_solve(model &md, gmm::iteration &iter,
                       rmodel_plsolver_type lsolver,
-                      abstract_newton_line_search &ls);
+                      abstract_newton_line_search &ls,
+                      newton_history *history = nullptr);
 
   void standard_solve(model &md, gmm::iteration &iter,
                       cmodel_plsolver_type lsolver,
-                      abstract_newton_line_search &ls);
+                      abstract_newton_line_search &ls,
+                      newton_history *history = nullptr);
 
   void standard_solve(model &md, gmm::iteration &iter,
                       rmodel_plsolver_type lsolver);
@@ -771,6 +828,49 @@ namespace getfem {
                       cmodel_plsolver_type lsolver);
 
   void standard_solve(model &md, gmm::iteration &iter);
+
+
+  /** Options of scaled_newton_solve. */
+  struct scaled_newton_options {
+    enum method_type { NEWTON, NLEQ_ERR, NLEQ_RES };
+    /** The methods tried in turn, each one from the initial values. */
+    std::vector<method_type> methods = {NEWTON, NLEQ_ERR, NLEQ_RES};
+    size_type max_iter = 1000; ///< cap on the linear solves of all the methods
+    scalar_type rtol = 1e-8;   ///< relative test |R|_D <= rtol |R_0|_D
+    scalar_type atol = 0;      ///< or absolute test |R| <= atol (0: none)
+    int noisy = 0;
+  };
+
+  /** Report of scaled_newton_solve. */
+  struct scaled_newton_report {
+    bool converged = false;
+    size_type iterations = 0; ///< number of linear solves (all the methods)
+    std::string method;       ///< the method that converged
+    std::string message;      ///< why the solve did not converge
+    std::string hint;         ///< a remark on a converged solve
+    scalar_type scale = 0;    ///< |R_0|_D, the scaled residual at the start
+    /** |R| and |R|_D at each evaluation of the residual. */
+    std::vector<scalar_type> residuals, scaled_residuals;
+    newton_history history;   ///< the accepted steps of all the methods
+  };
+
+  /** Newton's method with a residual norm scaled by the diagonal of the
+      tangent matrix (after GetFEM-rs). The norm
+      |R|_D^2 = sum_i R_i^2 / |D_ii|, D the diagonal of the tangent matrix
+      at the start (a Schur estimate for the rows without diagonal: the
+      multipliers), does not depend on the units of the variables. The
+      convergence test is relative, |R|_D <= rtol |R_0|_D, or absolute,
+      |R| <= atol; a residual at the rounding level of the terms also
+      converges. The methods are tried in turn: full Newton steps, then
+      the damped Newton methods NLEQ-ERR and NLEQ-RES of P. Deuflhard
+      (Newton Methods for Nonlinear Problems, Springer, 2004). For real
+      models; a linear model is solved by one linear solve.
+
+      @ingroup bricks
+  */
+  scaled_newton_report
+  scaled_newton_solve(model &md, rmodel_plsolver_type lsolver,
+                      const scaled_newton_options &opt = scaled_newton_options());
 
 }  /* end of namespace getfem.                                             */
 

@@ -211,12 +211,15 @@ Solver of a model
    * - Type
      - ``type``
      - one of ``auto`` (automatic (linear or Newton)), ``linear``, ``newton`` (Newton)
-   * - Maximum iterations
+   * - Maximum linear solves
      - ``max_iter``
-     - integer
-   * - Residual tolerance
+     - integer. Newton's method: the cap on its linear solves (default 100)
+   * - Relative tolerance
+     - ``rtol``
+     - number or expression of parameters. Newton's method converges when its residual, scaled by the diagonal of the tangent matrix (independent of the units), is reduced by this factor (default 1e-8), or is at the rounding level
+   * - Absolute tolerance
      - ``max_res``
-     - number or expression of parameters
+     - number or expression of parameters. or when the norm of the residual is below this value (none by default)
    * - Linear solver
      - ``linear_solver``
      - one of ``auto`` (automatic (GetFEM's choice)), ``mumps`` (MUMPS (direct, parallel; SuperLU if not available)), ``superlu`` (SuperLU (direct)), ``dense_lu`` (dense LU (direct, small systems only)), ``cg/ildlt`` (conjugate gradient, ILDLT preconditioner (iterative; symmetric positive definite)), ``gmres/ilu`` (GMRES, ILU preconditioner (iterative)), ``gmres/ilut`` (GMRES, ILUT preconditioner (iterative)), ``gmres/ilutp`` (GMRES, ILUTP preconditioner (iterative)). The solver of the linear systems (at each Newton iteration): automatic, GetFEM chooses (direct up to a size, then iterative); a direct one (MUMPS, SuperLU, dense LU) or an iterative one, with an incomplete factorization: CG for a symmetric positive definite system only (no multiplier, and a Dirichlet condition by simplification makes the system non symmetric), GMRES otherwise
@@ -446,10 +449,16 @@ Transient global solver
      - number or GWFL expression
    * - Save every (steps)
      - ``save.every``
-     - integer
+     - integer. The fields (a VTU file each) and the scalar results every n steps
+   * - Curves every (steps)
+     - ``save.series``
+     - integer. The scalar results in time (outputs, extrema, forces...: the curves) every n steps, more often than the fields; empty: with them
    * - Coupling at each step
      - ``coupling``
      - one of ``sequence`` (the models in turn), ``staggered`` (staggered iterations)
+   * - Substeps (max halvings)
+     - ``substeps``
+     - integer. A time step whose Newton iterations do not converge (a load step too large) is solved again in substeps: halved at each failure, up to this number of times (default 6; 0: none), doubled again after two successes; the results still at the time steps. BDF2 as implicit Euler in the substeps; not with an explicit scheme
    * - Scheme of T (heat)
      - ``schemes.heat/T.type``
      - one of ``stationary`` (stationary (no time derivative: quasi-static)), ``theta`` (theta-method (1: implicit Euler, 0.5: Crank-Nicolson)), ``bdf2`` (BDF2 (second order; its first step: implicit Euler, or Crank-Nicolson)), ``rk2`` (explicit Runge-Kutta 2 (Heun)), ``rk4`` (explicit Runge-Kutta 4 (classical)). The time scheme of the variable: stationary (no time derivative, the equation solved at each time), or a scheme of the order of its time derivative (theta-method, BDF2; explicit: RK2, RK4)

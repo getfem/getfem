@@ -83,7 +83,7 @@ def test_free_thermal_expansion():
 def test_monolithic_and_sequence_agree():
     """The thermo-elastic plate of the example (two models, a sequence) and
     the same problem in one model give the same displacement."""
-    two = M.load(EXAMPLES / "thermoelastic_plate.json")
+    two = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     one = copy.deepcopy(two)
     thermal, mech = one["models"]
     mech.pop("imports")
@@ -105,7 +105,7 @@ def test_staggered_two_way_coupling():
     """A conductivity that depends on the dilatation (two-way coupling): the
     staggered iterations between two models converge to the solution of the
     monolithic, nonlinear model (Newton)."""
-    two = M.load(EXAMPLES / "thermoelastic_plate.json")
+    two = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     thermal, mech = two["models"]
     thermal["imports"] = [{"name": "u", "model": "mechanical", "variable": "u"}]
     thermal["modules"][0]["properties"]["k"] = [{"selection": "all", "value": "237*(1 + 2000*Div_u)"}]
@@ -172,10 +172,18 @@ def test_nonlinear_user_term():
     r = run(m)["models"]["heat"]
     assert r["iterations"] >= 2 and "relative_residual" not in r
     assert math.sqrt(r["quantities"]["err2"]) < 1e-4
+    # the history of the solve (a GetFEM with it): a step a linear solve (full Newton)
+    h = r.get("newton")
+    if h is not None:
+        assert len(h["method"]) == r["iterations"] and set(h["method"]) == {2}
+        assert h["scaled_residual"][-1] < 1e-8 * h["scaled_residual"][0]
+        assert runner.newton_summary(h).startswith(f"{r['iterations']} steps (full Newton {r['iterations']})")
+    two = {"method": [2, 2, 3], "residual": [1, 0.5, 1e-9], "scaled_residual": [-1, -1, -1]}
+    assert runner.newton_summary(two) == "3 steps (full Newton 2, then NLEQ-ERR 1), residual 1.0e+00 to 1.0e-09"
 
 
 def test_coupling_validation():
-    two = M.load(EXAMPLES / "thermoelastic_plate.json")
+    two = M.load(EXAMPLES / "thermoelastic_plate.gflab")
     assert M.validate(two) == []
 
     def errs(mutate):

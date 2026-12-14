@@ -106,6 +106,7 @@ class Ctx:
     timed: list = field(default_factory=list)    # data depending on t: (name, mf, GWFL expression)
     dirichlet: dict = field(default_factory=dict)  # variable -> its Dirichlet conditions by simplification:
                                                    # [(region, data name or None: zero)]
+    guesses: dict = field(default_factory=dict)    # variable -> its initial value if not given (k-epsilon)
 
     @property
     def explicit(self) -> dict:
@@ -514,6 +515,225 @@ def _currents_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
             "mf_Q", "Q_joule", "'joule_heat'"]
 
 
+MU0 = 1.25663706212e-6     # the permeability of vacuum (H/m, CODATA 2018)
+ROT = "[0, 1; -1, 0]"      # curl(a e_z) = ROT grad a
+
+
+def _magneto_first(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """Before the properties: mu_r may depend on |B|."""
+    u, md = mod["variable"], c.py
+    w(f"{md}.add_initialized_data('mu_0', [{MU0!r}])  # the permeability of vacuum (H/m)")
+    w(f"{md}.add_macro('B_field', '{ROT}*Grad_{u}')  # B = curl({u} e_z) = (d{u}/dy, -d{u}/dx)")
+    w(f"{md}.add_macro('B_norm', 'sqrt(Norm_sqr(B_field) + 1e-24)')  # |B| (derivable at 0)")
+
+
+def _magneto_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    md = c.py
+    w(f"{md}.add_macro('H_field', '(B_field - B_r)/(mu_0*mu_r)')  # the magnetic field")
+    w(f"{md}.add_macro('T_maxwell', '((B_field@B_field) - 0.5*Norm_sqr(B_field)*Id(meshdim))/mu_0')"
+      "  # the Maxwell stress (in the air)")
+
+
+def _magneto_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    u, md = mod["variable"], c.py
+    w(f"# curl H = J_z: -div((grad {u} - B_r^perp)/mu_r) = mu_0 J_z (divided by 1/mu_0: a matrix of order 1)")
+    _term(c, w, f"(Grad_{u}/mu_r).Grad_Test_{u}")
+    if not _is_zero(mod["properties"].get("B_r", [])):
+        w("# the permanent magnets, H = (B - B_r)/(mu_0 mu_r)")
+        _source(c, w, f"(B_r/mu_r).({ROT}*Grad_Test_{u})")
+    for src in mod["sources"]:
+        _source(c, w, f"mu_0*{gwfl(src['value'])}*Test_{u}", c.rg(src["selection"]))
+    for j, bc in enumerate(mod["conditions"], start=1):
+        rg = c.rg(bc["selection"])
+        w("")
+        if bc["type"] == "potential":
+            data = f"{u}_D{i}_{j}"
+            w(f"# Imposed potential on {bc['selection']}")
+            c.fem_data(w, data, c.mfs[u], gwfl(bc["value"]))
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg}, {data!r})")
+            c.dirichlet.setdefault(u, []).append((rg, data))
+        elif bc["type"] == "flux_line":
+            w(f"# Flux line on {bc['selection']}: {u} = 0 (B tangent)")
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg})")
+            c.dirichlet.setdefault(u, []).append((rg, None))
+        elif bc["type"] == "surface_current":
+            w(f"# Surface current on {bc['selection']}: -n x H = K_z (no field outside)")
+            _source(c, w, f"mu_0*{gwfl(bc['value'])}*Test_{u}", rg)
+
+
+def _magneto_parts(mod: dict) -> list[str]:
+    """The domain selections of the properties, the sources and the conditions
+    on domains of a module (but all)."""
+    on_domains = M.spec_of(mod).get("domain_conditions", ())
+    sels = [pc["selection"] for pcs in mod["properties"].values() for pc in pcs]
+    sels += [src["selection"] for src in mod["sources"]]
+    sels += [bc["selection"] for bc in mod["conditions"] if bc["type"] in on_domains]
+    return [s for k, s in enumerate(sels) if s != M.ALL and s not in sels[:k]]
+
+
+def _maxwell_forces(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The force and the torque on each part (_magneto_parts), from the
+    macro T_maxwell."""
+    u, md, mf = mod["variable"], c.py, c.mfs[mod["variable"]]
+    parts = _magneto_parts(mod)
+    if not parts:
+        return
+    phi, rg = f"{u}__phi", f"RG_{ident(c.mesh)}[sel]"
+    w("# The force and the torque (about the origin) on each part, by the Maxwell stress of the air on")
+    w("# the layer of elements around it: F = -int T_maxwell grad phi, phi 1 on the nodes of the part")
+    w("# and 0 elsewhere (the part surrounded by air)")
+    w("try:      # (in time: added at the first saved time)")
+    w(f"    {md}.variable({phi!r})")
+    w("except RuntimeError:")
+    w(f"    {md}.add_initialized_fem_data({phi!r}, {mf}, np.zeros({mf}.nbdof()))")
+    w("R['forces'], R['torques'] = {}, {}")
+    w(f"for sel in {parts!r}:")
+    w(f"    phi = np.zeros({mf}.nbdof())")
+    w(f"    phi[{mf}.basic_dof_on_region({rg})] = 1.0")
+    w(f"    {md}.set_variable({phi!r}, phi)")
+    w(f"    R['forces'][sel] = [-float(gf.asm_generic({c.mim}, 0, f'(T_maxwell*Grad_{phi})({{k}})', -1, "
+      f"{md})) for k in (1, 2)]")
+    w(f"    R['torques'][sel] = -float(gf.asm_generic({c.mim}, 0, 'X(1)*(T_maxwell*Grad_{phi})(2) "
+      f"- X(2)*(T_maxwell*Grad_{phi})(1)', -1, {md}))")
+
+
+def _magneto_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    u, md = mod["variable"], c.py
+    w(f"R['min_{u}'] = float({md}.variable({u!r}).min())")
+    w(f"R['max_{u}'] = float({md}.variable({u!r}).max())")
+    w(f"R['magnetic_energy'] = float(gf.asm_generic({c.mim}, 0, '0.5*H_field.B_field', -1, {md}))")
+    rg = f"RG_{ident(c.mesh)}[sel]"
+    coils = list(dict.fromkeys(src["selection"] for src in mod["sources"]))
+    if coils:
+        w(f"R['mean_{u}'] = {{}}  # the mean of {u} on each source domain (the flux between two of them)")
+        w(f"for sel in {coils!r}:")
+        w(f"    R['mean_{u}'][sel] = float(gf.asm_generic({c.mim}, 0, '{u}', {rg}, {md}) / "
+          f"gf.asm_generic({c.mim}, 0, '1', {rg}, {md}))")
+    _maxwell_forces(c, mod, w)
+    deg = max(int(c.var(u).get("degree", 1)) - 1, 0)
+    w(f"mf_B = gf.MeshFem({c.m}, {c.m}.dim())")
+    w(f"mf_B.set_classical_discontinuous_fem({deg})")
+    w(f"B_field = {md}.interpolation('B_field', mf_B)")
+    w(f"H_field = {md}.interpolation('H_field', mf_B)")
+    return ["mf_B", "B_field", "'magnetic_flux_density'", "mf_B", "H_field", "'magnetic_field'"]
+
+
+def _eddy_first(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """Before the properties: mu_r may depend on |B|."""
+    ur, ui, md = mod["variable"], mod["imaginary"], c.py
+    w(f"{md}.add_initialized_data('mu_0', [{MU0!r}])  # the permeability of vacuum (H/m)")
+    w(f"{md}.add_macro('B_re', '{ROT}*Grad_{ur}')  # B = curl(A e_z): its real and imaginary parts")
+    w(f"{md}.add_macro('B_im', '{ROT}*Grad_{ui}')")
+    w(f"{md}.add_macro('B_norm', 'sqrt(Norm_sqr(B_re) + Norm_sqr(B_im) + 1e-24)')  # |B| (its amplitude)")
+
+
+def _eddy_conductors(mod: dict) -> list[tuple[int, dict]]:
+    return [(j, bc) for j, bc in enumerate(mod["conditions"], start=1) if bc["type"] == "conductor"]
+
+
+def _eddy_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    ur, ui, md = mod["variable"], mod["imaginary"], c.py
+    w(f"{md}.add_macro('omega', '2*pi*({gwfl(mod['frequency'])})')  # the angular frequency (rad/s)")
+    e_re, e_im = [f"omega*{ui}"], [f"-omega*{ur}"]
+    conductors = _eddy_conductors(mod)
+    if conductors:
+        mf = f"mf_chi_{ident(c.md['name'])}"
+        w("# The conductors: U, their voltage per unit length (real and imaginary parts), chi, their indicator")
+        w(f"{mf} = gf.MeshFem({c.m}, 1)")
+        w(f"{mf}.set_classical_discontinuous_fem(0)")
+        for j, bc in conductors:
+            U, chi = f"{ur}_U{j}", f"{ur}_chi{j}"
+            w(f"chi = np.zeros({mf}.nbdof())")
+            w(f"chi[{mf}.basic_dof_on_region({c.rg(bc['selection'])})] = 1.0")
+            w(f"{md}.add_initialized_fem_data({chi!r}, {mf}, chi)")
+            w(f"{md}.add_variable({U!r}, 2)")
+            e_re.append(f"{U}(1)*{chi}")
+            e_im.append(f"{U}(2)*{chi}")
+    w(f"{md}.add_macro('E_re', '{' + '.join(e_re)}')  # E = -i omega A + U (V/m)")
+    w(f"{md}.add_macro('E_im', '{' + '.join(e_im)}')")
+    w(f"{md}.add_macro('Q_joule', '0.5*sigma_e*(sqr(E_re) + sqr(E_im))')  # the mean Joule heat (W/m3)")
+    w(f"{md}.add_macro('T_maxwell', '((B_re@B_re) + (B_im@B_im) - 0.5*(Norm_sqr(B_re) + Norm_sqr(B_im))"
+      "*Id(meshdim))/(2*mu_0)')  # the mean Maxwell stress (in the air)")
+
+
+def _eddy_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    ur, ui, md = mod["variable"], mod["imaginary"], c.py
+    w("# -div(grad A/mu_r) = mu_0 (J_s + sigma_e E), E = -i omega A + U, A = Ar + i Ai: its real and")
+    w("# imaginary parts (multiplied by mu_0: a matrix of order 1)")
+    _term(c, w, f"(Grad_{ur}/mu_r).Grad_Test_{ur} - mu_0*sigma_e*E_re*Test_{ur}")
+    _term(c, w, f"(Grad_{ui}/mu_r).Grad_Test_{ui} - mu_0*sigma_e*E_im*Test_{ui}")
+    for src in mod["sources"]:
+        rg = c.rg(src["selection"])
+        if _is_zero([{"value": src.get("phase", 0.0)}]):
+            _source(c, w, f"mu_0*{gwfl(src['value'])}*Test_{ur}", rg)
+        else:                            # J_z e^(i phase)
+            phase = f"({gwfl(src['phase'])})*pi/180"
+            _source(c, w, f"mu_0*{gwfl(src['value'])}*(cos({phase})*Test_{ur} + sin({phase})*Test_{ui})", rg)
+    if mod.get("joule_heating") == "heat_conduction" and _heat_of(c) is not None:
+        w("# the mean Joule heat, a source of the heat conduction")
+        _source(c, w, f"Q_joule*Test_{_heat_of(c)['variable']}")
+    for j, bc in enumerate(mod["conditions"], start=1):
+        rg = c.rg(bc["selection"])
+        w("")
+        if bc["type"] in ("potential", "flux_line"):
+            w(f"# {'Imposed potential' if bc['type'] == 'potential' else 'Flux line'} on {bc['selection']}: "
+              f"{ur} = {gwfl(bc.get('value', 0))}, {ui} = 0")
+            data = None
+            if bc["type"] == "potential":
+                data = f"{ur}_D{i}_{j}"
+                c.fem_data(w, data, c.mfs[ur], gwfl(bc["value"]))
+            w(f"{md}.add_Dirichlet_condition_with_simplification({ur!r}, {rg}{', ' + repr(data) if data else ''})")
+            w(f"{md}.add_Dirichlet_condition_with_simplification({ui!r}, {rg})")
+            c.dirichlet.setdefault(ur, []).append((rg, data))
+            c.dirichlet.setdefault(ui, []).append((rg, None))
+        elif bc["type"] == "surface_current":
+            w(f"# Surface current on {bc['selection']}: -n x H = K_z (no field outside)")
+            _source(c, w, f"mu_0*{gwfl(bc['value'])}*Test_{ur}", rg)
+        elif bc["type"] == "conductor":
+            U, S = f"{ur}_U{j}", f"{ur}_S{j}"
+            w(f"# Conductor {bc['selection']}: its net current int sigma_e E = I e^(i phase)")
+            w(f"{md}.add_initialized_data({S!r}, [gf.asm_generic({c.mim}, 0, '1', {rg}, {md})])")
+            _term(c, w, f"mu_0*sigma_e*(E_re*Test_{U}(1) + E_im*Test_{U}(2))", rg)
+            phase = f"({gwfl(bc['phase'])})*pi/180"
+            _source(c, w, f"mu_0*({gwfl(bc['current'])})/{S}*(cos({phase})*Test_{U}(1) + sin({phase})*Test_{U}(2))",
+                    rg)
+
+
+def _eddy_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    ur, md = mod["variable"], c.py
+    for u in (ur, mod["imaginary"]):
+        w(f"R['min_{u}'] = float({md}.variable({u!r}).min())")
+        w(f"R['max_{u}'] = float({md}.variable({u!r}).max())")
+    w(f"R['joule_power'] = float(gf.asm_generic({c.mim}, 0, 'Q_joule', -1, {md}))  # (W/m)")
+    conductors = _eddy_conductors(mod)
+    if conductors:
+        w("# Each conductor: its voltage per unit length U, its losses; with a current, its impedance U/I")
+        w("R['conductors'] = {}")
+        for j, bc in conductors:
+            rg = c.rg(bc["selection"])
+            w(f"U = {md}.variable('{ur}_U{j}')")
+            w(f"I = complex(*(gf.asm_generic({c.mim}, 0, f'sigma_e*E_{{p}}', {rg}, {md}) for p in ('re', 'im')))")
+            w(f"cond = {{'U': [float(U[0]), float(U[1])], "
+              f"'losses': float(gf.asm_generic({c.mim}, 0, 'Q_joule', {rg}, {md}))}}")
+            w("if abs(I) > 0:")
+            w(f"    Z = complex(U[0], U[1]) / I")
+            w(f"    omega = gf.asm_generic({c.mim}, 0, 'omega', {rg}, {md}) / {md}.variable('{ur}_S{j}')[0]")
+            w("    cond.update(resistance=Z.real, inductance=Z.imag / omega)")
+            w(f"R['conductors'][{bc['selection']!r}] = cond")
+    _maxwell_forces(c, mod, w)
+    deg = max(int(c.var(ur).get("degree", 1)) - 1, 0)
+    w(f"mf_B = gf.MeshFem({c.m}, {c.m}.dim())")
+    w(f"mf_B.set_classical_discontinuous_fem({deg})")
+    w(f"mf_Q = gf.MeshFem({c.m}, 1)")
+    w(f"mf_Q.set_classical_discontinuous_fem({deg})")
+    out = []
+    for name, (expr, kind) in M.MODULE_SPECS["eddy_currents"]["exports"].items():
+        mf = "mf_B" if kind == M.VECTOR else "mf_Q"
+        w(f"{name} = {md}.interpolation({expr!r}, {mf})")
+        out += [mf, name, repr(name)]
+    return out
+
+
 def _expansion_of(c: Ctx, u: str) -> dict | None:
     return next((m for m in c.md["modules"] if m["type"] == "thermal_expansion"
                  and m["displacement"] == u), None)
@@ -600,6 +820,499 @@ def _elasticity_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
     w("R['max_von_mises'] = float(von_mises.max())")
     w(f"R['warp'] = {u!r}")
     return ["mf_vm", "von_mises", "'von_mises'"]
+
+
+def _flow_stab(c: Ctx, mod: dict) -> dict | None:
+    """The pieces of the SUPG/PSPG/grad-div stabilization (None: without):
+    h the size of the elements (over the degree of the velocity), the
+    weights of the residual for the tests of the velocity (SUPG) and of the
+    pressure (PSPG), the grad-div coefficient."""
+    if mod.get("stabilization", "none") == "none":
+        return None
+    u, p = mod["variable"], mod["pressure"]
+    k = int(c.var(u).get("degree", 1))
+    h = "element_size" if k == 1 else f"(element_size/{k})"
+    stokes = mod.get("convection") == "stokes"
+    return {"h": h, "k": k, "stokes": stokes, "timed": c.transient and M.in_time(c.model, c.md, mod),
+            "supg": None if stokes else (lambda v: f"rho*(Grad_{v}*{u})"),
+            "pspg": f"Grad_Test_{p}", "graddiv": f"sqr({h})/(4*meshdim*tau_flow)"}
+
+
+def _flow_heat(c: Ctx, mod: dict) -> dict | None:
+    """The heat conduction module convected by the flow (None: none)."""
+    if mod.get("heat", "none") == "none":
+        return None
+    return _heat_of(c)
+
+
+def _flow_forces_of(c: Ctx, mod: dict) -> list[tuple[str, str | None]]:
+    """The volume forces of a flow: (vector expression, region or None: the
+    whole domain), its sources and the buoyancy -rho beta (T - T_ref) g."""
+    out = [(gwfl_vec(src["value"], c.dim), c.rg(src["selection"])) for src in mod["sources"]]
+    heat = _flow_heat(c, mod)
+    if mod.get("heat") == "boussinesq" and heat is not None:
+        out.append((f"(-rho*beta*({heat['variable']} - ({gwfl(mod['T_ref'])})))*{gwfl_vec(mod['gravity'], c.dim)}",
+                    None))
+    return out
+
+
+def _turbulent(mod: dict) -> bool:
+    return mod.get("turbulence", "none") != "none"
+
+
+def _flow_declare(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    u, p, md = mod["variable"], mod["pressure"], c.py
+    w(f"{md}.add_macro('strain_rate', 'Sym(Grad_{u})')")
+    if _turbulent(mod):
+        _turbulence_declare(c, mod, w)
+    else:
+        w(f"{md}.add_macro('mu_eff', 'mu')")
+    w(f"{md}.add_macro('sigma_f', '-{p}*Id(meshdim) + 2*mu_eff*strain_rate')  # the stress of the fluid")
+    if c.dim == 3:
+        w(f"{md}.add_macro('vorticity', '[Grad_{u}(3,2)-Grad_{u}(2,3), Grad_{u}(1,3)-Grad_{u}(3,1), "
+          f"Grad_{u}(2,1)-Grad_{u}(1,2)]')  # curl {u}")
+    else:
+        w(f"{md}.add_macro('vorticity', 'Grad_{u}(2,1)-Grad_{u}(1,2)')  # curl {u} (along z)")
+    if any(bc["type"] == "slip" for bc in mod["conditions"]) and not _turbulent(mod):
+        w("# Slip conditions use Nitsche's method (GetFEM's penalty: 1/(gamma0*h))")
+        w(f"{md}.add_initialized_data('nitsche_gamma0_f', "
+          f"[1e-2 / np.max(np.abs({md}.interpolation('mu', {c.mf_data})))])")
+    st = _flow_stab(c, mod)
+    if st is None:
+        return
+    h, rates = st["h"], []
+    if st["timed"]:
+        rates.append("4/sqr(timestep)")
+    if not st["stokes"]:
+        rates.append(f"4*Norm_sqr({u})/sqr({h})")
+    w("# Stabilization: tau_flow = tau_M/rho, tau_M = ((2/dt)^2 + (2|u|/h)^2 + 9 (4 nu/h^2)^2)^(-1/2),")
+    w(f"# h the size of the element{'' if st['k'] == 1 else ' over the degree'}; res_flow the residual of the "
+      "momentum equation (f apart)")
+    if rates:
+        tau = f"1/sqrt(sqr(rho)*({' + '.join(rates)}) + 9*sqr(4*mu_eff/sqr({h})))"
+    else:
+        tau = f"sqr({h})/(12*mu_eff)"
+    w(f"{md}.add_macro('tau_flow', {tau!r})")
+    res = (["rho*Dot_" + u] if st["timed"] else []) + ([] if st["stokes"] else [f"rho*(Grad_{u}*{u})"]) \
+        + [f"Grad_{p}"]
+    if st["k"] >= 2:                         # (div 2 mu D(u), mu constant on the element)
+        res.append(f"-mu_eff*(Contract(Hess_{u}, 2, 3) + Contract(Hess_{u}, 1, 2))")
+    w(f"{md}.add_macro('res_flow', {' + '.join(res).replace('+ -', '- ')!r})")
+
+
+def _flow_setup(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> None:
+    u, p, md, dim = mod["variable"], mod["pressure"], c.py, c.dim
+    stokes = mod.get("convection") == "stokes"
+    w(f"# -div sigma_f{'' if stokes else f' + rho (grad {u}) {u}'} = f, div {u} = 0")
+    _term(c, w, f"2*mu_eff*strain_rate:Grad_Test_{u} - {p}*Div_Test_{u} - Div_{u}*Test_{p}")
+    if not stokes:
+        _term(c, w, f"rho*(Grad_{u}*{u}).Test_{u}")
+    forces = _flow_forces_of(c, mod)
+    if mod.get("heat") == "boussinesq":
+        w("# The buoyancy (Boussinesq): -rho beta (T - T_ref) g, a volume force (the pressure without the "
+          "hydrostatic part)")
+    for f, rg in forces:
+        _source(c, w, f"{f}.Test_{u}", rg)
+    st = _flow_stab(c, mod)
+    if st is not None:
+        # (- grad q: the continuity equation written -div u q, so that the system is symmetric)
+        weight = f"tau_flow*({st['supg'](f'Test_{u}') + ' ' if st['supg'] else ''}- {st['pspg']})"
+        w(f"# Stabilization: {'SUPG, ' if st['supg'] else ''}PSPG (the residual tested by tau (rho (grad v) u "
+          "- grad q)), grad-div")
+        _term(c, w, f"{weight}.res_flow")
+        for f, rg in forces:
+            _source(c, w, f"{weight}.{f}", rg)
+        _term(c, w, f"{st['graddiv']}*Div_{u}*Div_Test_{u}")
+    heat = _flow_heat(c, mod)
+    if heat is not None:
+        _flow_heat_setup(c, mod, heat, st, w)
+    if _turbulent(mod):
+        _turbulence_setup(c, mod, w)
+    for j, bc in enumerate(mod["conditions"], start=1):
+        rg = c.rg(bc["selection"])
+        w("")
+        if bc["type"] == "wall" and _turbulent(mod):
+            _wall_function(c, mod, bc, w)
+        elif bc["type"] == "wall":
+            w(f"# Wall on {bc['selection']}: {u} = 0 (no-slip)")
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg})")
+            c.dirichlet.setdefault(u, []).append((rg, None))
+        elif bc["type"] == "velocity":
+            data = f"{u}_D{i}_{j}"
+            w(f"# Imposed velocity on {bc['selection']}")
+            c.fem_data(w, data, c.mfs[u], gwfl_vec(bc["value"], dim))
+            w(f"{md}.add_Dirichlet_condition_with_simplification({u!r}, {rg}, {data!r})")
+            c.dirichlet.setdefault(u, []).append((rg, data))
+            if _turbulent(mod):
+                _turbulent_inlet(c, mod, i, j, bc, w)
+        elif bc["type"] == "slip":
+            w(f"# Slip on {bc['selection']}: {u}.n = 0, no tangential stress")
+            if _turbulent(mod):
+                _normal_nitsche(c, mod, rg, w)
+            else:
+                w(f"{md}.add_normal_Dirichlet_condition_with_Nitsche_method({c.mim}, {u!r}, 'sigma_f*Normal', "
+                  f"'nitsche_gamma0_f', {rg}, 1.0)")
+        elif bc["type"] == "pressure":
+            w(f"# Pressure on {bc['selection']}: mu grad {u} n - {p} n = -p0 n (an outlet, the developed flow "
+              "leaving freely)")
+            _term(c, w, f"-mu_eff*(Grad_{u}'*Normal).Test_{u}", rg)
+            _source(c, w, "-" + gwfl(bc["value"]) + "*(Normal.Test_" + u + ")", rg)
+        elif bc["type"] == "traction":
+            w(f"# Traction on {bc['selection']}: sigma_f.n = g")
+            _source(c, w, gwfl_vec(bc["value"], dim) + ".Test_" + u, rg)
+    if _closed(mod):
+        lam, mf = f"{p}__level", c.mfs[p]
+        w("")
+        w(f"# The velocity imposed on the whole boundary: {p} only defined up to a constant, set to zero at its")
+        w(f"# first node (a multiplier {lam}; a sparse constraint), its mean zero after the solve")
+        w(f"{md}.add_variable({lam!r}, 1)")
+        w(f"B = gf.Spmat('empty', 1, {mf}.nbdof())")
+        w("B[0, 0] = 1.0")
+        w(f"{md}.add_constraint_with_multipliers({p!r}, {lam!r}, B, [0.0])")
+
+
+def _flow_heat_setup(c: Ctx, mod: dict, heat: dict, st: dict | None, w: ScriptWriter) -> None:
+    """The heat conduction of the model convected: rho cp u.grad T; with
+    the stabilization, its SUPG term tau_heat (u.grad w) (its residual),
+    tau_heat = ((2/dt)^2 + (2|u|/h)^2 + 9 (4 kappa/h^2)^2)^(-1/2), kappa
+    = k/(rho cp), h the size of the element over the degree of T."""
+    u, T, md = mod["variable"], heat["variable"], c.py
+    w("")
+    w(f"# The heat convected by the flow: rho cp {u}.grad {T}")
+    _term(c, w, f"rho*cp*({u}.Grad_{T})*Test_{T}")
+    if _turbulent(mod):
+        w("# The turbulent conductivity cp mu_t/Pr_t")
+        _term(c, w, f"cp*mu_t/Pr_t*Grad_{T}.Grad_Test_{T}")
+    if st is None:
+        return
+    k = int(c.var(T).get("degree", 1))
+    h = "element_size" if k == 1 else f"(element_size/{k})"
+    aniso = heat.get("conductivity") == "anisotropic"
+    kappa = f"({'Trace(k)/meshdim' if aniso else 'k'}{' + cp*mu_t/Pr_t' if _turbulent(mod) else ''})/(rho*cp)"
+    timed = c.transient and M.in_time(c.model, c.md, heat)
+    rates = (["4/sqr(timestep)"] if timed else []) + [f"4*Norm_sqr({u})/sqr({h})"]
+    w(f"# SUPG of the heat: tau_heat ({u}.grad w) (residual), tau_heat = ((2/dt)^2 + (2|u|/h)^2 "
+      "+ 9 (4 kappa/h^2)^2)^(-1/2), kappa = k/(rho cp)")
+    tau = f"1/sqrt({' + '.join(rates)} + 9*sqr(4*{kappa}/sqr({h})))"
+    w(f"{md}.add_macro('tau_heat', {tau!r})")
+    res = [f"rho*cp*({('Dot_' + T + ' + ') if timed else ''}{u}.Grad_{T})"]
+    if k >= 2:
+        res.append(f"- Trace(k*Hess_{T})" if aniso else f"- k*Trace(Hess_{T})")
+    weight = f"tau_heat*({u}.Grad_Test_{T})"
+    _term(c, w, f"{weight}*({' '.join(res)})")
+    for src in heat["sources"]:
+        _source(c, w, f"{weight}*({gwfl(src['value'])})", c.rg(src["selection"]))
+
+
+def _sst(mod: dict) -> bool:
+    return mod.get("turbulence") == "k_omega_sst"
+
+
+def _turbulence_declare(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The turbulence model: its constants, k = exp(ln k), the turbulent
+    viscosity mu_t and the friction velocity of the wall functions u_tau =
+    C_mu^(1/4) k^(1/2) (C_mu = beta* for k-omega); the first values of ln k
+    and ln epsilon or ln omega (if not given): k = 3/2 (I U_ref)^2, epsilon
+    = C_mu^(3/4) k^(3/2)/l, omega = epsilon/(C_mu k) (the turbulence
+    intensity I, the reference velocity U_ref, the length scale l).
+    k-epsilon: mu_t = rho C_mu k^2/epsilon. k-omega SST: mu_t = rho a1 k/
+    max(a1 omega, S F2), the blending functions F1, F2 of the distance to
+    the walls (computed by a Poisson problem), the constants blended by F1."""
+    md, K, u = c.py, mod["log_k"], mod["variable"]
+    sst = _sst(mod)
+    w(f"# {'k-omega SST (Menter 2003)' if sst else 'k-epsilon (standard)'}: its constants; the wall functions "
+      "at y+ = yplus_w; Pr_t for the heat")
+    for name, value in {**M.WALL_FUNCTIONS, **(M.K_OMEGA_SST if sst else M.K_EPSILON)}.items():
+        w(f"{md}.add_initialized_data({name!r}, [{value!r}])")
+    c_mu = "beta_star" if sst else "C_mu"
+    w(f"{md}.add_macro('k_turb', 'exp({K})')")
+    if sst:
+        W = mod["log_omega"]
+        _wall_distance(c, mod, w)
+        w(f"{md}.add_macro('omega_turb', 'exp({W})')")
+        w(f"{md}.add_macro('eps_turb', 'beta_star*exp({K} + {W})')")
+        w(f"{md}.add_macro('S_rate', 'sqrt(2*Norm_sqr(strain_rate) + 1e-30)')  # S (regularized: derivable at rest)")
+        w("# The blending functions (CD_kw: the cross diffusion; F1 = 1 near the walls, 0 away)")
+        w(f"{md}.add_macro('CD_kw', 'max(2*rho*sigma_w2*exp({K})*(Grad_{K}.Grad_{W}), 1e-20)')")
+        arg = f"max(exp({K}/2)/(beta_star*exp({W})*wall_dist), 500*mu/(rho*sqr(wall_dist)*exp({W})))"
+        w(f"{md}.add_macro('F1_sst', 'tanh(pow(min({arg}, 4*rho*sigma_w2*exp({K})/(CD_kw*sqr(wall_dist))), 4))')")
+        w(f"{md}.add_macro('F2_sst', 'tanh(sqr(max(2*exp({K}/2)/(beta_star*exp({W})*wall_dist), "
+          f"500*mu/(rho*sqr(wall_dist)*exp({W})))))')")
+        for name, inner, outer in (("sigma_k", "sigma_k1", "sigma_k2"), ("sigma_w", "sigma_w1", "sigma_w2"),
+                                   ("beta_sst", "beta_1", "beta_2"), ("gamma_sst", "gamma_1", "gamma_2")):
+            w(f"{md}.add_macro({name!r}, 'F1_sst*{inner} + (1 - F1_sst)*{outer}')")
+        w(f"{md}.add_macro('mu_t', 'rho*a1*exp({K})/max(a1*exp({W}), S_rate*F2_sst)')  # rho a1 k/max(a1 omega, S F2)")
+    else:
+        E = mod["log_epsilon"]
+        w(f"{md}.add_macro('eps_turb', 'exp({E})')")
+        w(f"{md}.add_macro('mu_t', 'rho*C_mu*exp(2*{K} - {E})')  # the turbulent viscosity rho C_mu k^2/epsilon")
+    w(f"{md}.add_macro('u_tau', 'pow({c_mu}, 0.25)*exp({K}/2)')  # the friction velocity C_mu^(1/4) k^(1/2)")
+    walls = list(dict.fromkeys(bc["selection"] for bc in mod["conditions"] if bc["type"] == "wall"))
+    w("# The wall functions: the computational wall at delta_w from the wall, half the height h_wall of its")
+    w("# elements (d vol/face for a simplex, vol/face otherwise) and at least yplus_w viscous lengths; u+ there")
+    w("# by the log law")
+    w(f"mf_hwall = gf.MeshFem({c.m}, 1)")
+    w("mf_hwall.set_classical_discontinuous_fem(0)")
+    w("zero = np.zeros(mf_hwall.nbdof())")
+    w(f"hw_vol = gf.asm_generic({c.mim}, 1, 'Test_v', -1, 'v', 1, mf_hwall, zero)")
+    w(f"hw_face = sum((gf.asm_generic({c.mim}, 1, 'Test_v', RG_{ident(c.mesh)}[sel], 'v', 1, mf_hwall, zero) "
+      f"for sel in {walls!r}), zero)")
+    w(f"gts = {c.m}.geotrans()[0]")
+    w("simplex = all(gt.char().startswith('GT_PK(') for gt in (gts if isinstance(gts, (list, tuple)) else [gts]))")
+    w(f"h_wall = np.where(hw_face > 0, ({c.dim} if simplex else 1) * hw_vol / np.maximum(hw_face, 1e-300), 0.0)")
+    w(f"{md}.add_initialized_fem_data('h_wall', mf_hwall, h_wall)")
+    w(f"{md}.add_macro('delta_w', 'max(h_wall/2, yplus_w*mu/(rho*u_tau))')")
+    w(f"{md}.add_macro('uplus_w', 'log(rho*u_tau*delta_w/mu)/kappa_vk + B_w')")
+    w(f"{md}.add_macro('mu_eff', 'mu + mu_t')")
+    k0, second = _turbulence_values(c, mod, mod["U_ref"])
+    for v, x in ((K, k0), (mod["log_omega" if sst else "log_epsilon"], second)):
+        c.guesses[v] = repr(math.log(x))
+        w(f"{md}.set_variable({v!r}, np.full({c.mfs[v]}.nbdof(), {math.log(x)!r}))  # (a first guess)")
+
+
+def _turbulence_values(c: Ctx, mod: dict, velocity) -> tuple[float, float]:
+    """k and epsilon (or omega) for a velocity U (a value of the module, or a
+    float): k = 3/2 (I U)^2, epsilon = C_mu^(3/4) k^(3/2)/l, omega =
+    epsilon/(C_mu k)."""
+    vals = M.parameter_values(c.model, c.md)[0]
+    i, l = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale"))
+    ref = velocity if isinstance(velocity, float) else P.scalar(velocity, vals)
+    c_mu = M.K_OMEGA_SST["beta_star"] if _sst(mod) else M.K_EPSILON["C_mu"]
+    k = 1.5 * (i * ref) ** 2
+    eps = c_mu ** 0.75 * k ** 1.5 / l
+    return k, (eps / (c_mu * k) if _sst(mod) else eps)
+
+
+def _wall_distance(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The distance to the walls, of the k-omega SST model: phi solution of
+    -Laplacian phi = 1, phi = 0 on the walls, its normal derivative zero
+    elsewhere; y = (|grad phi|^2 + 2 phi)^(1/2) - |grad phi| (exact for a
+    plane wall); no wall: far."""
+    md = c.py
+    walls = list(dict.fromkeys(bc["selection"] for bc in mod["conditions"] if bc["type"] == "wall"))
+    w("# The distance to the walls: -Laplacian phi = 1, phi = 0 on them; y = sqrt(|grad phi|^2 + 2 phi) - |grad phi|")
+    w(f"mf_wall = gf.MeshFem({c.m}, 1)")
+    w("mf_wall.set_classical_fem(2)")
+    w("md_wall = gf.Model('real')")
+    w("md_wall.add_fem_variable('phi', mf_wall)")
+    w(f"md_wall.add_linear_term({c.mim}, 'Grad_phi.Grad_Test_phi - Test_phi')")
+    for sel in walls:
+        w(f"md_wall.add_Dirichlet_condition_with_simplification('phi', RG_{ident(c.mesh)}[{sel!r}])")
+    if walls:
+        w("md_wall.solve()")
+        w(f"{md}.add_initialized_fem_data('phi_wall', mf_wall, md_wall.variable('phi'))")
+        w(f"{md}.add_macro('wall_dist', 'max(sqrt(Norm_sqr(Grad_phi_wall) + 2*phi_wall) - Norm(Grad_phi_wall), "
+          "1e-12)')")
+    else:
+        w(f"{md}.add_initialized_fem_data('phi_wall', mf_wall, np.zeros(mf_wall.nbdof()))")
+        w(f"{md}.add_macro('wall_dist', '1e10')")
+
+
+def _turbulence_setup(c: Ctx, mod: dict, w: ScriptWriter) -> None:
+    """The equations of the turbulence model for the logarithms K = ln k and
+    E = ln epsilon or W = ln omega (k = e^K: div(a grad k)/k = div(a grad K)
+    + a |grad K|^2), with their SUPG terms (tau (u.grad w) times the
+    residual).
+    k-epsilon:
+    rho (dK/dt + u.grad K) - div(a_k grad K) - a_k |grad K|^2 = P/k - rho epsilon/k,
+    rho (dE/dt + u.grad E) - div(a_e grad E) - a_e |grad E|^2 = C1 P/k - C2 rho epsilon/k,
+    a_k = mu + mu_t/sigma_k, a_e = mu + mu_t/sigma_eps, P = mu_t 2 D(u):D(u) the
+    production (P/k = rho C_mu e^(K-E) 2 D:D, epsilon/k = e^(E-K); Kato-Launder:
+    mu_t S Omega, S^2 = 2 D:D, Omega^2 = 2 W:W, W the rotation rate).
+    k-omega SST (Menter 2003):
+    rho (dK/dt + u.grad K) - div(a_k grad K) - a_k |grad K|^2 = min(P/k, 10 beta* rho omega) - beta* rho omega,
+    rho (dW/dt + u.grad W) - div(a_w grad W) - a_w |grad W|^2 = gamma rho S^2/omega - beta rho omega
+      + 2 (1 - F1) rho sigma_w2 (k/omega) grad K.grad W,
+    a_k = mu + sigma_k mu_t, a_w = mu + sigma_w mu_t, P = mu_t S^2."""
+    u, K, md = mod["variable"], mod["log_k"], c.py
+    w("")
+    if _sst(mod):
+        W = mod["log_omega"]
+        w(f"# k-omega SST, for {K} = ln k and {W} = ln omega: rho (d/dt + {u}.grad) - div(a grad) - a |grad|^2 "
+          "= sources")
+        omega = f"exp({W})"
+        equations = ((K, "(mu + sigma_k*mu_t)",
+                      f"min(mu_t*sqr(S_rate)*exp(-{K}), 10*beta_star*rho*{omega}) - beta_star*rho*{omega}"),
+                     (W, "(mu + sigma_w*mu_t)",
+                      f"gamma_sst*rho*sqr(S_rate)/{omega} - beta_sst*rho*{omega} "
+                      f"+ 2*(1 - F1_sst)*rho*sigma_w2*exp({K}-{W})*(Grad_{K}.Grad_{W})"))
+    else:
+        E = mod["log_epsilon"]
+        w(f"# k-epsilon, for {K} = ln k and {E} = ln epsilon: rho (d/dt + {u}.grad) - div(a grad) - a |grad|^2 "
+          "= sources")
+        if mod.get("production") == "kato_launder":          # (S Omega; regularized: derivable at rest)
+            rate = f"sqrt(4*Norm_sqr(strain_rate)*Norm_sqr(Skew(Grad_{u})) + 1e-30)"
+        else:
+            rate = "2*Norm_sqr(strain_rate)"
+        prod = f"rho*C_mu*exp({K}-{E})*{rate}"
+        sink = f"rho*exp({E}-{K})"
+        equations = ((K, "(mu + mu_t/sigma_k)", f"{prod} - {sink}"),
+                     (E, "(mu + mu_t/sigma_eps)", f"C1_eps*{prod} - C2_eps*{sink}"))
+    for v, a, src in equations:
+        _term(c, w, f"rho*({u}.Grad_{v})*Test_{v} + {a}*(Grad_{v}.Grad_Test_{v} - Norm_sqr(Grad_{v})*Test_{v}) "
+                    f"- ({src})*Test_{v}")
+        deg = int(c.var(v).get("degree", 1))
+        h = "element_size" if deg == 1 else f"(element_size/{deg})"
+        timed = c.transient and M.scheme_of(c.model, c.md, v) is not None
+        rates = (["4/sqr(timestep)"] if timed else []) + [f"4*Norm_sqr({u})/sqr({h})"]
+        tau = f"1/sqrt({' + '.join(rates)} + 9*sqr(4*{a}/(rho*sqr({h}))))"
+        res = f"rho*({('Dot_' + v + ' + ') if timed else ''}{u}.Grad_{v}) - {a}*Norm_sqr(Grad_{v}) - ({src})"
+        if deg >= 2:
+            res += f" - {a}*Trace(Hess_{v})"
+        w(f"# SUPG of {v}: tau ({u}.grad w) (residual), tau = ((2/dt)^2 + (2|u|/h)^2 + 9 (4 a/(rho h^2))^2)^(-1/2)")
+        _term(c, w, f"{tau}*({u}.Grad_Test_{v})*({res})")
+
+
+def _wall_function(c: Ctx, mod: dict, bc: dict, w: ScriptWriter) -> None:
+    """A wall with a turbulence model: the wall functions, the boundary of
+    the domain taken at delta_w from the wall (half the size of the elements
+    there, at least yplus_w = 11.06 viscous lengths, where the log law
+    meets u+ = y+): u.n = 0 (Nitsche), the friction rho u_tau u/u+, u+ =
+    ln(rho u_tau delta_w/mu)/kappa + B, grad k.n = 0 (natural), epsilon =
+    C_mu^(3/4) k^(3/2)/(kappa delta_w) or omega = u_tau/(beta*^(1/2) kappa
+    delta_w) (a penalty, on its logarithm)."""
+    u, K, md = mod["variable"], mod["log_k"], c.py
+    rg = c.rg(bc["selection"])
+    _normal_nitsche(c, mod, rg, w)
+    _term(c, w, f"rho*u_tau/uplus_w*({u} - ({u}.Normal)*Normal).Test_{u}", rg)
+    if _sst(mod):
+        W = mod["log_omega"]
+        w(f"# Wall functions on {bc['selection']}: {u}.n = 0 (Nitsche), the friction rho u_tau {u}/u+ (above), "
+          "omega = u_tau/(beta*^(1/2) kappa delta_w)")
+        _term(c, w, f"1e3*((mu + sigma_w*mu_t)/element_size + rho*u_tau)*"
+                    f"({W} - log(u_tau/(sqrt(beta_star)*kappa_vk*delta_w)))*Test_{W}", rg)
+    else:
+        E = mod["log_epsilon"]
+        w(f"# Wall functions on {bc['selection']}: {u}.n = 0 (Nitsche), the friction rho u_tau {u}/u+ (above), "
+          "epsilon = C_mu^(3/4) k^(3/2)/(kappa delta_w)")
+        _term(c, w, f"1e3*((mu + mu_t/sigma_eps)/element_size + rho*u_tau)*"
+                    f"({E} - 1.5*{K} - log(pow(C_mu, 0.75)/(kappa_vk*delta_w)))*Test_{E}", rg)
+
+
+def _normal_nitsche(c: Ctx, mod: dict, rg: str, w: ScriptWriter) -> None:
+    """u.n = 0 with a turbulence model, by Nitsche's method written here
+    (GetFEM's brick needs a flux linear in u: mu_t is not), its
+    nonsymmetric variant without the adjoint term (theta = 0): the normal
+    stress -(sigma_f n.n)(v.n), consistent (no leak under the pressure),
+    and the penalty gamma (u.n)(v.n), gamma = 100 (mu_eff/h + rho u_tau)."""
+    u = mod["variable"]
+    _term(c, w, f"-((sigma_f*Normal).Normal)*(Test_{u}.Normal) + "
+                f"100*(mu_eff/element_size + rho*u_tau)*({u}.Normal)*(Test_{u}.Normal)", rg)
+
+
+def _turbulent_inlet(c: Ctx, mod: dict, i: int, j: int, bc: dict, w: ScriptWriter) -> None:
+    """An imposed velocity with a turbulence model: k = 3/2 (I U)^2, epsilon
+    = C_mu^(3/4) k^(3/2)/l (omega = epsilon/(C_mu k)), U the mean of |u| on
+    the inlet (U_ref if zero), I the turbulence intensity, l its length
+    scale."""
+    u, K, md = mod["variable"], mod["log_k"], c.py
+    second = mod["log_omega"] if _sst(mod) else mod["log_epsilon"]
+    rg, data = c.rg(bc["selection"]), f"{u}_D{i}_{j}"
+    vals = M.parameter_values(c.model, c.md)[0]
+    i_t, l, ref = (P.scalar(mod[key], vals) for key in ("intensity", "length_scale", "U_ref"))
+    c_mu = M.K_OMEGA_SST["beta_star"] if _sst(mod) else M.K_EPSILON["C_mu"]
+    w(f"# k and {'omega' if _sst(mod) else 'epsilon'} on {bc['selection']}: k = 3/2 (I U)^2, epsilon = "
+      f"C_mu^(3/4) k^(3/2)/l{', omega = epsilon/(C_mu k)' if _sst(mod) else ''}, U the mean of |{u}| there")
+    w(f"U = gf.asm_generic({c.mim}, 0, 'Norm({data})', {rg}, {md}) / gf.asm_generic({c.mim}, 0, '1', {rg}, {md})")
+    w(f"k_in = 1.5 * ({i_t!r} * (U if U > 0 else {ref!r}))**2")
+    w(f"eps_in = {c_mu!r}**0.75 * k_in**1.5 / {l!r}")
+    if _sst(mod):
+        w(f"omega_in = eps_in / ({c_mu!r} * k_in)")
+    for v, x in ((K, "k_in"), (second, "omega_in" if _sst(mod) else "eps_in")):
+        w(f"{md}.add_initialized_data('{v}_D{i}_{j}', [np.log({x})])")
+        w(f"{md}.add_Dirichlet_condition_with_simplification({v!r}, {rg}, '{v}_D{i}_{j}')")
+
+
+def _closed(mod: dict) -> bool:
+    """Whether the velocity of a flow is imposed on the whole boundary (no
+    pressure nor traction condition: its pressure up to a constant)."""
+    return bool(mod["conditions"]) and not any(bc["type"] in ("pressure", "traction") for bc in mod["conditions"])
+
+
+def _flow_post(c: Ctx, mod: dict, i: int, w: ScriptWriter) -> list[str]:
+    u, p, md, dim = mod["variable"], mod["pressure"], c.py, c.dim
+    mf = c.mfs[u]
+    if _closed(mod):
+        w(f"# {p}: its mean zero")
+        w(f"{md}.set_variable({p!r}, {md}.variable({p!r}) - gf.asm_generic({c.mim}, 0, {p!r}, -1, {md}) "
+          f"/ gf.asm_generic({c.mim}, 0, '1', -1, {md}))")
+    w(f"R['max_velocity'] = float(np.max(np.linalg.norm({md}.variable({u!r}).reshape(-1, {dim}), axis=1)))")
+    w(f"R['min_{p}'] = float({md}.variable({p!r}).min())")
+    w(f"R['max_{p}'] = float({md}.variable({p!r}).max())")
+    rates = [bc["selection"] for bc in mod["conditions"] if bc["type"] in ("velocity", "pressure", "traction")]
+    if rates:
+        w("# The flow rate through the inlets and outlets, int u.n (n: the outward normal)")
+        w("R['flow_rates'] = {}")
+        for sel in dict.fromkeys(rates):
+            w(f"R['flow_rates'][{sel!r}] = float(gf.asm_generic({c.mim}, 0, '{u}.Normal', {c.rg(sel)}, {md}))")
+    walls = [bc["selection"] for bc in mod["conditions"] if bc["type"] in ("wall", "velocity")]
+    if walls:
+        _flow_forces(c, mod, w, list(dict.fromkeys(walls)))
+    deg = max(int(c.var(u).get("degree", 1)) - 1, 0)
+    w(f"mf_vort = gf.MeshFem({c.m}, {1 if dim == 2 else dim})")
+    w(f"mf_vort.set_classical_discontinuous_fem({deg})")
+    w(f"vorticity = {md}.interpolation('vorticity', mf_vort)")
+    out = ["mf_vort", "vorticity", "'vorticity'"]
+    if _turbulent(mod):
+        mfk = c.mfs[mod["log_k"]]
+        w(f"k_turb = {md}.interpolation('k_turb', {mfk})")
+        w(f"eps_turb = {md}.interpolation('eps_turb', {mfk})")
+        w(f"mu_t = {md}.interpolation('mu_t', {mfk})")
+        w("R['max_k'] = float(k_turb.max())")
+        w("R['max_mu_t'] = float(mu_t.max())")
+        out += [mfk, "k_turb", "'k_turb'", mfk, "eps_turb", "'eps_turb'", mfk, "mu_t", "'mu_t'"]
+        if _sst(mod):
+            w(f"omega_turb = {md}.interpolation('omega_turb', {mfk})")
+            w(f"wall_dist = {md}.interpolation('wall_dist', {mfk})")
+            out += [mfk, "omega_turb", "'omega_turb'", mfk, "wall_dist", "'wall_dist'"]
+    return out
+
+
+def _flow_forces(c: Ctx, mod: dict, w: ScriptWriter, walls: list[str]) -> None:
+    """The force of the fluid on each boundary of imposed velocity, from the
+    momentum equation tested by phi, e_k on its nodes and 0 elsewhere:
+    F_k = -(int sigma_f:grad phi + rho ((grad u) u + du/dt).phi - f.phi
+    - the natural conditions); the slip conditions at the nodes shared
+    with the wall ignored."""
+    u, md, mf = mod["variable"], c.py, c.mfs[mod["variable"]]
+    parts = ["sigma_f:Grad_phi__f"]
+    if mod.get("convection") != "stokes":
+        parts.append(f"rho*(Grad_{u}*{u}).phi__f")
+    if c.transient and M.in_time(c.model, c.md, mod):
+        parts.append(f"rho*Dot_{u}.phi__f")
+    forces = _flow_forces_of(c, mod)
+    loads = [(f"{f}.phi__f", rg or "-1") for f, rg in forces]
+    st = _flow_stab(c, mod)
+    if st is not None:                       # (the stabilization terms of the momentum equation)
+        if st["supg"]:
+            parts.append(f"tau_flow*{st['supg']('phi__f')}.res_flow")
+            loads += [(f"tau_flow*{st['supg']('phi__f')}.{f}", rg or "-1") for f, rg in forces]
+        parts.append(f"{st['graddiv']}*Div_{u}*Div_phi__f")
+    expr = " + ".join(parts)
+    for bc in mod["conditions"]:              # (the natural conditions, at the nodes shared with them)
+        if bc["type"] == "pressure":
+            loads.append((f"mu_eff*(Grad_{u}'*Normal).phi__f - ({gwfl(bc['value'])})*Normal.phi__f",
+                          c.rg(bc["selection"])))
+        elif bc["type"] == "traction":
+            loads.append((gwfl_vec(bc["value"], c.dim) + ".phi__f", c.rg(bc["selection"])))
+    w("# The force of the fluid on each wall, F = -int_Gamma sigma_f n (n: the outward normal of the domain)")
+    w("R['forces'] = {}")
+    w("try:      # (in time: added at the first saved time)")
+    w(f"    {md}.variable('phi__f')")
+    w("except RuntimeError:")
+    w(f"    {md}.add_initialized_fem_data('phi__f', {mf}, np.zeros({mf}.nbdof()))")
+    w(f"for sel in {walls!r}:")
+    w(f"    dofs = {mf}.basic_dof_on_region(RG_{ident(c.mesh)}[sel])")
+    w("    F = []")
+    w(f"    for k in range({c.dim}):")
+    w(f"        phi = np.zeros({mf}.nbdof())")
+    w(f"        phi[dofs[dofs % {c.dim} == k]] = 1.0")
+    w(f"        {md}.set_variable('phi__f', phi)")
+    w(f"        Fk = gf.asm_generic({c.mim}, 0, {expr!r}, -1, {md})")
+    for load, rg in loads:
+        w(f"        Fk -= gf.asm_generic({c.mim}, 0, {load!r}, {rg}, {md})")
+    w("        F.append(-float(Fk))")
+    w("    R['forces'][sel] = F")
 
 
 def _pde_parts(c: Ctx, mod: dict) -> dict:
@@ -735,10 +1448,16 @@ MODULES = {
     "heat_conduction": (_heat_declare, _heat_setup, _heat_post),
     "electrostatics": (_electrostatics_declare, _electrostatics_setup, _electrostatics_post),
     "electric_currents": (_currents_declare, _currents_setup, _currents_post),
+    "magnetostatics": (_magneto_declare, _magneto_setup, _magneto_post),
+    "eddy_currents": (_eddy_declare, _eddy_setup, _eddy_post),
     "linear_elasticity": (_elasticity_declare, _elasticity_setup, _elasticity_post),
     "thermal_expansion": (_nothing, _nothing, _nothing),   # written by the elasticity module
-    "pde": (_pde_declare, _pde_setup, _pde_post),
+    "incompressible_flow": (_flow_declare, _flow_setup, _flow_post),
+    "pde":(_pde_declare, _pde_setup, _pde_post),
 }
+
+# Macros written before the fields and the properties, which may use them
+FIRST = {"magnetostatics": _magneto_first, "eddy_currents": _eddy_first}
 
 
 # ---------------------------------------------------------------- terms and generic conditions
@@ -1256,6 +1975,10 @@ def declare_model(c: Ctx, w: ScriptWriter) -> None:
     if any(cd["type"] == "normal_dirichlet" for cd in c.md["conditions"]):
         w(f"mf_data_scalar_{ident(c.md['name'])} = gf.MeshFem({c.m}, 1)")
         w(f"mf_data_scalar_{ident(c.md['name'])}.set_classical_fem({deg})")
+    for mod in c.md["modules"]:
+        if mod["type"] in FIRST:
+            w("")
+            FIRST[mod["type"]](c, mod, w)
     _fields(c, w)
     _properties(c, w)
     for i, mod in enumerate(c.md["modules"], start=1):
@@ -1268,9 +1991,9 @@ def setup_model(c: Ctx, w: ScriptWriter) -> None:
     for i, mod in enumerate(c.md["modules"], start=1):
         w("")
         MODULES[mod["type"]][1](c, mod, i, w)
-        inertia = M.spec_of(mod).get("inertia")
-        if inertia and c.transient and M.in_time(c.model, c.md, mod):
-            u = mod[inertia["variable"]]
+        for u, inertia in M.inertias(mod):
+            if not (c.transient and M.scheme_of(c.model, c.md, u) is not None):
+                continue
             expr = inertia["expr"].replace("{u}", u)
             if u in c.runge_kutta and inertia["order"] == 1:
                 w(f"# Time derivative: {expr}, its mass system solved apart (Runge-Kutta)")
@@ -1289,6 +2012,13 @@ def setup_model(c: Ctx, w: ScriptWriter) -> None:
 
 
 HELPERS = '''
+def progress(kind, **data):
+    """A line for the window of the Lab (GETFEM_LAB_PROGRESS set): a time
+    step done, the fields saved."""
+    if os.environ.get('GETFEM_LAB_PROGRESS'):
+        print(f'@{kind} ' + json.dumps(data), flush=True)
+
+
 def on_region(mf, rg):
     """Degrees of freedom of mf on a region (-1: all)."""
     return np.arange(mf.nbdof()) if rg < 0 else mf.basic_dof_on_region(rg)
@@ -1450,33 +2180,76 @@ def first_solve(name):
     return first
 
 
+def save_state(md, names, file):
+    """The state of a model at a saved time (its time, its variables and the
+    data its expressions depend on, those it has), for a post-processing
+    without solving again (post_getfem.py)."""
+    values = {}
+    for n in names:
+        try:
+            values[n] = md.variable(n)
+        except RuntimeError:
+            pass
+    np.savez(file, __t=md.get_time(), __dt=md.get_time_step(), **values)
+    if os.path.exists(file[:-4] + '.post.vtu'):          # (computed from the state before)
+        os.remove(file[:-4] + '.post.vtu')
+
+
 def write_pvd(name, series):
     """A ParaView collection of the VTU files of a series (their times)."""
     with open(name, 'w', encoding='utf-8') as f:
         f.write('<?xml version="1.0"?>\\n<VTKFile type="Collection" version="0.1">\\n<Collection>\\n')
-        for t, vtu in zip(series['t'], series['vtu']):
+        for t, vtu in zip(series.get('t_vtu', series['t']), series['vtu']):
             f.write(f'  <DataSet timestep="{t!r}" part="0" file="{vtu}"/>\\n')
         f.write('</Collection>\\n</VTKFile>\\n')
 
 
-def solve(md, R, max_iter=50, max_res=1e-10, check_linear=True, lsolver='auto'):
+NEWTON_COLUMNS = ('method', 'residual', 'scaled_residual', 'increment', 'step', 'load',
+                  'evaluations', 'linear_solves')
+
+
+def has_variable(md, name):
+    """Whether the model has this variable or data."""
+    try:
+        md.variable(name)
+        return True
+    except RuntimeError:
+        return False
+
+
+class NewtonFailure(RuntimeError):
+    """Newton's method did not converge (a time step can be cut into substeps)."""
+
+
+def solve(md, R, max_iter=100, rtol=1e-8, max_res=0., check_linear=True, lsolver='auto'):
     """Solve a model and check the result (check_linear: the linear system);
-    R: its results entries; lsolver: the solver of the linear systems."""
+    R: its results entries. Newton's method with a scaled residual norm:
+    rtol, its relative tolerance, max_res an absolute one (0: none),
+    max_iter a cap on its linear solves; lsolver: the solver of the linear
+    systems. The history of a nonlinear solve (one row a step) in
+    R['newton'], by columns (a GetFEM with the option 'history')."""
     t = time.perf_counter()
-    options = ['max_iter', max_iter, 'max_res', max_res]
+    options = ['rtol', rtol, 'atol', max_res, 'max_iter', max_iter]
     if lsolver != 'auto':
         if lsolver == 'mumps' and not gf.util_mumps_linked():
             R.setdefault('warnings', []).append('MUMPS is not available in this GetFEM: SuperLU used')
             lsolver = 'superlu'
         options += ['lsolver', lsolver]
         R['linear_solver'] = lsolver
-        if check_linear and lsolver.startswith(('cg/', 'gmres/')):
-            # a linear model: max_iter bounds the iterations of the linear solver itself
-            options[1] = max(max_iter, 10000)
-    info = md.solve(*options)
+    try:
+        nbit, converged, message, history = md.solve(*options, 'history')
+        history = np.reshape(history, (-1, len(NEWTON_COLUMNS)))
+        if len(history):
+            R['newton'] = {c: history[:, j].tolist() for j, c in enumerate(NEWTON_COLUMNS)}
+    except RuntimeError as e:          # (a GetFEM without the history: options parsed first)
+        if "bad option: history" not in str(e):
+            raise
+        nbit, converged, message = md.solve(*options)
     R['nb_dofs'] = int(md.nbdof())
-    R['iterations'] = int(info[0]) if isinstance(info, tuple) else None
-    converged = bool(info[1]) if isinstance(info, tuple) and len(info) > 1 else True
+    R['iterations'] = int(nbit)
+    converged = bool(converged)
+    if converged and message and message not in R.setdefault('notes', []):
+        R['notes'].append(message)      # (a remark: a convergence at the rounding level...)
     if check_linear:
         # Check that the system was actually solved: on a singular system some
         # GetFEM versions only emit a warning and leave a zero solution.
@@ -1492,7 +2265,7 @@ def solve(md, R, max_iter=50, max_res=1e-10, check_linear=True, lsolver='auto'):
             raise RuntimeError(f'solve failed (relative residual {residual:.1e}): the system is '
                                'probably singular, check the boundary conditions')
     elif not converged:
-        raise RuntimeError('Newton iterations did not converge')
+        raise NewtonFailure(f'Newton iterations did not converge: {message}')
     if check_linear and not converged:
         R.setdefault('warnings', []).append(
             'the linear system is singular: the solution is not unique '
@@ -1528,6 +2301,8 @@ def _solver_code(model: dict, ctxs: list[Ctx], w: ScriptWriter, previous: bool =
         args = ""
         if s.get("max_iter"):
             args += f", max_iter={int(s['max_iter'])}"
+        if s.get("rtol") is not None:
+            args += f", rtol={float(s['rtol'])!r}"
         if s.get("max_res"):
             args += f", max_res={float(s['max_res'])!r}"
         if s.get("linear_solver", "auto") != "auto":
@@ -1684,6 +2459,7 @@ def _modal_code(model: dict, solver: dict, c: Ctx, w: ScriptWriter) -> None:
     w("S['t'].append(j + 1)")
     if stem:
         w("S['vtu'].append(Rj['vtu'])")
+        w("S.setdefault('state', []).append(Rj['state'])")
     w(f"S['labels'].append({label})")
     if order == 2:
         w(f"S[{series!r}].append(R['frequencies'][j])")
@@ -1696,7 +2472,7 @@ def _modal_code(model: dict, solver: dict, c: Ctx, w: ScriptWriter) -> None:
     w(f"results['models'][{name!r}] = R")
     w("R['series'] = S")
     w("if len(lam):")
-    w("    R.update({key: v for key, v in Rj.items() if isinstance(v, str) and key != 'vtu'})   # (warp)")
+    w("    R.update({key: v for key, v in Rj.items() if isinstance(v, str) and key not in ('vtu', 'state')})")
     w(f"R['mesh'] = {{'name': {c.mesh!r}, 'nb_elements': int({c.m}.nbcvs())}}")
     if stem:
         w("R['vtu'] = S['vtu'][0] if S['vtu'] else None")
@@ -1742,6 +2518,85 @@ def _coupled_code(solver: dict, coupling: str, by: dict, w: ScriptWriter) -> Non
       f"after {int(solver['max_iter'])} iterations')")
 
 
+def _scheme_data(u: str, sc: dict) -> list[str]:
+    """The data of a variable in time, of its scheme (saved with it before a
+    time step, see shift)."""
+    if M.is_explicit(sc):
+        return [u + d for d in ("__prev", "__rate", "__rate2", "__v", "__a", "__mem")]
+    if M.SCHEME_ORDER[sc["type"]] == 2:
+        mem = M.second_order_coefficients(sc)["inertia"][3] != 0.0
+        return [u + d for d in ("__prev", "__rate", "__rate2", "__acc", "__vel", "__inertia_c")
+                + (("__mem",) if mem else ())]
+    return [u + d for d in ("__prev", "__rate", "__scheme") + (("__prev2",) if sc.get("type") == "bdf2" else ())]
+
+
+def _substep_code(solver: dict, cs: list[Ctx], by: dict, w: ScriptWriter) -> None:
+    """solve_step(t, dt): the models solved at the time t; snapshot() and
+    restore(S): the state of the models (their variables, the data of their
+    schemes); substeps(t0, dt, S0): a time step whose Newton iterations did
+    not converge solved again in substeps, halved at each failure (at most
+    MAX_HALVINGS times), doubled again after two successes. Not with an
+    explicit scheme (no Newton, a stability limit)."""
+    explicit = any(M.is_explicit(sc) for c in cs for sc in c.schemes.values())
+    halvings = 0 if explicit else int(solver.get("substeps", M.DEFAULT_SUBSTEPS))
+    w("DT = (T_END - T_START) / N_STEPS")
+    w(f"MAX_HALVINGS = {halvings}" + ("   # (an explicit scheme: no substeps)" if explicit else ""))
+    w("SUBSTEPS = []   # [time step, number of substeps]")
+    w("")
+    w("def solve_step(t, dt):")
+    w('    """The models solved at the time t (the time step dt)."""')
+    w.indent = "    "
+    w("set_time(t, dt)")
+    _coupled_code(solver, solver["coupling"], by, w)
+    if solver["coupling"] == "staggered":
+        w("if not results['solver']['converged']:")
+        w("    results['warnings'][-1] += f' (at t = {t:g})'")
+    w.indent = ""
+    w("")
+    w("STATE = {}   # the variables of each model, the data of their schemes")
+    for c in cs:
+        names = [v["name"] for v in c.md["variables"]] + [n for u, sc in c.schemes.items()
+                                                           for n in _scheme_data(u, sc)]
+        w(f"STATE[{c.py}] = [n for n in {names!r} if has_variable({c.py}, n)]")
+    w("")
+    w("def snapshot():")
+    w("    return {md: {n: np.array(md.variable(n)) for n in names} for md, names in STATE.items()}")
+    w("")
+    w("def restore(S):")
+    w("    for md, values in S.items():")
+    w("        for n, v in values.items():")
+    w("            md.set_variable(n, v)")
+    w("")
+    w("def substeps(t0, t1, S0):")
+    w('    """The time step from t0 to t1 in substeps; their number."""')
+    w("    restore(S0)")
+    for c in cs:
+        for u, sc in c.schemes.items():
+            if sc.get("type") == "bdf2":
+                w(f"    {c.py}.set_variable('{u}__scheme', [1.0, -1.0, 0.0, 0.0])   # (implicit Euler)")
+    w("    tau, h, level, n, easy = t0, (t1 - t0) / 2, 1, 0, 0")
+    w("    while True:")
+    w("        last = tau + h >= t1 - 1e-9 * (t1 - t0)")
+    w("        if last:")
+    w("            h = t1 - tau")
+    w("        S = snapshot()")
+    w("        try:")
+    w("            solve_step(t1 if last else tau + h, h)")
+    w("        except NewtonFailure:")
+    w("            restore(S)")
+    w("            level, easy = level + 1, 0")
+    w("            if level > MAX_HALVINGS:")
+    w("                raise")
+    w("            h /= 2")
+    w("            continue")
+    w("        tau, n, easy = tau + h, n + 1, easy + 1")
+    w("        if last:")
+    w("            return n")
+    w("        shift(0)")
+    w("        if easy >= 2 and level > 1:")
+    w("            h, level, easy = 2 * h, level - 1, 0")
+
+
 def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter, previous: bool = False) -> None:
     """The time loop: the initial values, then at each time step the time
     and the data depending on it set, the models solved (in sequence or by
@@ -1751,6 +2606,7 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     t0, t1, dt = M.time_values(model, solver)
     n = max(1, int(round((t1 - t0) / dt)))
     every = int(solver["save"]["every"])
+    often = int(solver["save"].get("series", every))       # (the scalar results, more often than the fields)
     cs = [c for c in ctxs if c.md["name"] in M.step_models(solver)]
     by = {c.md["name"]: c for c in ctxs}
     w(f"T_START, T_END, N_STEPS = {t0!r}, {t1!r}, {n}   # time step {(t1 - t0) / n!r}")
@@ -1799,7 +2655,8 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     if not lines:
         w("    pass")
     w("")
-    w("SERIES = {" + ", ".join(f"{c.md['name']!r}: {{'t': [], 'vtu': []}}" for c in cs) + "}")
+    times = ", 't_vtu': []" if often != every else ""            # (the times of the fields)
+    w("SERIES = {" + ", ".join(f"{c.md['name']!r}: {{'t': [], 'vtu': []{times}}}" for c in cs) + "}")
     post = []                    # the coefficients giving the derivatives at the saved time (after shift)
     for c in cs:
         for u, sc in c.schemes.items():
@@ -1817,8 +2674,8 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     if mems:     # (the acceleration of the scheme: at first order; its memory, M^-1 G: at second order)
         w("# at a saved time, Dot2_u of an explicit generalized-alpha: its memory (the acceleration at t)")
         w("MEMORIES = [" + ", ".join(f"({py}, {u!r})" for py, u in mems) + "]")
-    w("def save(k, t):")
-    w('    """The results at a saved time: the fields (a VTU file each), the scalars."""')
+    w("def save(k, t, fields=True):")
+    w('    """The results at a saved time: the fields (a VTU file each, if fields), the scalars."""')
     if post:
         w("    kept = [(md, name, md.variable(name)) for md, name, _ in AT_SAVE]")
         w("    for md, name, value in AT_SAVE:")
@@ -1830,17 +2687,33 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     for c in cs:
         name = c.md["name"]
         stem = Path(c.md["vtu"]).stem if c.md.get("vtu") else None
-        vtu = f"f'{stem}_{{k:05d}}.vtu'" if stem else "None"
-        w(f"    post_{ident(name)}({vtu})")
+        vtu = f"f'{stem}_{{k:05d}}.vtu' if fields else None" if stem else "None"
+        state = f"f'{stem}_{{k:05d}}.npz'" if stem else "None"
+        w(f"    post_{ident(name)}({vtu}, {state})       # (the state: at every saved time)")
         if c.md.get("plots"):     # (a time listed: the nearest saved one, within half the saving interval)
-            w(f"    plot_{ident(name)}(t, k == N_STEPS, {0.5 * every * (t1 - t0) / n!r})")
+            w(f"    plot_{ident(name)}(t, k == N_STEPS, {0.5 * every * (t1 - t0) / n!r}, fields)")
         w(f"    R, S = results['models'][{name!r}], SERIES[{name!r}]")
         w("    S['t'].append(t)")
         if stem:
-            w("    S['vtu'].append(R['vtu'])")
+            w("    S.setdefault('state', []).append(R['state'])")
+            w("    if fields:")
+            w("        S['vtu'].append(R['vtu'])")
+            if often != every:
+                w("        S['t_vtu'].append(t)")
         w("    for key, value in list(R.items()) + [(q, v) for q, v in R.get('quantities', {}).items()]:")
         w("        if isinstance(value, float) and key not in ('time_s', 'relative_residual'):")
         w("            S.setdefault(key, []).append(value)")
+        w("        elif isinstance(value, dict) and key != 'quantities':   # (by selection: forces.cylinder.x)")
+        w("            for sel, v in value.items():")
+        w("                if isinstance(v, float):")
+        w("                    S.setdefault(f'{key}.{sel}', []).append(v)")
+        w("                elif isinstance(v, list) and all(isinstance(x, float) for x in v):")
+        w("                    for axis, x in zip('xyz', v):")
+        w("                        S.setdefault(f'{key}.{sel}.{axis}', []).append(x)")
+    w("    if fields:")
+    stepped = [c.md["name"] for c in cs if c.md.get("vtu")]
+    w(f"        progress('saved', solver={solver['name']!r}, k=k, t=t, "
+      f"vtu={{name: os.path.abspath(results['models'][name]['vtu']) for name in {stepped!r}}})")
     if post:
         w("    for md, name, value in kept:")
         w("        md.set_variable(name, value)")
@@ -1854,7 +2727,7 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
             u, mf = v["name"], c.mfs[v["name"]]
             kind = M.variable_kind(v)
             zero = [0.0] * c.dim if kind == M.VECTOR else 0.0
-            init = c.value(v.get("initial", zero), kind)
+            init = c.guesses[u] if u in c.guesses and "initial" not in v else c.value(v.get("initial", zero), kind)
             if previous:
                 w(f"{c.py}.set_variable({u!r}, state[{c.md['name']!r}][{u!r}])")
             else:
@@ -1893,21 +2766,44 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
             w("set_time(T_START, (T_END - T_START) / N_STEPS)")
     w("save(0, T_START)")
     w("")
+    _substep_code(solver, cs, by, w)
+    w("")
     w("# The time steps")
     w("for k in range(1, N_STEPS + 1):")
     w.indent = "    "
     w("t = T_START + k * (T_END - T_START) / N_STEPS")
-    w("set_time(t, (T_END - T_START) / N_STEPS)")
-    _coupled_code(solver, solver["coupling"], by, w)
-    if solver["coupling"] == "staggered":
-        w("if not results['solver']['converged']:")
-        w("    results['warnings'][-1] += f' (at t = {t:g})'")
+    w("S0 = snapshot()")
+    w("try:")
+    w("    solve_step(t, DT)")
+    w("    cut = 0")
+    w("except NewtonFailure:")
+    w("    if not MAX_HALVINGS:")
+    w("        raise")
+    w("    cut = substeps(T_START + (k - 1) * (T_END - T_START) / N_STEPS, t, S0)")
+    w("    SUBSTEPS.append([k, cut])")
     w("shift(k)")
-    w(f"if k % {every} == 0 or k == N_STEPS:")
-    w("    save(k, t)")
+    bdf2 = [(c, u) for c in cs for u, sc in c.schemes.items() if sc.get("type") == "bdf2"]
+    if bdf2:
+        w("if cut:   # BDF2: its two previous values, its coefficients (implicit Euler in the substeps)")
+        for c, u in bdf2:
+            w(f"    {c.py}.set_variable('{u}__prev2', S0[{c.py}][{u!r}])")
+            w(f"    if k > 1:")
+            w(f"        {c.py}.set_variable('{u}__scheme', S0[{c.py}]['{u}__scheme'])")
+    w(f"progress('step', solver={solver['name']!r}, k=k, n=N_STEPS, t=t)")
+    if often != every:
+        w(f"if k % {every} == 0 or k % {often} == 0 or k == N_STEPS:")
+        w(f"    save(k, t, k % {every} == 0 or k == N_STEPS)")
+    else:
+        w(f"if k % {every} == 0 or k == N_STEPS:")
+        w("    save(k, t)")
     w.indent = ""
     w(f"results['solver'] = {{'name': {solver['name']!r}, 'type': 'transient', 'steps': N_STEPS, "
       f"'start': T_START, 'end': T_END}}")
+    w("if SUBSTEPS:")
+    w("    results['solver']['substeps'] = SUBSTEPS")
+    w("    results.setdefault('warnings', []).append(")
+    w(f"        f'solver {solver['name']}: Newton did not converge on the whole time step at ' + ', '.join(")
+    w("            f'step {k} (t = {T_START + k * DT:g}, cut into {n} substeps)' for k, n in SUBSTEPS))")
     w("for name, S in SERIES.items():")
     w("    results['models'][name]['series'] = S")
     for c in cs:
@@ -1981,11 +2877,12 @@ def _initial_accelerations(c: Ctx, by: dict, w: ScriptWriter) -> None:
 
 
 def _plots(c: Ctx, w: ScriptWriter) -> None:
-    """plot_<model>(t, last, tol): the curves of its plots at a saved time
-    t (None: a stationary solver), in results['models'][name]['plots']
+    """plot_<model>(t, last, tol, fields): the curves of its plots at a saved
+    time t (None: a stationary solver), in results['models'][name]['plots']
     ({plot: {'type', 'title', 'xlabel', 'curves': [{'label', 'x', 'y'}]}}):
     along a segment (the distance from its start; None outside the domain)
-    at the times asked ("last", "all", a list: within tol), or a value at a
+    at the times asked ("last", "all", a list: within tol) among those of
+    the fields (fields: the fields saved at t), or a value at a
     point, an integral or an average on a selection, appended at each
     saved time."""
     plots = c.md.get("plots") or []
@@ -1993,7 +2890,7 @@ def _plots(c: Ctx, w: ScriptWriter) -> None:
         return
     md, name = c.py, c.md["name"]
     vals, _ = P.values(c.model)
-    w(f"def plot_{ident(name)}(t, last, tol):")
+    w(f"def plot_{ident(name)}(t, last, tol, fields=True):")
     w.indent = "    "
     w(f"P = results['models'][{name!r}].setdefault('plots', {{}})")
     for p in plots:
@@ -2009,8 +2906,8 @@ def _plots(c: Ctx, w: ScriptWriter) -> None:
                 a = [P.scalar(x, vals) for x in cv["from"]]
                 b = [P.scalar(x, vals) for x in cv["to"]]
                 times = cv.get("times", "last")
-                when = {"last": "last", "all": "True"}.get(times) if not isinstance(times, list) else \
-                    f"t is None or any(abs(t - s) <= tol for s in {[float(x) for x in times]!r})"
+                when = {"last": "last", "all": "fields"}.get(times) if not isinstance(times, list) else \
+                    f"t is None or (fields and any(abs(t - s) <= tol for s in {[float(x) for x in times]!r}))"
                 many = times == "all" or isinstance(times, list)
                 w(f"if {when}:       # curve {j + 1}: {expr} from {a} to {b}")
                 w(f"    Q['curves'].append(line_curve({md}, {c.m}, {expr!r}, {a!r}, {b!r}, "
@@ -2041,7 +2938,7 @@ def _post(c: Ctx, w: ScriptWriter) -> None:
     VTU file vtu (None: not written); called after the solve, or at each
     saved time."""
     md, name = c.py, c.md["name"]
-    w(f"def post_{ident(name)}(vtu):")
+    w(f"def post_{ident(name)}(vtu, state=None):")
     w.indent = "    "
     w(f"R = results['models'][{name!r}]")
     w(f"R['mesh'] = {{'name': {c.mesh!r}, 'nb_elements': int({c.m}.nbcvs())}}")
@@ -2067,7 +2964,202 @@ def _post(c: Ctx, w: ScriptWriter) -> None:
     w("if vtu:")
     w(f"    {exports[0]}.export_to_vtu(vtu, " + ", ".join(exports) + ")")
     w("    R['vtu'] = vtu")
+    w("state = state or (vtu[:-4] + '.npz' if vtu else None)")
+    w("if state:")
+    w(f"    save_state({md}, {state_names(c, w.text())!r}, state)")
+    w("    R['state'] = state")
     w.indent = ""
+
+
+# The data of a variable u in time that its macros (Dot_u...) may use
+STATE_SUFFIXES = ("__prev", "__prev2", "__rate", "__rate2", "__scheme", "__v", "__vel", "__a", "__acc", "__mem",
+                  "__inertia", "__inertia_c", "__phi")
+
+
+def state_names(c: Ctx, script: str) -> list[str]:
+    """The variables and data saved with the fields (save_state): what the
+    expressions of the post-processing may depend on (the data of the time
+    schemes: those the script declares)."""
+    names = [v["name"] for v in c.md["variables"]] + [im["name"] for im in c.md["imports"]]
+    names += [u + s for u in c.schemes for s in STATE_SUFFIXES if f"'{u}{s}'" in script]
+    return names + [name for name, _, _ in c.timed if name not in names]
+
+
+POST_MAIN = '''
+REQUEST = json.load(open(sys.argv[1], encoding='utf-8'))
+md, mesh, mim, RG, mf_export, degree = BUILD[REQUEST.get('solver') or DEFAULT]()[REQUEST['model']]
+MF_POST = {}
+
+
+def mf_post(q):
+    """The discontinuous method of the fields of q components."""
+    if q not in MF_POST:
+        MF_POST[q] = gf.MeshFem(mesh, q)
+        MF_POST[q].set_classical_discontinuous_fem(max(degree - 1, 0))
+    return MF_POST[q]
+
+
+def load(state):
+    """A saved state set in the model."""
+    S = np.load(state)
+    md.set_time(float(S['__t']))
+    md.set_time_step(float(S['__dt']))
+    for name in S.files:
+        if not name.startswith('__'):
+            md.set_variable(name, S[name])
+
+
+def failed(what, exc):
+    sys.exit(f"{what}: {' '.join(str(exc).split())}")
+
+
+for state, out in REQUEST.get('files', []):            # the fields of expressions
+    load(state)
+    args = []
+    for j, (name, expr) in enumerate(REQUEST['fields'].items()):
+        try:
+            values = md.interpolation(expr, mf_post(1))
+        except RuntimeError as exc:
+            failed(f'{name} = {expr}', exc)
+        args += [mf_post(values.size // mf_post(1).nbdof()), values, f'post{j}']
+    mf_export.export_to_vtu(out, *args)
+    with open(out, encoding='utf-8') as f:        # (the names as given: GetFEM keeps letters and digits)
+        text = f.read()
+    for j, name in enumerate(REQUEST['fields']):
+        text = text.replace(f'Name="post{j}"', 'Name="' + html.escape(name) + '"', 1)
+    with open(out, 'w', encoding='utf-8') as f:
+        f.write(text)
+
+if 'states' in REQUEST:            # the quantities and the plots, at each saved state [t, file, fields]
+    states = REQUEST['states']
+    timed = len(states) > 1 or states[0][0] is not None
+    R = {'quantities': {}, 'series': {}, 'plots': {}}
+    times = [t for t, _, fields in states if fields]
+    tol = 0.5 * min(np.diff(times), default=np.inf) if timed else 0.0
+    for k, (t, state, fields) in enumerate(states):
+        load(state)
+        for q in REQUEST['quantities']:
+            try:
+                v = float(gf.asm('generic', mim, 0, q['expr'], RG[q['selection']], md))
+            except RuntimeError as exc:
+                failed(f"{q['name']} = {q['expr']}", exc)
+            R['quantities'][q['name']] = v
+            R['series'].setdefault(q['name'], []).append(v)
+        for p in REQUEST['plots']:
+            Q = R['plots'].setdefault(p['name'], {'type': p['type'], 'title': p['title'],
+                                                   'xlabel': 'distance from A' if p['type'] == 'line' else 't',
+                                                   'curves': []})
+            try:
+                for j, cv in enumerate(p['curves']):
+                    if p['type'] == 'line':
+                        when = cv['times']
+                        listed = isinstance(when, list) and (not timed or fields and any(
+                            abs(t - s) <= tol for s in when))
+                        if when == 'last' and k == len(states) - 1 or when == 'all' and fields or listed:
+                            many = timed and when != 'last'
+                            Q['curves'].append(line_curve(md, mesh, cv['expr'], cv['from'], cv['to'], cv['points'],
+                                                          cv['label'] + (f', t = {t:g}' if many else '')))
+                        continue
+                    while len(Q['curves']) <= j:
+                        Q['curves'].append(None)
+                    if Q['curves'][j] is None:
+                        Q['curves'][j] = {'label': cv['label'], 'x': [], 'y': []}
+                    if cv['at'] == 'point':
+                        v = point_value(md, mesh, cv['expr'], cv['point'])
+                    else:
+                        v = float(gf.asm('generic', mim, 0, cv['expr'], RG[cv['selection']], md))
+                        if cv['at'] == 'average':
+                            v /= float(gf.asm('generic', mim, 0, '1', RG[cv['selection']], md))
+                    Q['curves'][j]['x'].append(0.0 if t is None else float(t))
+                    Q['curves'][j]['y'].append(v)
+            except RuntimeError as exc:
+                failed(f"plot {p['name']}", exc)
+    with open(REQUEST['out'], 'w', encoding='utf-8') as f:
+        json.dump(R, f)
+done = list(REQUEST.get('fields', {})) + [q['name'] for q in REQUEST.get('quantities', [])]
+print('post-processed: ' + ', '.join(done + [p['name'] for p in REQUEST.get('plots', [])]))
+'''
+
+
+def scalar_request(model: dict, mname: str) -> dict:
+    """The integrated quantities and the plots of a model, for the
+    post-processing script (the values of the parameters given)."""
+    model = P.resolved(M.with_defaults(model))
+    md = M.model_by_name(model, mname)
+    vals, _ = P.values(model)
+    plots = []
+    for p in md.get("plots") or []:
+        kind = p.get("type", "line")
+        curves = []
+        for cv in p.get("curves", []):
+            c = {"expr": str(cv.get("expr")), "label": cv.get("label") or str(cv.get("expr"))}
+            if kind == "line":
+                times = cv.get("times", "last")
+                c.update({"from": [P.scalar(x, vals) for x in cv["from"]], "to": [P.scalar(x, vals) for x in cv["to"]],
+                          "points": int(cv.get("points", M.PLOT_POINTS)),
+                          "times": [float(x) for x in times] if isinstance(times, list) else times})
+            else:
+                c["at"] = cv.get("at", "point")
+                if c["at"] == "point":
+                    c["point"] = [P.scalar(x, vals) for x in cv["point"]]
+                else:
+                    c["selection"] = cv.get("selection", M.ALL)
+            curves.append(c)
+        plots.append({"name": p["name"], "type": kind, "title": p.get("title", ""), "curves": curves})
+    quantities = [{"name": q["name"], "expr": str(q["expr"]), "selection": q.get("selection", M.ALL)}
+                  for q in md.get("outputs") or []]
+    return {"quantities": quantities, "plots": plots}
+
+
+def generate_post(model: dict, meshes: dict[str, tuple[str | Path | None, dict]]) -> str:
+    """Post-processing script: the models declared (meshes, methods, data,
+    terms) as by the solve script, but not solved; it reads a request (a JSON
+    file: {"solver", "model", "fields": {name: GWFL expression}, "files":
+    [[state .npz, VTU file to write]]}), sets each saved state and writes the
+    fields interpolated (discontinuous, of a degree less than the variables)."""
+    model = P.resolved(M.with_defaults(model))
+    ctxs = contexts(model)
+    w = ScriptWriter()
+    w("#!/usr/bin/env python3")
+    w(f"# GetFEM post-processing script generated by getfem_lab on {_dt.datetime.now():%Y-%m-%d %H:%M}")
+    w(f"# File: {model.get('name', '')}. Usage: python post_getfem.py request.json")
+    for line in ("import html", "import json", "import os", "import sys", "import time", "", "import numpy as np",
+                 "import getfem as gf"):
+        w(line)
+    for line in HELPERS.splitlines():
+        w(line)
+    _shared(model, meshes, False, ctxs, w)
+    solvers = [s["name"] for s in model.get("solvers", [])] or [None]
+    for name in solvers:
+        view = M.solver_first(model, name) if name is not None else model
+        vctxs = contexts(view)
+        inner = ScriptWriter()
+        inner("LINEAR = {}")
+        if any(c.partial for c in vctxs):
+            inner("MULTIPLIERS = {}")
+        for c in vctxs:
+            inner.section(f"Model {c.md['name']!r}")
+            declare_model(c, inner)
+            inner(f"LINEAR[{c.md['name']!r}] = True")
+            if c.partial:
+                inner(f"MULTIPLIERS[{c.md['name']!r}] = {{}}")
+            setup_model(c, inner)
+        deg = {c.md["name"]: max(int(v.get("degree", 1)) for v in c.md["variables"]) for c in vctxs}
+        inner("return {" + ", ".join(f"{c.md['name']!r}: ({c.py}, {c.m}, {c.mim}, RG_{ident(c.mesh)}, "
+                                     f"{c.mfs[c.md['variables'][0]['name']]}, {deg[c.md['name']]})"
+                                     for c in vctxs) + "}")
+        w("")
+        w(f"def build_{ident(name or 'main')}():")
+        w('    """The models of this global solver, declared: {model: (gf.Model, mesh, integration method,')
+        w('    regions, MeshFem of the VTU files, degree of the variables)}."""')
+        for line in inner.lines:
+            w(("    " + line) if line else "")
+    w("")
+    w("BUILD = {" + ", ".join(f"{n!r}: build_{ident(n or 'main')}" for n in solvers) + "}")
+    w(f"DEFAULT = {solvers[-1]!r}")
+    for line in POST_MAIN.splitlines():
+        w(line)
+    return w.text()
 
 
 def generate(model: dict, meshes: dict[str, tuple[str | Path | None, dict]] | None = None,
@@ -2096,8 +3188,8 @@ def generate(model: dict, meshes: dict[str, tuple[str | Path | None, dict]] | No
         w(f"# Global solvers: {', '.join(names)}, run in this order; one of them only (after those it")
         w("# starts from): python this_script.py --solver NAME. Each one writes its files in its folder.")
     w("import json")
+    w("import os")
     if several:
-        w("import os")
         w("import sys")
     w("import time")
     w("")
@@ -2167,8 +3259,11 @@ def generate(model: dict, meshes: dict[str, tuple[str | Path | None, dict]] | No
     w("    for mr in r['models'].values():           # (the files: in the folder of the solver)")
     w("        if mr.get('vtu'):")
     w("            mr['vtu'] = f\"{name}/{mr['vtu']}\"")
-    w("        if mr.get('series', {}).get('vtu'):")
-    w("            mr['series']['vtu'] = [f'{name}/{f}' for f in mr['series']['vtu']]")
+    w("        if mr.get('state'):")
+    w("            mr['state'] = f\"{name}/{mr['state']}\"")
+    w("        for key in ('vtu', 'state'):")
+    w("            if mr.get('series', {}).get(key):")
+    w("                mr['series'][key] = [f'{name}/{f}' for f in mr['series'][key]]")
     w("    r['solver_name'] = name")
     w("    everything[name] = r")
     w("results = dict(everything[run[-1]])     # the last one run; each one in 'solvers'")

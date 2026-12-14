@@ -2136,6 +2136,13 @@ namespace getfem {
   }
 
 
+  // The admissibility limit of large deformations: det F > 0
+  static std::string positive_jacobian_term
+  (const model &md, const std::string &varname) {
+    return " + " + admissibility_term
+      (md, "Det(Id(meshdim)+Grad_"+varname+")", varname);
+  }
+
   size_type add_finite_strain_elasticity_brick
   (model &md, const mesh_im &mim, const std::string &lawname,
    const std::string &varname, const std::string &params,
@@ -2155,7 +2162,8 @@ namespace getfem {
     std::string adapted_lawname = adapt_law_name(lawname, N);
 
     std::string expr = "((Id(meshdim)+Grad_"+varname+")*(" + adapted_lawname
-      + "_PK2(Grad_"+varname+","+params+"))):Grad_" + test_varname;
+      + "_PK2(Grad_"+varname+","+params+"))):Grad_" + test_varname
+      + positive_jacobian_term(md, varname);
 
     return add_nonlinear_term
       (md, mim, expr, region, true, false,
@@ -2207,7 +2215,8 @@ namespace getfem {
     std::string test_varname
       = "Test_" + sup_previous_and_dot_to_varname(varname);
     std::string expr = "((Id(meshdim)+Grad_"+varname+")*(" + lawname
-      + "_PK2(Grad_"+varname+","+dataname+"))):Grad_" + test_varname;
+      + "_PK2(Grad_"+varname+","+dataname+"))):Grad_" + test_varname
+      + positive_jacobian_term(md, varname);
     return add_nonlinear_term
       (md, mim, expr, region, true, false,
        "Nonlinear elasticity brick (hyperelastic law object)");
