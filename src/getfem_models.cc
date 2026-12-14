@@ -5694,37 +5694,24 @@ namespace getfem {
   //
   // ----------------------------------------------------------------------
 
-  struct admissibility_brick : public virtual_brick {
-
-    std::string expr;
-
-    // Nothing in the tangent matrix; in the residual, NaN when expr is not
-    // positive at an integration point (log(expr) then not finite)
-    virtual void asm_real_tangent_terms(const model &md, size_type,
-                                        const model::varnamelist &,
-                                        const model::varnamelist &,
-                                        const model::mimlist &mims,
-                                        model::real_matlist &,
-                                        model::real_veclist &vecl,
-                                        model::real_veclist &,
-                                        size_type region,
-                                        build_version version) const {
-      GMM_ASSERT1(mims.size() == 1, "Admissibility brick needs one mesh_im");
-      if (!(version & model::BUILD_RHS)) return;
-      gmm::clear(vecl[0]);
-      ga_workspace workspace(md);
-      workspace.add_expression("log(" + expr + ")", *(mims[0]), region);
-      workspace.assembly(0);
-      if (!std::isfinite(workspace.assembled_potential()) && vecl[0].size())
-        vecl[0][0] = std::numeric_limits<scalar_type>::quiet_NaN();
+  std::string admissibility_term(const model &md, const std::string &expr,
+                                 const std::string &varname) {
+    const std::string v = sup_previous_and_dot_to_varname(varname);
+    std::string test = "Test_" + v;
+    bgeot::multi_index qdims = md.qdims_of_variable(v);
+    // its first component (a dot product with a constant vector: far cheaper
+    // to assemble than the component Test_v(1))
+    if (qdims.size() == 1 && qdims[0] > 1) {
+      test += ".[1";
+      for (size_type i = 1; i < qdims[0]; ++i) test += ";0";
+      test += "]";
+    } else if (qdims.size() > 1) {
+      test += "(1";
+      for (size_type i = 1; i < qdims.size(); ++i) test += ",1";
+      test += ")";
     }
-
-    admissibility_brick(const std::string &expr_) : expr(expr_) {
-      set_flags("Admissibility brick", false /* is linear*/,
-                true /* is symmetric */, true /* is coercive */,
-                true /* is real */, false /* is complex */);
-    }
-  };
+    return "Admissible(" + expr + ")*" + test;
+  }
 
   size_type add_admissibility_brick
   (model &md, const mesh_im &mim, const std::string &expr, size_type region) {
@@ -5739,11 +5726,10 @@ namespace getfem {
                 << " of the admissibility brick depends on no variable");
     std::stable_partition(var.begin(), var.end(), [&md](const std::string &v)
                           { return !md.is_internal_variable(v); });
-    model::termlist tl(1, model::term_description(var[0]));
-    return md.add_brick(std::make_shared<admissibility_brick>(expr),
-                        model::varnamelist(1, var[0]), model::varnamelist(),
-                        tl, model::mimlist(1, &mim), region);
+    return add_nonlinear_term(md, mim, admissibility_term(md, expr, var[0]),
+                              region, true, true, "Admissibility brick");
   }
+
 
 
   // ----------------------------------------------------------------------

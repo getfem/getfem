@@ -2071,16 +2071,26 @@ namespace getfem {
                                         bool issymmetric, bool iscoercive);
   size_type APIDECL add_explicit_rhs(model &md, const std::string &varname);
 
+  /** The GWFL term "Admissible(expr)*Test_varname" (on the first component
+      of the variable): zero when the scalar expression `expr` is positive,
+      NaN otherwise, and nothing in the tangent matrix. Added to the
+      expression of a brick, on its integration method and region, it shares
+      with it the computation of `expr`.
+  */
+  std::string APIDECL admissibility_term
+  (const model &md, const std::string &expr, const std::string &varname);
+
   /** Add a brick checking that the scalar expression `expr` (GWFL) stays
       positive at the integration points of `mim` on `region` (the interpolated
-      values, whatever the finite element method). It adds nothing to the
-      tangent matrix; when the expression is not positive, it sets the
-      residual of one of its variables to NaN: a state out of the domain of
-      the model, which the nonlinear solvers reject, reducing their step. For
-      instance "Det(Id(meshdim)+Grad_u)" in large deformations. The finite
-      strain elasticity, nonlinear elasticity and finite strain
-      elastoplasticity bricks add theirs (det F > 0, and 1-2 ksi > 0 for the
-      plastic multiplier).
+      values, whatever the finite element method): the term
+      admissibility_term on one of the variables of `expr`. It adds nothing to
+      the tangent matrix; when the expression is not positive, the residual
+      is NaN: a state out of the domain of the model, which the nonlinear
+      solvers reject, reducing their step. For instance
+      "Det(Id(meshdim)+Grad_u)" in large deformations. The finite strain
+      elasticity, nonlinear elasticity and finite strain elastoplasticity
+      bricks have theirs in their own term (det F > 0, and 1-2 ksi > 0 for
+      the plastic multiplier).
   */
   size_type APIDECL add_admissibility_brick
   (model &md, const mesh_im &mim, const std::string &expr,

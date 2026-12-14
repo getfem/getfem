@@ -89,6 +89,8 @@ namespace getfem {
   static scalar_type ga_half_sqr_pos_part(scalar_type t)
   { return (t >= 0.) ? 0.5*t*t : 0.; }
   static scalar_type ga_neg_part(scalar_type t) { return (t >= 0.) ? 0. : -t; }
+  static scalar_type ga_admissible(scalar_type t)
+  { return (t > 0.) ? 0. : std::numeric_limits<scalar_type>::quiet_NaN(); }
   static scalar_type ga_sqr_neg_part(scalar_type t)
   { return (t >= 0.) ? 0. : t*t; }
   static scalar_type ga_half_sqr_neg_part(scalar_type t)
@@ -507,6 +509,9 @@ namespace getfem {
     // Miscellaneous functions
     PREDEF_FUNCTIONS["Heaviside"] = ga_predef_function(ga_Heaviside); // ga_predef_function(ga_Heaviside, 2, "(0)");
     PREDEF_FUNCTIONS["sign"] = ga_predef_function(ga_sign);
+    // 0 if t > 0, NaN otherwise, with a zero derivative: a check of the
+    // domain of a model in a residual, nothing in the tangent matrix
+    PREDEF_FUNCTIONS["Admissible"] = ga_predef_function(ga_admissible, 2, "0");
     PREDEF_FUNCTIONS["abs"] = ga_predef_function(ga_abs, 1, "sign");
     PREDEF_FUNCTIONS["pos_part"]
       = ga_predef_function(ga_pos_part, 1, "Heaviside");

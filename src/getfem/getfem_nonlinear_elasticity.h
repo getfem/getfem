@@ -241,9 +241,8 @@ namespace getfem {
       parameters of the constitutive laws. It could be a vector of value
       of length the number of parameter of the constitutive law or a vector
       field described on a finite element method.
-      It also adds an admissibility brick (det F > 0, see
-      add_admissibility_brick): the returned index is the one of the
-      elasticity brick, the next one is the limit.
+      Its term includes the admissibility limit det F > 0 (see
+      admissibility_term).
   */
   size_type add_nonlinear_elasticity_brick
   (model &md, const mesh_im &mim, const std::string &varname,
@@ -298,9 +297,8 @@ namespace getfem {
       `varname` (the displacement).
       For 2D meshes, switch automatically to plane strain elasticity.
       High-level generic assembly version.
-      It also adds an admissibility brick (det F > 0, see
-      add_admissibility_brick): the returned index is the one of the
-      elasticity brick, the next one is the limit.
+      Its term includes the admissibility limit det F > 0 (see
+      admissibility_term).
   */
   size_type add_finite_strain_elasticity_brick
   (model &md, const mesh_im &mim, const std::string &lawname,

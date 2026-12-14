@@ -136,7 +136,9 @@ solver. The options ``'lsearch'``, ``'max_res'`` or ``'diverged_res'``
 select Newton's method with a line search (``md.solve('lsearch',
 'default')`` the previous default solver).
 
-.. index:: admissibility brick, domain of a model
+.. index:: admissibility brick, Admissible, domain of a model
+
+.. _ud-model-solvers-admissibility:
 
 States out of the domain of a model
 +++++++++++++++++++++++++++++++++++
@@ -144,19 +146,24 @@ States out of the domain of a model
 A Newton step may leave the domain where a model makes sense: an inverted
 element in large deformations (:math:`\det F \le 0`), a plastic multiplier
 beyond its bound. The residual may then still be finite but absurd, and the
-solve lost. The admissibility brick checks that a scalar expression stays
-positive at the integration points (the interpolated values, whatever the
-finite element method)::
+solve lost. The GWFL function ``Admissible(t)``, 0 for :math:`t > 0` and
+NaN otherwise, with a zero derivative, checks that a scalar expression
+stays positive at the integration points (the interpolated values, whatever
+the finite element method)::
 
-  getfem::add_admissibility_brick(md, mim, "Det(Id(meshdim)+Grad_u)");
+  getfem::add_nonlinear_term(md, mim, law
+     + " + Admissible(Det(Id(meshdim)+Grad_u))*Test_u.[1;0;0]");
 
-It adds nothing to the tangent matrix, and sets the residual to NaN when the
+It adds nothing to the tangent matrix, and makes the residual NaN when the
 expression is not positive. All the solvers take a residual that is not
-finite for a state out of the domain, and reduce their step. The finite
-strain elasticity, nonlinear elasticity and finite strain elastoplasticity
-bricks add their own admissibility bricks (:math:`\det F > 0`, and
-:math:`1 - 2\xi > 0` for the plastic multiplier :math:`\xi`), just after
-them in the model.
+finite for a state out of the domain, and reduce their step. In the same
+term as the law, on the same integration method and region, the
+computation of the expression is shared with it. ``getfem::admissibility_term``
+writes the term for a variable, and ``getfem::add_admissibility_brick``
+adds it as a brick of its own. The finite strain elasticity, nonlinear
+elasticity and finite strain elastoplasticity bricks include theirs
+(:math:`\det F > 0`, and :math:`1 - 2\xi > 0` for the plastic multiplier
+:math:`\xi`).
 
 .. index:: Newton's method (history)
 
