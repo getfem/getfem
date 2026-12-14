@@ -28,6 +28,10 @@ The cases (see newton_robustness.py; the contact ones in GWFL):
             lambda = pos_part(lambda + r u), from u = lambda = 0 (a kink).
   ring      the two-layer hyperelastic ring pressed on a rigid ground,
             augmented Lagrangian on its outer face, 20 steps.
+  ring_block  the ring pressed on an elastic block (E = 1e4) by 40 in 20
+            steps, contact between the two deformed bodies by raytracing,
+            augmented Lagrangian; ring_block_5: in 5 steps; ring_block_soft:
+            E = 1e3, by 60 in 4 steps; ring_block_hard: by 80 in 3 steps.
   torsion   a compressible Mooney-Rivlin bar bent and twisted, 10 steps
             (torsion+adm: with the admissibility term det F > 0, GetFEM).
   necking   finite strain plasticity of Simo and Miehe with softening, the
@@ -138,6 +142,78 @@ def obstacle(L):
                                ' + lambda*Test_u + (lambda - pos_part(lambda + u))*Test_lambda')
     L.dirichlet(md, mim, 'u', mfu, 1)
     return md, lambda k: None, 0, (m, mfu, mfl, mim)
+
+
+def ring_mesh(L, ri=90., t1=5., t2=5., g0=20.):
+    """The two-layer ring (inner radius ri, layers t1, t2) at g0 above y = 0:
+    its mesh, its regions CONTACT (outer face), DIRICHLET (ends), RING1,
+    RING2 (the layers)."""
+    CONTACT, DIRICHLET, RING1, RING2 = 1, 3, 11, 12
+    m = L.mesh('structured', 'GT="GT_QK(2,2)";ORG=[-1,-1];SIZES=[2,1];NSUBDIV=[64,2]')
+    m.set_region(CONTACT, m.outer_faces_with_direction([0., -1.], 0.1))
+    left = m.outer_faces_with_direction([-1., 0.], 0.1)
+    right = m.outer_faces_with_direction([1., 0.], 0.1)
+    m.set_region(DIRICHLET, np.append(left, right, axis=1))
+    top = [cv for cv in L.cvids(m) if np.all(L.convex_points(m, cv)[1] > -0.501)]
+    m.set_region(RING1, np.array(top))
+    m.set_region(RING2, np.array([cv for cv in L.cvids(m) if cv not in set(top)]))
+    P = m.pts()
+    x, y = P[0].copy(), P[1].copy()          # the strip [-1,1]x[-1,0] bent
+    rho = np.where(y >= -0.5, ri - 2*t1*y, ri + t1 - 2*t2*(y + 0.5))
+    P[0] = rho*np.sin(np.pi*x/2)
+    P[1] = g0 + ri + t1 + t2 - rho*np.cos(np.pi*x/2)
+    m.set_pts(P)
+    return m
+
+
+def lame(E, nu):
+    return [E*nu/((1+nu)*(1-2*nu)), E/(2*(1+nu))]
+
+
+NEO_HOOKE = ('((Id(meshdim)+Grad_{u})*(Plane_Strain_Compressible_Neo_Hookean_Ciarlet_PK2'
+             '(Grad_{u},{p}))):Grad_Test_{u}')
+
+
+def ring_block(L, steps=20, E_block=1e4, depth=40.):
+    """The ring pressed on an elastic block (260 x 50, neo-Hookean, E_block),
+    frictionless contact by raytracing from the ring's outer face to the
+    block's top, augmented Lagrangian in the deformed configuration on the
+    deformed normal of the ring (as GetFEM's large sliding brick)."""
+    g0 = 20.
+    CONTACT, DIRICHLET, RING1, RING2 = 1, 3, 11, 12
+    TOP, BOTTOM = 5, 7
+    mR = ring_mesh(L, g0=g0)
+    mB = L.mesh('structured', 'GT="GT_QK(2,2)";ORG=[-130,-50];SIZES=[260,50];NSUBDIV=[52,10]')
+    mB.set_region(TOP, mB.outer_faces_with_direction([0., 1.], 0.1))
+    mB.set_region(BOTTOM, mB.outer_faces_with_direction([0., -1.], 0.1))
+    mfuR, mfl, mfuB = L.mesh_fem(mR, 2, 2), L.mesh_fem(mR, 1, 1), L.mesh_fem(mB, 2, 2)
+    mimR, mimB = L.gf.MeshIm(mR, 4), L.gf.MeshIm(mB, 4)
+    md = L.model()
+    md.add_fem_variable('uR', mfuR)
+    md.add_filtered_fem_variable('lam', mfl, CONTACT)
+    md.add_fem_variable('uB', mfuB)
+    md.add_initialized_data('p1', lame(1e5, 0.3))
+    md.add_initialized_data('p2', lame(1e3, 0.3))
+    md.add_initialized_data('pB', lame(E_block, 0.3))
+    md.add_nonlinear_term(mimR, NEO_HOOKE.format(u='uR', p='p1'), RING1)
+    md.add_nonlinear_term(mimR, NEO_HOOKE.format(u='uR', p='p2'), RING2)
+    md.add_nonlinear_term(mimB, NEO_HOOKE.format(u='uB', p='pB'))
+    md.add_initialized_data('dirichlet', [0., 0.])
+    L.dirichlet(md, mimR, 'uR', mfuR, DIRICHLET, 'dirichlet')
+    L.dirichlet(md, mimB, 'uB', mfuB, BOTTOM)
+    md.add_raytracing_transformation('cont', 5.)
+    md.add_master_contact_boundary_to_raytracing_transformation('cont', mB, 'uB', TOP)
+    md.add_slave_contact_boundary_to_raytracing_transformation('cont', mR, 'uR', CONTACT)
+    md.add_initialized_data('r', 300.)
+    n = 'Transformed_unit_vector(Grad_uR, Normal)'      # (outward of the ring)
+    g = '(Interpolate(X,cont)+Interpolate(uB,cont)-X-uR).%s' % n
+    md.add_nonlinear_term(mimR, 'Interpolate_filter(cont, lam*%s.(Test_uR-Interpolate(Test_uB,cont))'
+                                ' + (lam - pos_part(lam - r*%s))*Test_lam/r, 1)'
+                                ' + Interpolate_filter(cont, lam*Test_lam/r, 0)' % (n, g), CONTACT)
+
+    def load(k):
+        md.set_variable('dirichlet', [0., -g0 - depth*k/steps])
+    return md, load, steps, (mR, mB, mfuR, mfl, mfuB, mimR, mimB)
 
 
 def ring(L, steps=20):
@@ -325,7 +401,12 @@ def necking(L, steps=40, admissible=False):
     return md, load, steps, (m, mf1, mfN, mfu, mfp, mim, mimd1, mimd4), after
 
 
-CASES = {'atan': atan, 'cubic': cubic, 'obstacle': obstacle, 'ring': ring, 'torsion': torsion,
+CASES = {'atan': atan, 'cubic': cubic, 'obstacle': obstacle, 'ring': ring,
+         'ring_block': ring_block,
+         'ring_block_5': lambda L: ring_block(L, steps=5),
+         'ring_block_soft': lambda L: ring_block(L, steps=4, E_block=1e3, depth=60.),
+         'ring_block_hard': lambda L: ring_block(L, steps=3, depth=80.),
+         'torsion': torsion,
          'torsion+adm': lambda L: torsion(L, admissible=True), 'necking': necking,
          'necking+adm': lambda L: necking(L, admissible=True)}
 
