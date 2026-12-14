@@ -252,3 +252,15 @@ str = "Diff((Grad_w+Grad_w'-Id(2)*u):Grad(w),u,Norm(v))"; print('\nAssembly stri
 res = gf.asm_expression_analysis(str, mim, 0, md)
 if (res != "((-([[1,0],[0,1]]*Norm(v))):Grad_w)"):
   print("Wrong Diff result"); exit(1)
+
+# A component of a test function, assembled as its contraction with a unit
+# vector or matrix (the fused assembly)
+for order, s1, s2 in ((1, "u*Test_v(2)", "u*(Test_v.[0;1;0])"),
+                      (1, "u*Grad_Test_w(2,1)", "u*(Grad_Test_w:[0,0;1,0])"),
+                      (2, "Test_v(1)*Test2_w(2)",
+                       "(Test_v.[1;0;0])*(Test2_w.[0;1])")):
+  A = gf.asm('generic', mim, order, s1, -1, md)
+  B = gf.asm('generic', mim, order, s2, -1, md)
+  if order == 2: A = A.full(); B = B.full()
+  if (np.abs(A - B).max() > 1e-14 * np.abs(B).max()):
+    print("Wrong assembly of %s" % s1); exit(1)

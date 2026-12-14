@@ -2731,6 +2731,29 @@ namespace getfem {
             pnode->tensor()(mi3) = pnode->children[0]->tensor()(mi1);
           }
           tree.clear_children(pnode);
+        } else if (indices.empty() && child0->nb_test_functions() == 1
+                   && (child0->tensor_order() == 1
+                       || child0->tensor_order() == 2)) {
+          // A component of a test function, Test_u(i) or Grad_Test_u(i,j):
+          // its contraction with a constant unit tensor, Test_u.e_i, which
+          // the assembly can fuse
+          size_type order = child0->tensor_order();
+          std::vector<pga_tree_node> ind(pnode->children.begin()+1,
+                                         pnode->children.end());
+          for (pga_tree_node pind : ind) tree.clear_node(pind);
+          tree.add_child(pnode, GA_NODE_CONSTANT);
+          pga_tree_node e = pnode->children.back();
+          bgeot::multi_index mie(order);
+          if (order == 1)
+            e->init_vector_tensor(child0->tensor_proper_size(0));
+          else
+            e->init_matrix_tensor(child0->tensor_proper_size(0),
+                                  child0->tensor_proper_size(1));
+          for (size_type i = 0; i < order; ++i) mie[i] = mi1[i];
+          gmm::clear(e->tensor().as_vector());
+          e->tensor()(mie) = scalar_type(1);
+          pnode->node_type = GA_NODE_OP;
+          pnode->op_type = (order == 1) ? GA_DOT : GA_COLON;
         }
       }
       break;
