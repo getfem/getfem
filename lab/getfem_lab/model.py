@@ -206,8 +206,11 @@ them at least (parse_step, step_models).
 Transient solver: {"name", "type": "transient", "steps": [model names],
 "time": {"start": 0, "end", "step"}, "coupling": "sequence" | "staggered"
 (then "max_iter", "tolerance", "relaxation": iterations at each time step),
-"save": {"every": n[, "series": m]}, "schemes": {"model/variable": scheme}}. The models are
-solved at each time step, in turn. The solver chooses the time scheme of
+"save": {"every": n[, "series": m]}, "schemes": {"model/variable": scheme}, "substeps": n}.
+The models are solved at each time step, in turn. A time step whose
+Newton iterations do not converge is solved again in substeps, halved at
+each failure up to n times (DEFAULT_SUBSTEPS; 0: none; not with an
+explicit scheme), the results still at the time steps. The solver chooses the time scheme of
 each variable which may have a time derivative (that of a module with one,
 MODULE_SPECS[...]["inertia"]: rho*cp*Dot_T*Test_T for the heat), keyed by
 "model name/variable name" (default_scheme if missing): {"type":
@@ -332,6 +335,7 @@ PLOT_AT = {"point": "the value at a point", "integral": "the integral on a selec
 PLOT_POINTS = 101
 MODAL_MAX_MODES = 500
 COUPLINGS = ("sequence", "staggered")         # of the models at each time step
+DEFAULT_SUBSTEPS = 6     # a time step whose Newton fails: halved up to this number of times
 # The time schemes of a variable with a time derivative: first order (Dot_u,
 # the heat), second order (Dot2_u, the elastodynamics); or stationary.
 SCHEMES = {
@@ -2872,6 +2876,8 @@ def _validate_transient(model, s, where, steps, errors) -> None:
                 errors.append(f"{where}.time.step: more than a million steps")
     if s.get("coupling", "sequence") not in COUPLINGS:
         errors.append(f"{where}.coupling: {', '.join(COUPLINGS)} expected, got {s.get('coupling')!r}")
+    if "substeps" in s:
+        _check_int(s["substeps"], 0, 30, f"{where}.substeps", errors)
     save = s.get("save", {})
     if not isinstance(save, dict):
         errors.append(f"{where}.save: {{'every': n}} expected")

@@ -58,6 +58,7 @@ LAB_TESTS =                                     \
     tests/test_splines.py                       \
     tests/test_transforms.py                    \
     tests/test_transient.py                     \
+    tests/test_substeps.py                      \
     tests/test_view.py                          \
     tests/test_elastodynamics.py                \
     tests/test_explicit.py                      \

@@ -1917,7 +1917,13 @@ def fields(model: dict, path: Path) -> list[Field]:
                                "steps, more often than the fields; empty: with them"),
                     Field(path + ("coupling",), "Coupling at each step", "choice",
                           (("sequence", "the models in turn"), ("staggered", "staggered iterations")),
-                          op="solver_type")]
+                          op="solver_type"),
+                    Field(path + ("substeps",), "Substeps (max halvings)", "int",
+                          help="A time step whose Newton iterations do not converge (a load step too "
+                               "large) is solved again in substeps: halved at each failure, up to this "
+                               f"number of times (default {M.DEFAULT_SUBSTEPS}; 0: none), doubled again "
+                               "after two successes; the results still at the time steps. BDF2 as "
+                               "implicit Euler in the substeps; not with an explicit scheme")]
             for name in M.step_models(s):
                 md = M.model_by_name(model, name)
                 for u in M.timeable_variables(md) if md else []:

@@ -859,6 +859,17 @@ written at the new time (see :ref:`lab-time-schemes`), variables with
 different schemes and stationary variables are solved together without
 difficulty, in one model or in coupled ones.
 
+A time step whose Newton iterations do not converge (a load step too large
+for a quasi-static nonlinear model, a sharp change in a dynamics) is solved
+again in **substeps**: from the state at the start of the step, halved at
+each failure, up to ``"substeps"`` times (6 by default, 0: none; the
+*Substeps* field of the solver), doubled again after two successes. The
+results stay at the time steps; the warnings list the steps cut, and
+``results['solver']['substeps']`` gives them with their number of
+substeps. In the substeps, BDF2 is replaced by an implicit Euler step (its
+two previous values then those of the time steps again); there are none
+with an explicit scheme (no Newton iterations, and a stability limit).
+
 - The variables start from their **initial** value (a number or an
   expression of the coordinates and the parameters; 0 by default) and,
   second order in time, their **initial velocity** (``initial_velocity``,

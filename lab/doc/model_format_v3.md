@@ -167,7 +167,9 @@ expression (a GWFL macro), so that it may depend on the variables.
 Global (`solvers`): `sequence` (`steps`), `staggered` (`steps`, `max_iter`,
 `tolerance`, `relaxation`), `transient` (`steps`, `time`: `start`, `end`,
 `step`; `coupling`: `sequence` or `staggered` at each time step; `save`:
-`every`; `schemes`: per model, `{"type": "theta", "theta": 1}`); later:
+`every`; `schemes`: per model, `{"type": "theta", "theta": 1}`;
+`substeps`: the halvings of a time step whose Newton fails, 6 by
+default); later:
 `sweep` (`parameter`, `values`, `steps`), other schemes (Newmark, HHT).
 Without a global solver, the models are solved in the order of their
 imports.

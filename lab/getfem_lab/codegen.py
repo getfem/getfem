@@ -2208,6 +2208,19 @@ NEWTON_COLUMNS = ('method', 'residual', 'scaled_residual', 'increment', 'step', 
                   'evaluations', 'linear_solves')
 
 
+def has_variable(md, name):
+    """Whether the model has this variable or data."""
+    try:
+        md.variable(name)
+        return True
+    except RuntimeError:
+        return False
+
+
+class NewtonFailure(RuntimeError):
+    """Newton's method did not converge (a time step can be cut into substeps)."""
+
+
 def solve(md, R, max_iter=100, rtol=1e-8, max_res=0., check_linear=True, lsolver='auto'):
     """Solve a model and check the result (check_linear: the linear system);
     R: its results entries. Newton's method with a scaled residual norm:
@@ -2252,7 +2265,7 @@ def solve(md, R, max_iter=100, rtol=1e-8, max_res=0., check_linear=True, lsolver
             raise RuntimeError(f'solve failed (relative residual {residual:.1e}): the system is '
                                'probably singular, check the boundary conditions')
     elif not converged:
-        raise RuntimeError(f'Newton iterations did not converge: {message}')
+        raise NewtonFailure(f'Newton iterations did not converge: {message}')
     if check_linear and not converged:
         R.setdefault('warnings', []).append(
             'the linear system is singular: the solution is not unique '
@@ -2505,6 +2518,85 @@ def _coupled_code(solver: dict, coupling: str, by: dict, w: ScriptWriter) -> Non
       f"after {int(solver['max_iter'])} iterations')")
 
 
+def _scheme_data(u: str, sc: dict) -> list[str]:
+    """The data of a variable in time, of its scheme (saved with it before a
+    time step, see shift)."""
+    if M.is_explicit(sc):
+        return [u + d for d in ("__prev", "__rate", "__rate2", "__v", "__a", "__mem")]
+    if M.SCHEME_ORDER[sc["type"]] == 2:
+        mem = M.second_order_coefficients(sc)["inertia"][3] != 0.0
+        return [u + d for d in ("__prev", "__rate", "__rate2", "__acc", "__vel", "__inertia_c")
+                + (("__mem",) if mem else ())]
+    return [u + d for d in ("__prev", "__rate", "__scheme") + (("__prev2",) if sc.get("type") == "bdf2" else ())]
+
+
+def _substep_code(solver: dict, cs: list[Ctx], by: dict, w: ScriptWriter) -> None:
+    """solve_step(t, dt): the models solved at the time t; snapshot() and
+    restore(S): the state of the models (their variables, the data of their
+    schemes); substeps(t0, dt, S0): a time step whose Newton iterations did
+    not converge solved again in substeps, halved at each failure (at most
+    MAX_HALVINGS times), doubled again after two successes. Not with an
+    explicit scheme (no Newton, a stability limit)."""
+    explicit = any(M.is_explicit(sc) for c in cs for sc in c.schemes.values())
+    halvings = 0 if explicit else int(solver.get("substeps", M.DEFAULT_SUBSTEPS))
+    w("DT = (T_END - T_START) / N_STEPS")
+    w(f"MAX_HALVINGS = {halvings}" + ("   # (an explicit scheme: no substeps)" if explicit else ""))
+    w("SUBSTEPS = []   # [time step, number of substeps]")
+    w("")
+    w("def solve_step(t, dt):")
+    w('    """The models solved at the time t (the time step dt)."""')
+    w.indent = "    "
+    w("set_time(t, dt)")
+    _coupled_code(solver, solver["coupling"], by, w)
+    if solver["coupling"] == "staggered":
+        w("if not results['solver']['converged']:")
+        w("    results['warnings'][-1] += f' (at t = {t:g})'")
+    w.indent = ""
+    w("")
+    w("STATE = {}   # the variables of each model, the data of their schemes")
+    for c in cs:
+        names = [v["name"] for v in c.md["variables"]] + [n for u, sc in c.schemes.items()
+                                                           for n in _scheme_data(u, sc)]
+        w(f"STATE[{c.py}] = [n for n in {names!r} if has_variable({c.py}, n)]")
+    w("")
+    w("def snapshot():")
+    w("    return {md: {n: np.array(md.variable(n)) for n in names} for md, names in STATE.items()}")
+    w("")
+    w("def restore(S):")
+    w("    for md, values in S.items():")
+    w("        for n, v in values.items():")
+    w("            md.set_variable(n, v)")
+    w("")
+    w("def substeps(t0, t1, S0):")
+    w('    """The time step from t0 to t1 in substeps; their number."""')
+    w("    restore(S0)")
+    for c in cs:
+        for u, sc in c.schemes.items():
+            if sc.get("type") == "bdf2":
+                w(f"    {c.py}.set_variable('{u}__scheme', [1.0, -1.0, 0.0, 0.0])   # (implicit Euler)")
+    w("    tau, h, level, n, easy = t0, (t1 - t0) / 2, 1, 0, 0")
+    w("    while True:")
+    w("        last = tau + h >= t1 - 1e-9 * (t1 - t0)")
+    w("        if last:")
+    w("            h = t1 - tau")
+    w("        S = snapshot()")
+    w("        try:")
+    w("            solve_step(t1 if last else tau + h, h)")
+    w("        except NewtonFailure:")
+    w("            restore(S)")
+    w("            level, easy = level + 1, 0")
+    w("            if level > MAX_HALVINGS:")
+    w("                raise")
+    w("            h /= 2")
+    w("            continue")
+    w("        tau, n, easy = tau + h, n + 1, easy + 1")
+    w("        if last:")
+    w("            return n")
+    w("        shift(0)")
+    w("        if easy >= 2 and level > 1:")
+    w("            h, level, easy = 2 * h, level - 1, 0")
+
+
 def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter, previous: bool = False) -> None:
     """The time loop: the initial values, then at each time step the time
     and the data depending on it set, the models solved (in sequence or by
@@ -2674,16 +2766,29 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
             w("set_time(T_START, (T_END - T_START) / N_STEPS)")
     w("save(0, T_START)")
     w("")
+    _substep_code(solver, cs, by, w)
+    w("")
     w("# The time steps")
     w("for k in range(1, N_STEPS + 1):")
     w.indent = "    "
     w("t = T_START + k * (T_END - T_START) / N_STEPS")
-    w("set_time(t, (T_END - T_START) / N_STEPS)")
-    _coupled_code(solver, solver["coupling"], by, w)
-    if solver["coupling"] == "staggered":
-        w("if not results['solver']['converged']:")
-        w("    results['warnings'][-1] += f' (at t = {t:g})'")
+    w("S0 = snapshot()")
+    w("try:")
+    w("    solve_step(t, DT)")
+    w("    cut = 0")
+    w("except NewtonFailure:")
+    w("    if not MAX_HALVINGS:")
+    w("        raise")
+    w("    cut = substeps(T_START + (k - 1) * (T_END - T_START) / N_STEPS, t, S0)")
+    w("    SUBSTEPS.append([k, cut])")
     w("shift(k)")
+    bdf2 = [(c, u) for c in cs for u, sc in c.schemes.items() if sc.get("type") == "bdf2"]
+    if bdf2:
+        w("if cut:   # BDF2: its two previous values, its coefficients (implicit Euler in the substeps)")
+        for c, u in bdf2:
+            w(f"    {c.py}.set_variable('{u}__prev2', S0[{c.py}][{u!r}])")
+            w(f"    if k > 1:")
+            w(f"        {c.py}.set_variable('{u}__scheme', S0[{c.py}]['{u}__scheme'])")
     w(f"progress('step', solver={solver['name']!r}, k=k, n=N_STEPS, t=t)")
     if often != every:
         w(f"if k % {every} == 0 or k % {often} == 0 or k == N_STEPS:")
@@ -2694,6 +2799,11 @@ def _transient_code(model: dict, solver: dict, ctxs: list[Ctx], w: ScriptWriter,
     w.indent = ""
     w(f"results['solver'] = {{'name': {solver['name']!r}, 'type': 'transient', 'steps': N_STEPS, "
       f"'start': T_START, 'end': T_END}}")
+    w("if SUBSTEPS:")
+    w("    results['solver']['substeps'] = SUBSTEPS")
+    w("    results.setdefault('warnings', []).append(")
+    w(f"        f'solver {solver['name']}: Newton did not converge on the whole time step at ' + ', '.join(")
+    w("            f'step {k} (t = {T_START + k * DT:g}, cut into {n} substeps)' for k, n in SUBSTEPS))")
     w("for name, S in SERIES.items():")
     w("    results['models'][name]['series'] = S")
     for c in cs:

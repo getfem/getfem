@@ -456,6 +456,9 @@ Transient global solver
    * - Coupling at each step
      - ``coupling``
      - one of ``sequence`` (the models in turn), ``staggered`` (staggered iterations)
+   * - Substeps (max halvings)
+     - ``substeps``
+     - integer. A time step whose Newton iterations do not converge (a load step too large) is solved again in substeps: halved at each failure, up to this number of times (default 6; 0: none), doubled again after two successes; the results still at the time steps. BDF2 as implicit Euler in the substeps; not with an explicit scheme
    * - Scheme of T (heat)
      - ``schemes.heat/T.type``
      - one of ``stationary`` (stationary (no time derivative: quasi-static)), ``theta`` (theta-method (1: implicit Euler, 0.5: Crank-Nicolson)), ``bdf2`` (BDF2 (second order; its first step: implicit Euler, or Crank-Nicolson)), ``rk2`` (explicit Runge-Kutta 2 (Heun)), ``rk4`` (explicit Runge-Kutta 4 (classical)). The time scheme of the variable: stationary (no time derivative, the equation solved at each time), or a scheme of the order of its time derivative (theta-method, BDF2; explicit: RK2, RK4)
