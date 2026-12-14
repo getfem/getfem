@@ -225,3 +225,10 @@ which is freely available at |link23|_. It is based on |gf| and is intended to b
 .. _im-gear: ../_static/gear.png
 
 .. centered:: |im-gear|_
+
+.. toctree::
+   :hidden:
+
+   tripod_source
+   stokes-source
+   helmholtz_source

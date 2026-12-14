@@ -6,8 +6,8 @@
 
 .. _ud-install-linux:
 
-How to install from sources on Linux
-====================================
+Linux, from sources
+===================
 
 See the `download and install <../download.html>`_ page for the general requirements and the download of the last stable version of |gf|.
 
@@ -253,30 +253,3 @@ A few precompiled versions of the Matlab interface are available on the `downloa
 A second problem, arising with recent distributions of Matlab (since 2016a), is the incompatibility of some libraries with the ILP64 version of MKL loaded by Matlab, which uses 64-bit integers instead of the 32-bit ones of most system BLAS/LAPACK libraries. Recent releases of |gf| are compatible with both 64-bit and 32-bit integer BLAS/LAPACK libraries. However, MUMPS, for instance, has to be recompiled with 64-bit integers to be compatible with MKL ILP64, while the MUMPS version of the system uses 32-bit integers. If problems of this kind are encountered, you can try to force Matlab to load 32-bit BLAS and LAPACK libraries with::
 
   LD_PRELOAD=/usr/lib/libblas.so:/usr/lib/liblapack.so matlab
-
-
-How to use the Docker images of the Python interface
-====================================================
-
-Docker images of |gf| are published on `Docker Hub <https://hub.docker.com/>`_:
-
-- `getfemdoc/getfem <https://hub.docker.com/r/getfemdoc/getfem>`_
-
-.. hint::
-
-   To run a Python script with the development version::
-
-      $ docker run --rm -v `pwd`:/work getfemdoc/getfem:latest /venv/bin/python3 script.py
-
-   To run the Python interpreter with the development version::
-
-      $ docker run --rm -v `pwd`:/work -t -i getfemdoc/getfem:latest /venv/bin/python3
-
-   To run a Python script with version 5.4::
-
-      $ docker run --rm -v `pwd`:/work getfemdoc/getfem:v5.4 /venv/bin/python3 script.py
-
-   To run the Python interpreter with version 5.4::
-
-      $ docker run --rm -v `pwd`:/work -t -i getfemdoc/getfem:v5.4 /venv/bin/python3
-
