@@ -17,7 +17,8 @@
 
 EXTRA_DIST = \
 	newton_robustness.py		\
-	newton_robustness_ref.json
+	newton_robustness_ref.json	\
+	compare_getfem_rs.py
 
 check_PROGRAMS =
 
