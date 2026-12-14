@@ -1,6 +1,6 @@
 .. include:: ../replaces.txt
 
-.. _how-to-install:
+.. _ud-install:
 
 How to install
 ==============

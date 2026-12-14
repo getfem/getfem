@@ -11,7 +11,6 @@ User documentation of the library
    :maxdepth: 2
 
    intro
-   install
    linalg
    parallel
    catch

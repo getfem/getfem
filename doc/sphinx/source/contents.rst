@@ -17,12 +17,6 @@
 
    whatsnew/index.rst
    documenting/index.rst
-   glossary.rst
-
-   about.rst
-   bugs.rst
-   copyright.rst
-   license.rst
-   lists.rst
    screenshots/shots.rst
+   about_getfem.rst
 
