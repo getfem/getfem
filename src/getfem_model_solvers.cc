@@ -835,7 +835,8 @@ namespace getfem {
           while (alpha >= 1e-6) {
             gmm::add(x, gmm::scaled(dx, alpha), xt);
             set_state(xt);
-            bool finite = evaluate();
+            // (a residual finite but |R|_D overflowing: out of the domain too)
+            bool finite = evaluate() && std::isfinite(dnorm(prhs()));
             if (finite && (!back || dnorm(prhs()) <= (1. - 1e-4 * alpha) * fc))
               { ok = true; break; }
             if (!back) {                        // out of the domain
