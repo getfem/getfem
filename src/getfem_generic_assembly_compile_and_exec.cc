@@ -5520,6 +5520,24 @@ namespace getfem {
   };
 
 
+  // Infinity norm of an element matrix, without branch and with four
+  // accumulators (vectorized). NaN entries ignored, as by gmm::vect_norminf.
+  inline scalar_type ga_elem_norminf(const base_vector &e) {
+    const scalar_type *p = e.data();
+    const size_type n = e.size(), n4 = n - n % 4;
+    scalar_type m[4] = {0., 0., 0., 0.};
+    for (size_type i = 0; i < n4; i += 4)
+      for (size_type j = 0; j < 4; ++j) {
+        scalar_type a = std::abs(p[i+j]);
+        m[j] = (a > m[j]) ? a : m[j];
+      }
+    for (size_type i = n4; i < n; ++i) {
+      scalar_type a = std::abs(p[i]);
+      m[0] = (a > m[0]) ? a : m[0];
+    }
+    return std::max(std::max(m[0], m[1]), std::max(m[2], m[3]));
+  }
+
   template <class MAT>
   inline void add_elem_matrix
   (MAT &K, const std::vector<size_type> &dofs1,
@@ -5808,7 +5826,7 @@ namespace getfem {
                                                   : (reduced_mf2 ? Kru : Krr);
         GA_DEBUG_ASSERT(I1->size() && I2->size(), "Internal error");
 
-        scalar_type ninf = gmm::vect_norminf(elem);
+        scalar_type ninf = ga_elem_norminf(elem);
         if (ninf == scalar_type(0)) return 0;
 
         size_type s1 = t.sizes()[0], s2 = t.sizes()[1];
@@ -5922,7 +5940,7 @@ namespace getfem {
       bool empty_weight = (coeff == scalar_type(0));
       add_tensor_to_element_matrix(true, empty_weight); // t --> elem
 
-      scalar_type ninf = gmm::vect_norminf(elem);
+      scalar_type ninf = ga_elem_norminf(elem);
       if (ninf == scalar_type(0)) return 0;
 
       model_real_sparse_matrix &K = reduced_mf2 ? Kxu : Kxr;
@@ -5984,7 +6002,7 @@ namespace getfem {
       bool empty_weight = (coeff == scalar_type(0));
       add_tensor_to_element_matrix(true, empty_weight); // t --> elem
 
-      scalar_type ninf = gmm::vect_norminf(elem);
+      scalar_type ninf = ga_elem_norminf(elem);
       if (ninf == scalar_type(0)) return 0;
 
       model_real_sparse_matrix &K = reduced_mf1 ? Kux : Krx;
@@ -6046,7 +6064,7 @@ namespace getfem {
       bool empty_weight = (coeff == scalar_type(0));
       add_tensor_to_element_matrix(true, empty_weight); // t --> elem
 
-      scalar_type ninf = gmm::vect_norminf(elem);
+      scalar_type ninf = ga_elem_norminf(elem);
       if (ninf == scalar_type(0)) return 0;
 
       size_type s1 = t.sizes()[0], s2 = t.sizes()[1];
@@ -6097,7 +6115,7 @@ namespace getfem {
     virtual void finalize() {
       GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
 
-      scalar_type ninf = gmm::vect_norminf(elem);
+      scalar_type ninf = ga_elem_norminf(elem);
       if (ninf == scalar_type(0)) return;
 
       size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num(), N=ctx1.N();
@@ -6159,7 +6177,7 @@ namespace getfem {
     virtual void finalize() {
       GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
 
-      scalar_type ninf = gmm::vect_norminf(elem);
+      scalar_type ninf = ga_elem_norminf(elem);
       if (ninf == scalar_type(0)) return;
       size_type s1 = t.sizes()[0], s2 = t.sizes()[1], N = ctx1.N();
 
@@ -6236,7 +6254,7 @@ namespace getfem {
       GA_DEBUG_ASSERT(I1.size() && I2.size(), "Internal error");
       size_type ss1 = t.sizes()[0]/QQ, ss2 = t.sizes()[1]/QQ;
 
-      scalar_type ninf = gmm::vect_norminf(elem) * 1E-14;
+      scalar_type ninf = ga_elem_norminf(elem) * 1E-14;
       if (ninf == scalar_type(0)) return;
       size_type N = ctx1.N();
       size_type cv1 = ctx1.convex_num(), cv2 = ctx2.convex_num();
