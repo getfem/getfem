@@ -142,8 +142,8 @@ namespace getfem {
 		      pintegration_method sing = 0);
     mesh_im_level_set(void);
 
-    virtual pintegration_method int_method_of_element(size_type cv) 
-      const;
+    virtual const pintegration_method &
+    int_method_of_element(size_type cv) const;
     ~mesh_im_level_set() { clear_build_methods(); }
 
 
@@ -231,8 +231,8 @@ namespace getfem {
 			    pintegration_method pim = 0);
     mesh_im_cross_level_set(void);
 
-    virtual pintegration_method int_method_of_element(size_type cv) 
-      const;
+    virtual const pintegration_method &
+    int_method_of_element(size_type cv) const;
     ~mesh_im_cross_level_set() { clear_build_methods(); }
 
   };

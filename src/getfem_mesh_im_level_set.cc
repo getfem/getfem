@@ -65,7 +65,7 @@ namespace getfem {
   { mls = 0; is_adapted = false; }
 
 
-  pintegration_method
+  const pintegration_method &
   mesh_im_level_set::int_method_of_element(size_type cv) const {
     if (!is_adapted) const_cast<mesh_im_level_set *>(this)->adapt();
     if (cut_im.convex_index().is_in(cv))
@@ -508,7 +508,7 @@ namespace getfem {
   { mls = 0; is_adapted = false; }
 
 
-  pintegration_method
+  const pintegration_method &
   mesh_im_cross_level_set::int_method_of_element(size_type cv) const {
     if (!is_adapted) const_cast<mesh_im_cross_level_set *>(this)->adapt();
     if (cut_im.convex_index().is_in(cv))

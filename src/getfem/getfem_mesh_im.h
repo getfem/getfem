@@ -113,8 +113,9 @@ namespace getfem {
         no integration is associated, the function will crash! use the
         convex_index() of the mesh_im to check that a fem is
         associated to a given convex) */
-    virtual pintegration_method int_method_of_element(size_type cv) const
-    { return  ims[cv]; }
+    // (a reference: no copy of the shared pointer for each element)
+    virtual const pintegration_method &
+    int_method_of_element(size_type cv) const { return ims[cv]; }
     void clear(void);
 
     size_type memsize() const {

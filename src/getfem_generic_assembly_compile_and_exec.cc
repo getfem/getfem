@@ -11112,7 +11112,9 @@ namespace getfem {
               // Shared pointers copied only when they change
               const bgeot::pgeometric_trans &pgt_cv = m.trans_of_convex(v.cv());
               if (pgt != pgt_cv) pgt = pgt_cv;
-              pim = mim.int_method_of_element(v.cv());
+              const pintegration_method &pim_cv
+                = mim.int_method_of_element(v.cv());
+              if (pim != pim_cv) pim = pim_cv;
               m.points_of_convex(v.cv(), G1);
 
               if (pim->type() == IM_NONE) continue;

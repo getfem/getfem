@@ -1011,7 +1011,7 @@ namespace getfem {
     return im_last;
   }
 
-  pintegration_method im_none() {
+  const pintegration_method &im_none() {
     THREAD_SAFE_STATIC pintegration_method im_last = nullptr;
      if (!im_last) im_last = int_method_descriptor("IM_NONE");
      return im_last;

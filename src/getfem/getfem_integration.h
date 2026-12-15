@@ -272,7 +272,7 @@ namespace getfem
   pintegration_method classical_approx_im(bgeot::pgeometric_trans pgt, dim_type degree);
 
   /// return IM_NONE
-  pintegration_method im_none(void);
+  const pintegration_method &im_none(void);
 
 
   class mesh_im;
