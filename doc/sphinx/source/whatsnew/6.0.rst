@@ -265,3 +265,7 @@ The main changes are:
    * The infinity norm of the element matrices (threshold of the addition
      to the global matrix) computed without branch: up to 1.4 times faster
      assembly of the elasticity terms on P2 tetrahedra.
+
+   * Fused matrix assembly of the vectorized mass and stiffness terms: the
+     scalar base functions read directly, without the copy of the
+     vectorized test functions (about 10 % faster).
