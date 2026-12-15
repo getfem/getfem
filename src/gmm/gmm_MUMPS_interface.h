@@ -64,8 +64,10 @@ extern "C" {
 
 }
 
-#if defined(__GNUC__) && !defined(_WIN32)
-// SCOTCH (when MUMPS uses it): null if not loaded
+#if defined(__GNUC__) && defined(__ELF__)
+// SCOTCH (when MUMPS uses it): null if not loaded. A weak undefined symbol
+// is allowed on ELF only (not by the Mach-O linker of macOS).
+# define GMM_SCOTCH_RANDOM_RESET
 extern "C" void SCOTCH_randomReset(void) __attribute__((weak));
 #endif
 
@@ -282,7 +284,7 @@ namespace gmm {
 
     inline void run_job(int job) {
       id.job = job;
-#if defined(__GNUC__) && !defined(_WIN32)
+#ifdef GMM_SCOTCH_RANDOM_RESET
       // SCOTCH's random generator, global, reset before each analysis: the
       // same ordering of the same matrix whatever was analyzed before
       if ((job == 1 || job == 4 || job == 6) && SCOTCH_randomReset)
