@@ -260,7 +260,9 @@ The main changes are:
      and 20-node hexahedra, 1.1 to 1.4 times faster for hyperelastic
      terms on P2 tetrahedra. The environment variable ``GETFEM_FACTOR``
      set to ``0`` disables it, set to ``all`` uses it for all the matrix
-     terms where it applies (for tests).
+     and vector terms where it applies (for tests). Also for the vector
+     terms not handled by the fused vector assembly (residuals of
+     hyperelasticity, about 10 % faster).
 
    * The infinity norm of the element matrices (threshold of the addition
      to the global matrix) computed without branch: up to 1.4 times faster
