@@ -66,6 +66,14 @@ typedef std::shared_ptr<sub_gf_md_get> psub_command;
 // Function to avoid warning in macro with unused arguments.
 template <typename T> static inline void dummy_func(T &) {}
 
+// The scaled Newton solver is the default of solve, except in parallel
+// (no preprocessor directive inside the arguments of sub_command)
+#if GETFEM_PARA_LEVEL > 1
+static const bool scaled_newton_default = false;
+#else
+static const bool scaled_newton_default = true;
+#endif
+
 #define sub_command(name, arginmin, arginmax, argoutmin, argoutmax, code) { \
     struct subc : public sub_gf_md_get {                                    \
       virtual void run(getfemint::mexargs_in& in,                           \
@@ -569,11 +577,9 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
      // the default solver for a real model (the message then output only
      // when asked for, by a scaled solver option or the history)
-     bool scaled_default = !scaled && !newton_options && !diverged_res
+     bool scaled_default = scaled_newton_default && !scaled
+                            && !newton_options && !diverged_res
                             && !md->is_complex();
-#if GETFEM_PARA_LEVEL > 1
-     scaled_default = false;
-#endif
      if (scaled || scaled_default) { // Newton's method with a scaled residual norm
        if (newton_options)
          THROW_BADARG("'max_res', 'lsearch' and the line search options "
