@@ -1448,7 +1448,7 @@ namespace bgeot {
     if (c.empty()) init_val();
     size_type N = G.nrows(), k = pgt->nb_points();
     P.resize(N);
-    scalar_type *p = P.begin(); // a single access to the storage
+    scalar_type *p = &*(P.begin()); // a single access to the storage
     std::fill(p, p+N, scalar_type(0));
     const scalar_type *g = &(*G.begin());
     const base_vector &ci = c[i];

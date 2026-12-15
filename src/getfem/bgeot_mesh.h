@@ -97,7 +97,7 @@ namespace bgeot {
       G.base_resize(N, Np);
       auto it = G.begin();
       for (size_type i = 0; i < Np; ++i, it += N) {
-        const scalar_type *p = pts[rct[i]].const_begin(); // a single access
+        const scalar_type *p = &*(pts[rct[i]].begin()); // a single access
         std::copy(p, p + N, it);
       }
     }
