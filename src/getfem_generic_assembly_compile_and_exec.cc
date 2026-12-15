@@ -9995,6 +9995,38 @@ namespace getfem {
     return false;
   }
 
+  // A side of a product handled by the fused assembly: a test function, or
+  // its product by a tensor without test function (M*G, G*M)
+  static bool ga_factor_fused_side(const pga_tree_node pnode) {
+    auto is_test = [](const pga_tree_node pn) {
+      return pn->node_type == GA_NODE_VAL_TEST
+        || pn->node_type == GA_NODE_GRAD_TEST
+        || pn->node_type == GA_NODE_DIVERG_TEST;
+    };
+    if (is_test(pnode)) return true;
+    if (pnode->node_type != GA_NODE_OP || pnode->op_type != GA_MULT
+        || pnode->children.size() != 2) return false;
+    const pga_tree_node c0 = pnode->children[0], c1 = pnode->children[1];
+    return (is_test(c0) && c1->test_function_type == 0)
+        || (is_test(c1) && c0->test_function_type == 0);
+  }
+
+  // Whether all the terms are products of such sides (fused assembly)
+  static bool ga_factor_fusable(const pga_tree_node root) {
+    ga_fused_decomposition d;
+    if (!ga_fused_decompose(root, ga_fused_decomposition::term(), d))
+      return false;
+    for (const ga_fused_decomposition::term &t : d.terms) {
+      const pga_tree_node pn = t.leaf;
+      if (pn->node_type != GA_NODE_OP || pn->children.size() != 2
+          || !(pn->op_type == GA_DOT || pn->op_type == GA_COLON
+               || pn->op_type == GA_MULT)
+          || !ga_factor_fused_side(pn->children[0])
+          || !ga_factor_fused_side(pn->children[1])) return false;
+    }
+    return true;
+  }
+
   // GETFEM_FACTOR: 0 never, all always, otherwise when worth it
   static int ga_factor_mode() {
     static const int mode = [] {
@@ -10036,7 +10068,8 @@ namespace getfem {
       side[k].q = mf->get_qdim();
       side[k].N = mf->linked_mesh().dim();
     }
-    if (mode == 1 && !ga_factor_data_product(root)) return false;
+    if (mode == 1 && (!ga_factor_data_product(root)
+                      || ga_factor_fusable(root))) return false;
     std::vector<pga_tree_node> leaves;
     if (!ga_factor_collect(root, side, name, leaves)
         || !side[0].S || !side[1].S) return false;
