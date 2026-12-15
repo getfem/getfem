@@ -778,7 +778,7 @@ namespace getfem {
     */
     void hess_base_value(base_tensor& t, bool withM = true) const;
     /** get the current FEM descriptor */
-    const pfem pf() const { return pf_; }
+    const pfem &pf() const { return pf_; }
     /** get the current convex number */
     size_type convex_num() const;
     bool is_convex_num_valid() const;
@@ -790,7 +790,7 @@ namespace getfem {
     /** On a face ? */
     bool is_on_face() const;
     /** get the current fem_precomp_ */
-    pfem_precomp pfp() const { return pfp_; }
+    const pfem_precomp &pfp() const { return pfp_; }
     void set_pfp(const pfem_precomp &newpfp);
     void set_pf(pfem newpf);
     int xfem_side() const { return xfem_side_; }

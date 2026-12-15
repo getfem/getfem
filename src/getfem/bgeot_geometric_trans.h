@@ -456,7 +456,7 @@ namespace bgeot {
     const base_matrix& B() const;
     const base_matrix& B3() const;
     const base_matrix& B32() const;
-    bgeot::pgeometric_trans pgt() const { return pgt_; }
+    const bgeot::pgeometric_trans &pgt() const { return pgt_; }
     /** matrix whose columns are the vertices of the convex */
     const base_matrix& G() const { return *G_; }
     /** get the Jacobian of the geometric trans (taken at point @c xref() ) */
@@ -468,11 +468,11 @@ namespace bgeot {
       return 0;
     }
     size_type ii() const { return ii_; }
-    bgeot::pgeotrans_precomp pgp() const { return pgp_; }
+    const bgeot::pgeotrans_precomp &pgp() const { return pgp_; }
     /** change the current point (assuming a geotrans_precomp_ is used) */
     void set_ii(size_type ii__) {
       if (ii_ != ii__) {
-        if (pgt_ && !pgt()->is_linear())
+        if (pgt_ && !pgt_->is_linear())
           { have_K_ = have_B_ = have_B3_ = have_B32_ = have_J_ = false; }
         have_xref_ = have_xreal_ = false;
         ii_=ii__;
