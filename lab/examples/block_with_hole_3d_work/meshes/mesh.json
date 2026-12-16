@@ -1,0 +1,36 @@
+{
+  "mesh": "mesh",
+  "dim": 3,
+  "nb_points": 696,
+  "nb_elements": 3015,
+  "regions": {
+    "all": -1,
+    "boundary": 1,
+    "hole": 2
+  },
+  "kinds": {
+    "all": "domain",
+    "boundary": "boundary",
+    "hole": "boundary"
+  },
+  "sizes": {
+    "boundary": 686,
+    "hole": 76
+  },
+  "view": {
+    "mesh": "mesh_view/mesh.vtu",
+    "selections": {
+      "boundary": "mesh_view/boundary.vtu",
+      "hole": "mesh_view/hole.vtu"
+    }
+  },
+  "key": "e750cf09a93d9656ee34b1a9b5a2a625efd0d501c157afcb329d5c313ed31055",
+  "origin": {
+    "geometry": "block",
+    "type": "csg",
+    "dims": [
+      3,
+      3
+    ]
+  }
+}

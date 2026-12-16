@@ -284,3 +284,9 @@ The main changes are:
      test functions than the stand-in: linear elasticity on P2
      triangles and tetrahedra 1.05 to 1.4 times faster, depending on its
      form.
+     
+   * Insertion of the element matrices: the entries below the threshold
+     skipped on the fly, without their prior compaction (assembly of the
+     matrices 5 to 10 % faster; up to 13 % slower for large element
+     matrices with many exact zeros, as P2 elasticity on structured 3D
+     meshes).

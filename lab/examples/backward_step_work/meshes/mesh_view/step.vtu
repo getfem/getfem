@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">
+<!--Exported by GetFEM-->
+<UnstructuredGrid>
+<Piece NumberOfPoints="8" NumberOfCells="4">
+<Points>
+<DataArray type="Float32" Name="Points" NumberOfComponents="3" format="binary">
+YAAAAAAAAABy0Tw/AAAAAAAAAABf9f4+AAAAAAAAAAAAAIA/AAAAAAAAAABy0Tw/AAAAAAAAAAAAAAAAAAAAAAAAAAA0kno+AAAAAAAAAABf9f4+AAAAAAAAAAA0kno+AAAAAA==
+</DataArray>
+</Points>
+<Cells>
+<DataArray type="Int32" Name="connectivity" format="binary">
+IAAAAAAAAAABAAAAAgAAAAMAAAAEAAAABQAAAAYAAAAHAAAA
+</DataArray>
+<DataArray type="Int32" Name="offsets" format="binary">
+EAAAAAIAAAAEAAAABgAAAAgAAAA=
+</DataArray>
+<DataArray type="Int32" Name="types" format="binary">
+EAAAAAMAAAADAAAAAwAAAAMAAAA=
+</DataArray>
+</Cells>
+</Piece>
+</UnstructuredGrid>
+</VTKFile>

@@ -1,0 +1,48 @@
+{
+  "mesh": "mesh",
+  "dim": 2,
+  "nb_points": 451,
+  "nb_elements": 800,
+  "regions": {
+    "all": -1,
+    "boundary": 1,
+    "xmin": 2,
+    "xmax": 3,
+    "ymin": 4,
+    "ymax": 5
+  },
+  "kinds": {
+    "all": "domain",
+    "boundary": "boundary",
+    "xmin": "boundary",
+    "xmax": "boundary",
+    "ymin": "boundary",
+    "ymax": "boundary"
+  },
+  "sizes": {
+    "boundary": 100,
+    "xmin": 10,
+    "xmax": 10,
+    "ymin": 40,
+    "ymax": 40
+  },
+  "view": {
+    "mesh": "mesh_view/mesh.vtu",
+    "selections": {
+      "boundary": "mesh_view/boundary.vtu",
+      "xmin": "mesh_view/xmin.vtu",
+      "xmax": "mesh_view/xmax.vtu",
+      "ymin": "mesh_view/ymin.vtu",
+      "ymax": "mesh_view/ymax.vtu"
+    }
+  },
+  "key": "f3596dce02cb4619ddd0ffd2a9c0a5d0b43af2c964965dedb1f7ccbe4b560264",
+  "origin": {
+    "geometry": "plate",
+    "type": "box",
+    "dims": [
+      2,
+      2
+    ]
+  }
+}
