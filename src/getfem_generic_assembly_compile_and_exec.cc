@@ -6786,6 +6786,10 @@ namespace getfem {
     // the columns of Z2, for the points stored
     base_vector sw, sz, z1, at, tmp;
     static constexpr size_type stash_points = 128;
+    // Symmetric element matrix (same test functions on both sides, A
+    // symmetric at all the points, a single stash of points): the blocks
+    // k1 >= k2 only, then copied
+    bool same_sides = false, sym = false;
 
     // Constant coefficients: A = s A0, A0 evaluated at compilation, s a sum
     // of products of scalars. The element matrix is the sum over the
@@ -7012,6 +7016,21 @@ namespace getfem {
             || dims.sizes()[1] != nd2)
           dims.adjust_sizes(bgeot::multi_index(nd1, nd2));
         pa->elem.assign(opt10 ? s1.nb*s2.nb : nd1*nd2, scalar_type(0));
+        same_sides = leaves.empty() && !opt10 && s1.nv > 1
+          && nbpt <= stash_points && s1.mf == s2.mf && s1.S == s2.S && s1.q == s2.q;
+        for (size_type d = 0; d < 3; ++d)
+          same_sides = same_sides && s1.used[d] == s2.used[d];
+        sym = same_sides;
+      }
+      if (sym) { // A(s1, s2) = A(s2, s1) up to the rounding errors
+        const size_type S = s1.S;
+        scalar_type amax(0), dmax(0);
+        for (size_type j = 0; j < S; ++j)
+          for (size_type i = 0; i <= j; ++i) {
+            amax = std::max(amax, gmm::abs(A[i + S*j]));
+            dmax = std::max(dmax, gmm::abs(A[i + S*j] - A[j + S*i]));
+          }
+        sym = (dmax <= 1E-12 * amax);
       }
       base_vector &elem = pa->elem;
       const size_type nb1 = s1.nb, nb2 = s2.nb;
@@ -7071,9 +7090,11 @@ namespace getfem {
           bool all = true;
           for (size_type k1 = 0; k1 < nv1 && leaves.size(); ++k1)
             all = all && blk[k1 + nv1*k2];
+          const size_type k0 = sym ? k2 : 0; // first block computed
           tmp.assign(nd1*nb2, scalar_type(0));
           if (all)
-            ga_gemm(true, nd1, nb2, K, w, nd1, &sz[0], nb2, &tmp[0], nd1);
+            ga_gemm(true, nb1*(nv1-k0), nb2, K, w + nb1*k0, nd1, &sz[0], nb2,
+                    &tmp[nb1*k0], nd1);
           else
             for (size_type k1 = 0; k1 < nv1; ++k1)
               if (blk[k1 + nv1*k2])
@@ -7081,12 +7102,20 @@ namespace getfem {
                         &tmp[nb1*k1], nd1);
           for (size_type i2 = 0; i2 < nb2; ++i2) {
             scalar_type *e = &elem[nd1*(i2*nv2 + k2)];
-            const scalar_type *t = &tmp[nd1*i2];
-            for (size_type k1 = 0; k1 < nv1; ++k1, t += nb1)
+            const scalar_type *t = &tmp[nd1*i2 + nb1*k0];
+            for (size_type k1 = k0; k1 < nv1; ++k1, t += nb1)
               for (size_type i1 = 0; i1 < nb1; ++i1) e[i1*nv1 + k1] += t[i1];
           }
         }
-      if (ipt + 1 == nbpt) pa->finalize();
+      if (ipt + 1 == nbpt) {
+        if (sym) { // entries of the blocks k1 < k2 from their transposes
+          const size_type nd = nb1*nv1;
+          for (size_type c = 0; c < nd; ++c)
+            for (size_type r = 0; r < nd; ++r)
+              if (r % nv1 < c % nv1) elem[r + nd*c] = elem[c + nd*r];
+        }
+        pa->finalize();
+      }
       return 0;
     }
 
