@@ -390,3 +390,7 @@ tests/test_element_curvature
 /tests/test_small_vector
 /tests/thermo_elasticity_electrical_coupling
 /tests/wave_equation
+
+# Working directories of the Lab examples (meshes and results)
+/lab/examples/*_work/
+/lab/examples/*_run/

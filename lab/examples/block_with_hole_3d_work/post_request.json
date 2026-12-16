@@ -1,1 +1,0 @@
-{"solver": null, "model": "heat", "fields": {"Grad_T(1)": "Grad_T(1)"}, "files": [["/home/yrenard/source++/getfem/lab/examples/block_with_hole_3d_work/heat.npz", "/home/yrenard/source++/getfem/lab/examples/block_with_hole_3d_work/heat.post.vtu"]]}
