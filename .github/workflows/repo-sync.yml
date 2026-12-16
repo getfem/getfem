@@ -6,19 +6,16 @@ jobs:
   repo-sync:
     runs-on: ubuntu-latest
     steps:
-    - name: master-sync
-      uses: wei/git-sync@v2
-      with:
-        source_repo: "git://git.savannah.gnu.org/getfem.git"
-        source_branch: "refs/heads/master"
-        destination_repo: "git@github.com:getfem/getfem.git"
-        destination_branch: "refs/heads/master"
-        ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
-    - name: tag-sync
-      uses: wei/git-sync@v2
-      with:
-        source_repo: "git://git.savannah.gnu.org/getfem.git"
-        source_branch: "refs/tags/*"
-        destination_repo: "git@github.com:getfem/getfem.git"
-        destination_branch: "refs/tags/*"
-        ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
+    - name: master and tags sync
+      env:
+        SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+      run: |
+        mkdir -p ~/.ssh
+        echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_sync
+        chmod 600 ~/.ssh/id_sync
+        ssh-keyscan github.com >> ~/.ssh/known_hosts
+        git clone --bare https://git.savannah.gnu.org/git/getfem.git getfem.git
+        cd getfem.git
+        export GIT_SSH_COMMAND="ssh -i ~/.ssh/id_sync -o IdentitiesOnly=yes"
+        git push --force git@github.com:getfem/getfem.git refs/heads/master:refs/heads/master
+        git push --force git@github.com:getfem/getfem.git 'refs/tags/*:refs/tags/*'
