@@ -290,3 +290,8 @@ The main changes are:
      matrices 5 to 10 % faster; up to 13 % slower for large element
      matrices with many exact zeros, as P2 elasticity on structured 3D
      meshes).
+
+   * Models: the matrices of the linear bricks are merged column by
+     column into the tangent matrix, whose structure is kept, instead of
+     an addition entry by entry with a search of each of them (nonlinear
+     models with linear terms 1.1 to 1.6 times faster).
