@@ -6762,6 +6762,16 @@ namespace getfem {
     }
   };
 
+  // A separable term s C1:C2 of a factored matrix term: C1 (S1 x m), C2
+  // (S2 x m) computed on the stand-ins, contracted on their m proper
+  // components, s a sum of products of scalars. Its element matrix is the
+  // sum over the points of s V1 V2^T, V = Z C (nd x m).
+  struct ga_separable_term {
+    const base_tensor *C[2];
+    size_type m = 1;
+    std::vector<ga_fused_term::scaling> sc;
+  };
+
   struct ga_instruction_factored_matrix_assembly : public ga_instruction {
     ga_factored_side side[2];
     // pasm10: assembly of format 10 (scalar block only), or null
@@ -6793,6 +6803,74 @@ namespace getfem {
     // P, by a contraction at each point or by a gemm of the stored points.
     const base_tensor *A0 = nullptr;
     std::vector<ga_fused_term::scaling> sc;
+
+    // Separable terms (see ga_separable_term): V1, V2 stored for the points
+    // of the chunk, rows i nv + k, columns j + mt ip (mt per point), V1
+    // scaled
+    std::vector<ga_separable_term> sterms;
+    base_vector v1, v2;
+
+    // v(i nv + k, j) += x sum_c Z(i, c) C(k td + s_c, j), v of leading dim ld
+    static void separable_v(const ga_factored_side &sd, const base_tensor &C,
+                            size_type m, scalar_type x, scalar_type *v,
+                            size_type ld) {
+      const size_type nb = sd.nb, nv = sd.nv;
+      for (size_type j = 0; j < m; ++j)
+        for (size_type c = 0; c < sd.cols.size(); ++c) {
+          const scalar_type *z = sd.col(c);
+          for (size_type k = 0; k < nv; ++k) {
+            scalar_type a = x * C[k*sd.td + sd.cols[c].s + sd.S*j];
+            if (a == scalar_type(0)) continue;
+            scalar_type *vk = v + ld*j + k;
+            for (size_type i = 0; i < nb; ++i) vk[i*nv] += a * z[i];
+          }
+        }
+    }
+
+    int exec_separable() {
+      ga_factored_side &s1 = side[0], &s2 = side[1];
+      if (ipt == 0) {
+        s1.plan(); s2.plan();
+        pa = pasm;
+        size_type nd1 = s1.nb*s1.nv, nd2 = s2.nb*s2.nv;
+        if (dims.sizes().size() != 2 || dims.sizes()[0] != nd1
+            || dims.sizes()[1] != nd2)
+          dims.adjust_sizes(bgeot::multi_index(nd1, nd2));
+        pa->elem.assign(nd1*nd2, scalar_type(0));
+      }
+      const size_type nd1 = s1.nb*s1.nv, nd2 = s2.nb*s2.nv;
+      size_type mt = 0;
+      for (const ga_separable_term &t : sterms) mt += t.m;
+      const bool gemm = (nd1*nd2*mt*nbpt
+                         >= ga_instruction_fused_matrix_assembly::gemm_min);
+      size_type start = ipt - ipt % stash_points;
+      size_type np = gemm ? std::min(stash_points, nbpt - start) : 1;
+      size_type ip = gemm ? ipt - start : 0;
+      if (ip == 0) { v1.assign(nd1*mt*np, 0.); v2.assign(nd2*mt*np, 0.); }
+
+      const scalar_type c = coeff*alpha1*alpha2;
+      size_type j0 = mt*ip;
+      for (const ga_separable_term &t : sterms) {
+        scalar_type x(0);
+        for (const ga_fused_term::scaling &f : t.sc) {
+          scalar_type r = f.neg ? -c : c;
+          for (const base_tensor *pt : f.mul) r *= (*pt)[0];
+          for (const base_tensor *pt : f.div) r /= (*pt)[0];
+          x += r;
+        }
+        separable_v(s1, *(t.C[0]), t.m, x, &v1[nd1*j0], nd1);
+        separable_v(s2, *(t.C[1]), t.m, 1., &v2[nd2*j0], nd2);
+        j0 += t.m;
+      }
+      if (!gemm) // el += v1 v2^T
+        ga_fused_acc_contract(&(pa->elem[0]), &v2[0], &v1[0], nd2, nd1, mt,
+                              1.);
+      else if (ip + 1 == np)
+        ga_gemm(true, nd1, nd2, mt*np, &v1[0], nd1, &v2[0], nd2,
+                &(pa->elem[0]), nd1, true);
+      if (ipt + 1 == nbpt) pa->finalize();
+      return 0;
+    }
     struct block_entry {
       size_type k1, k2; scalar_type v;
       bool operator==(const block_entry &e) const
@@ -6998,6 +7076,7 @@ namespace getfem {
     virtual int exec() {
       GA_DEBUG_INFO("Instruction: factored matrix assembly");
       if (A0) return exec_constant();
+      if (sterms.size()) return exec_separable();
       ga_factored_side &s1 = side[0], &s2 = side[1];
       if (ipt == 0) {
         s1.plan(); s2.plan();
@@ -10451,6 +10530,69 @@ namespace getfem {
     return A0;
   }
 
+  // Factored matrix term (compiled, stand-ins in place): if a sum of scaled
+  // products of a node with test function 1 and a node with test function 2
+  // fully contracted (scalars, vectors by '.', matrices by ':'), of total
+  // rank lower than the stand-ins (Smin), the separable terms, the
+  // instructions of the products removed
+  static bool ga_factor_separable
+  (const pga_tree_node root, ga_instruction_set::region_mim_instructions &rmi,
+   size_type Smin, std::vector<ga_separable_term> &st) {
+    ga_fused_decomposition d;
+    if (root->test_function_type != 3
+        || !ga_fused_decompose(root, ga_fused_decomposition::term(), d))
+      return false;
+    std::vector<ga_separable_term> res;
+    for (const ga_fused_decomposition::term &t : d.terms) {
+      const pga_tree_node l = t.leaf;
+      if (l->node_type != GA_NODE_OP || l->children.size() != 2) return false;
+      pga_tree_node a = l->children[0], b = l->children[1];
+      if (a->test_function_type == 2) std::swap(a, b);
+      if (a->test_function_type != 1 || b->test_function_type != 2)
+        return false;
+      size_type oa = a->tensor_order(), ob = b->tensor_order();
+      bool ok = (l->op_type == GA_MULT && a->tensor_proper_size() == 1
+                 && b->tensor_proper_size() == 1)
+        || (l->op_type == GA_DOT && oa == 1 && ob == 1)
+        || (l->op_type == GA_COLON && oa == 2 && ob == 2);
+      if (!ok || a->tensor_proper_size() != b->tensor_proper_size())
+        return false;
+      if (l->op_type != GA_MULT)
+        for (size_type i = 0; i < oa; ++i)
+          if (a->tensor_proper_size(i) != b->tensor_proper_size(i))
+            return false;
+      ga_separable_term s;
+      s.C[0] = &(a->tensor()); s.C[1] = &(b->tensor());
+      s.m = a->tensor_proper_size();
+      ga_fused_term::scaling f;
+      for (const pga_tree_node &pn : t.mul) f.mul.push_back(&(pn->tensor()));
+      for (const pga_tree_node &pn : t.div) f.div.push_back(&(pn->tensor()));
+      f.neg = t.neg;
+      s.sc.assign(1, f);
+      res.push_back(s);
+    }
+    size_type mt = 0;
+    for (const ga_separable_term &t : res) mt += t.m;
+    if (mt >= Smin) return false;
+    std::vector<pga_tree_node> rm = d.inner; // the products not computed
+    for (const ga_fused_decomposition::term &t : d.terms) rm.push_back(t.leaf);
+    std::vector<bool> drop(rmi.instructions.size(), false);
+    for (const pga_tree_node &pn : rm) {
+      auto it = rmi.node_instructions.find(pn);
+      if (it != rmi.node_instructions.end())
+        for (size_type i = it->second.first; i < it->second.second; ++i)
+          drop[i] = true;
+      auto itl = rmi.node_list.find(pn->hash_value);
+      if (itl != rmi.node_list.end()) itl->second.remove(pn);
+    }
+    size_type j = 0;
+    for (size_type i = 0; i < drop.size(); ++i)
+      if (!drop[i]) rmi.instructions[j++] = std::move(rmi.instructions[i]);
+    rmi.instructions.resize(j);
+    st = res;
+    return true;
+  }
+
   // GETFEM_FACTOR: 0 never, all always, otherwise when worth it
   static int ga_factor_mode() {
     static const int mode = [] {
@@ -10737,8 +10879,12 @@ namespace getfem {
                             rmi.current_hierarchy);
             const base_tensor *A0 = nullptr; // constant coefficients
             std::vector<ga_fused_term::scaling> A0sc;
+            std::vector<ga_separable_term> sterms; // separable terms
             if (factored) {
               A0 = ga_factor_fold(root, rmi, n0, ne0, A0sc);
+              if (!A0 && order == 2)
+                ga_factor_separable(root, rmi, std::min(fside[0].S, fside[1].S),
+                                    sterms);
               ga_factor_set_tests(root, fside, fname, true);
               for (ga_factored_side &sd : fside)
                 if (sd.mf)
@@ -10928,6 +11074,7 @@ namespace getfem {
                          alpha1, alpha2, gis.coeff, gis.nbpt, gis.ipt);
                     pfa->pasm->pcache = workspace.assembled_matrix_cache();
                     if (A0) { pfa->A0 = A0; pfa->sc = A0sc; }
+                    else if (sterms.size()) pfa->sterms = sterms;
                     else
                       for (const pga_tree_node &pt : fterms)
                         pfa->leaves.push_back(&(pt->tensor()));

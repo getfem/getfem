@@ -285,6 +285,13 @@ The main changes are:
      triangles and tetrahedra 1.05 to 1.4 times faster, depending on its
      form.
      
+   * Factored test functions: a matrix term which is a sum of products of
+     an expression of the first test function by an expression of the
+     second one (scalars, vectors contracted by '.', matrices by ':'), as
+     in Nitsche's method, is assembled as a sum over the points of the
+     products V1 V2^T, V = Z C computed on each side from the stand-ins,
+     when its total rank is lower than the size of the stand-ins.
+
    * Insertion of the element matrices: the entries below the threshold
      skipped on the fly, without their prior compaction (assembly of the
      matrices 5 to 10 % faster; up to 13 % slower for large element
