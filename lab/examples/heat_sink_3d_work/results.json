@@ -1,0 +1,29 @@
+{
+  "name": "Heat sink: extruded finned profile (3D)",
+  "status": "ok",
+  "models": {
+    "heat": {
+      "nb_dofs": 37675,
+      "iterations": 1,
+      "relative_residual": 5.3614242363673094e-12,
+      "time_s": 9.860958129999744,
+      "mesh": {
+        "name": "mesh",
+        "nb_elements": 7728
+      },
+      "min_T": 76.06263552257901,
+      "max_T": 79.14763951947388,
+      "quantities": {
+        "injected_power": 29.992639354429382,
+        "convected_power": 29.999999999965922
+      },
+      "vtu": "heat.vtu",
+      "state": "heat.npz"
+    }
+  },
+  "solver": {
+    "name": "default",
+    "type": "sequence"
+  },
+  "time_s": 10.827409851000084
+}

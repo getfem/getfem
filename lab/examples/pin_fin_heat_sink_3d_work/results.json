@@ -1,0 +1,31 @@
+{
+  "name": "Pin fin heat sink: an array of pins (3D)",
+  "status": "ok",
+  "models": {
+    "heat": {
+      "nb_dofs": 14343,
+      "iterations": 1,
+      "relative_residual": 7.487125045666987e-12,
+      "time_s": 2.4142107360003138,
+      "mesh": {
+        "name": "mesh",
+        "nb_elements": 7228
+      },
+      "min_T": 188.5705129304799,
+      "max_T": 194.1123553006926,
+      "quantities": {
+        "injected_power": 17.981513066436797,
+        "convected_power": 18.00000000000002,
+        "pins_power": 12.776323506855855,
+        "pins_area": 0.0030037362803725094
+      },
+      "vtu": "heat.vtu",
+      "state": "heat.npz"
+    }
+  },
+  "solver": {
+    "name": "default",
+    "type": "sequence"
+  },
+  "time_s": 3.0787628120006048
+}

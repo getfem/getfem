@@ -260,7 +260,9 @@ The main changes are:
      and 20-node hexahedra, 1.1 to 1.4 times faster for hyperelastic
      terms on P2 tetrahedra. The environment variable ``GETFEM_FACTOR``
      set to ``0`` disables it, set to ``all`` uses it for all the matrix
-     terms where it applies (for tests).
+     and vector terms where it applies (for tests). Also for the vector
+     terms not handled by the fused vector assembly (residuals of
+     hyperelasticity, about 10 % faster).
 
    * The infinity norm of the element matrices (threshold of the addition
      to the global matrix) computed without branch: up to 1.4 times faster
@@ -269,3 +271,27 @@ The main changes are:
    * Fused matrix assembly of the vectorized mass and stiffness terms: the
      scalar base functions read directly, without the copy of the
      vectorized test functions (about 10 % faster).
+
+   * Factored test functions: the subtrees of constants (stand-ins of the
+     test functions included) are evaluated once, at compilation. A
+     matrix term whose coefficients are a constant A0 times scalars
+     (linear elasticity written in any of its forms, sums over the
+     components of gradients...) is assembled from the sums over the
+     points of the products of two columns of the base functions,
+     combined once per element with the entries of A0 (the columns
+     with the same entries grouped). Used for such terms not handled by
+     the fused assembly, on elements with at least three times more
+     test functions than the stand-in: linear elasticity on P2
+     triangles and tetrahedra 1.05 to 1.4 times faster, depending on its
+     form.
+     
+   * Insertion of the element matrices: the entries below the threshold
+     skipped on the fly, without their prior compaction (assembly of the
+     matrices 5 to 10 % faster; up to 13 % slower for large element
+     matrices with many exact zeros, as P2 elasticity on structured 3D
+     meshes).
+
+   * Models: the matrices of the linear bricks are merged column by
+     column into the tangent matrix, whose structure is kept, instead of
+     an addition entry by entry with a search of each of them (nonlinear
+     models with linear terms 1.1 to 1.6 times faster).

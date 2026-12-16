@@ -2056,6 +2056,47 @@ namespace getfem {
 
 
 
+  // TM(I1, I2) += alpha M, column by column: the sorted rows of M merged in
+  // the column of TM (in place while its rows are found there). As
+  // gmm::add, without the search of each entry.
+  static void add_to_sub_matrix(const model_real_sparse_matrix &M,
+                                scalar_type alpha, model_real_sparse_matrix &TM,
+                                const gmm::sub_interval &I1,
+                                const gmm::sub_interval &I2) {
+    typedef gmm::elt_rsvector_<scalar_type> elt;
+    GMM_ASSERT1(gmm::mat_nrows(M) == I1.size() && gmm::mat_ncols(M) == I2.size(),
+                "dimensions mismatch");
+    const size_type r0 = I1.first();
+    std::vector<elt> merged;
+    for (size_type j = 0; j < I2.size(); ++j) {
+      const std::vector<elt> &a = M[j];
+      std::vector<elt> &c = TM[I2.first() + j];
+      size_type k = 0, p = 0, n = c.size();
+      for (; k < a.size(); ++k) {
+        const scalar_type v = alpha * a[k].e;
+        if (v == scalar_type(0)) continue;
+        const size_type row = a[k].c + r0;
+        while (p < n && c[p].c < row) ++p;
+        if (p == n || c[p].c != row) break;
+        c[p++].e += v;
+      }
+      if (k == a.size()) continue;
+      // rows missing in TM: merge of the remaining ones
+      merged.resize(0);
+      merged.insert(merged.end(), c.begin(), c.begin() + p);
+      for (; k < a.size(); ++k) {
+        const scalar_type v = alpha * a[k].e;
+        if (v == scalar_type(0)) continue;
+        const size_type row = a[k].c + r0;
+        while (p < n && c[p].c < row) merged.push_back(c[p++]);
+        if (p < n && c[p].c == row) merged.push_back(elt(row, c[p++].e + v));
+        else merged.push_back(elt(row, v));
+      }
+      merged.insert(merged.end(), c.begin() + p, c.end());
+      c.assign(merged.begin(), merged.end());
+    }
+  }
+
   void model::assembly(build_version version) {
 
     GMM_ASSERT1(version != BUILD_ON_DATA_CHANGE,
@@ -2254,8 +2295,7 @@ namespace getfem {
         } else { // real term in real model
           if (term.is_matrix_term && (version & BUILD_MATRIX) && !isprevious
               && (isg || (var1->is_enabled() && var2->is_enabled()))) {
-            gmm::add(gmm::scaled(brick.rmatlist[j], alpha),
-                     gmm::sub_matrix(rTM, I1, I2));
+            add_to_sub_matrix(brick.rmatlist[j], alpha, rTM, I1, I2);
             if (term.is_symmetric && I1.first() != I2.first())
               gmm::add(gmm::scaled(gmm::transposed(brick.rmatlist[j]), alpha),
                        gmm::sub_matrix(rTM, I2, I1));

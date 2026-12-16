@@ -1,0 +1,60 @@
+{
+  "mesh": "mesh",
+  "dim": 3,
+  "nb_points": 5616,
+  "nb_elements": 7728,
+  "regions": {
+    "all": -1,
+    "boundary": 1,
+    "base": 2,
+    "up": 3,
+    "left": 4,
+    "right": 5,
+    "front": 6,
+    "back": 7,
+    "air": 8
+  },
+  "kinds": {
+    "all": "domain",
+    "boundary": "boundary",
+    "base": "boundary",
+    "up": "boundary",
+    "left": "boundary",
+    "right": "boundary",
+    "front": "boundary",
+    "back": "boundary",
+    "air": "boundary"
+  },
+  "sizes": {
+    "boundary": 3904,
+    "base": 360,
+    "up": 360,
+    "left": 948,
+    "right": 948,
+    "front": 644,
+    "back": 644,
+    "air": 3544
+  },
+  "view": {
+    "mesh": "mesh_view/mesh.vtu",
+    "selections": {
+      "boundary": "mesh_view/boundary.vtu",
+      "base": "mesh_view/base.vtu",
+      "up": "mesh_view/up.vtu",
+      "left": "mesh_view/left.vtu",
+      "right": "mesh_view/right.vtu",
+      "front": "mesh_view/front.vtu",
+      "back": "mesh_view/back.vtu",
+      "air": "mesh_view/air.vtu"
+    }
+  },
+  "key": "639a6b706e77701815d0526b2c6c522ab1937e2d321596da644f75e85d9f7422",
+  "origin": {
+    "geometry": "sink",
+    "type": "csg",
+    "dims": [
+      3,
+      3
+    ]
+  }
+}
