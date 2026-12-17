@@ -116,63 +116,60 @@ namespace bgeot {
     { return operator()(min2,max2); }
   };
 
+  // Does the line through org of direction dirv cross the box
+  // [min2..max2] (raw arrays of size N)
+  static bool line_crosses_box(size_type N, const scalar_type *org,
+                               const scalar_type *dirv,
+                               const scalar_type *min2,
+                               const scalar_type *max2) {
+    for (size_type i = 0; i < N; ++i)
+      if (dirv[i] != scalar_type(0)) {
+        scalar_type a1=(min2[i]-org[i])/dirv[i], a2=(max2[i]-org[i])/dirv[i];
+        bool interf1 = true, interf2 = true;
+        for (size_type j = 0; j < N; ++j)
+          if (j != i) {
+            scalar_type y1 = org[j] + a1*dirv[j], y2 = org[j] + a2*dirv[j];
+            if (y1 < min2[j] || y1 > max2[j]) interf1 = false;
+            if (y2 < min2[j] || y2 > max2[j]) interf2 = false;
+          }
+        if (interf1 || interf2) return true;
+      }
+    return false;
+  }
+
   /* match boxes intersecting the line passing through org and of
      direction vector dirv.*/
   struct intersect_line {
-    const base_node org;
-    const base_small_vector dirv;
+    size_type N;
+    const scalar_type *org, *dirv; // the arguments of the query
     intersect_line(const base_node& org_, const base_small_vector &dirv_)
-      : org(org_), dirv(dirv_) {}
+      : N(org_.size()), org(org_.begin()), dirv(dirv_.begin()) {}
     bool operator()(const base_node& min2, const base_node& max2) const {
-      size_type N = org.size();
       GMM_ASSERT1(N == min2.size(), "Dimensions mismatch");
-      for (size_type i = 0; i < N; ++i)
-        if (dirv[i] != scalar_type(0)) {
-          scalar_type a1=(min2[i]-org[i])/dirv[i], a2=(max2[i]-org[i])/dirv[i];
-          bool interf1 = true, interf2 = true;
-          for (size_type j = 0; j < N; ++j)
-            if (j != i) {
-              scalar_type y1 = org[j] + a1*dirv[j], y2 = org[j] + a2*dirv[j];
-              if (y1 < min2[j] || y1 > max2[j]) interf1 = false;
-              if (y2 < min2[j] || y2 > max2[j]) interf2 = false;
-            }
-          if (interf1 || interf2) return true;
-        }
-      return false;
+      return line_crosses_box(N, org, dirv, min2.begin(), max2.begin());
     }
     bool accept(const base_node& min2, const base_node& max2) const
     { return operator()(min2,max2); }
   };
 
   /* match boxes intersecting the line passing through org and of
-     direction vector dirv.*/
+     direction vector dirv, and the box [min..max].*/
   struct intersect_line_and_box {
-    const base_node org;
-    const base_small_vector dirv;
-    const base_node min,max;
+    size_type N;
+    const scalar_type *org, *dirv, *min, *max; // the arguments of the query
     const scalar_type EPS;
     intersect_line_and_box(const base_node& org_,
                            const base_small_vector &dirv_,
                            const base_node& min_, const base_node& max_,
                            scalar_type EPS_)
-      : org(org_), dirv(dirv_), min(min_), max(max_), EPS(EPS_) {}
-    bool operator()(const base_node& min2, const base_node& max2) const {
-      size_type N = org.size();
-      GMM_ASSERT1(N == min2.size(), "Dimensions mismatch");
-      if (!(r1_inter_r2(min,max,min2,max2,EPS))) return false;
-      for (size_type i = 0; i < N; ++i)
-        if (dirv[i] != scalar_type(0)) {
-          scalar_type a1=(min2[i]-org[i])/dirv[i], a2=(max2[i]-org[i])/dirv[i];
-          bool interf1 = true, interf2 = true;
-          for (size_type j = 0; j < N; ++j)
-            if (j != i) {
-              scalar_type y1 = org[j] + a1*dirv[j], y2 = org[j] + a2*dirv[j];
-              if (y1 < min2[j] || y1 > max2[j]) interf1 = false;
-              if (y2 < min2[j] || y2 > max2[j]) interf2 = false;
-            }
-          if (interf1 || interf2) return true;
-        }
-      return false;
+      : N(org_.size()), org(org_.begin()), dirv(dirv_.begin()), min(min_.begin()),
+        max(max_.begin()), EPS(EPS_) {}
+    bool operator()(const base_node& min2_, const base_node& max2_) const {
+      GMM_ASSERT1(N == min2_.size(), "Dimensions mismatch");
+      const scalar_type *min2 = min2_.begin(), *max2 = max2_.begin();
+      for (size_type i=0; i < N; ++i)
+        if ((max[i] < min2[i]-EPS) || (min[i] > max2[i]+EPS)) return false;
+      return line_crosses_box(N, org, dirv, min2, max2);
     }
     bool accept(const base_node& min2, const base_node& max2) const
     { return operator()(min2,max2); }

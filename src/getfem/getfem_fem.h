@@ -863,16 +863,23 @@ namespace getfem {
     GMM_ASSERT1(gmm::vect_size(coeff) == nbdof*Qmult,
 		"Wrong size for coeff vector");
 
-    gmm::clear(val);
     base_tensor Z; real_base_value(c, Z);
 
+    // accumulated in a local array (val may be a copy on write small_vector)
+    using T = typename gmm::linalg_traits<VVEC>::value_type;
+    size_type td = target_dim();
+    T acc0[8];
+    std::vector<T> acc1(Qdim > 8 ? Qdim : 0);
+    T *acc = (Qdim > 8) ? acc1.data() : acc0;
+    std::fill(acc, acc + Qdim, T(0));
     for (size_type j = 0; j < nbdof; ++j) {
       for (size_type q = 0; q < Qmult; ++q) {
         typename gmm::linalg_traits<CVEC>::value_type co = coeff[j*Qmult+q];
-        for (size_type r = 0; r < target_dim(); ++r)
-          val[r + q*target_dim()] += co * Z[j + r*nbdof];
+        for (size_type r = 0; r < td; ++r)
+          acc[r + q*td] += co * Z[j + r*nbdof];
       }
     }
+    for (size_type i = 0; i < Qdim; ++i) val[i] = acc[i];
   }
 
   template <typename MAT>

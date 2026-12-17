@@ -137,14 +137,25 @@ namespace getfem {
     const std::vector<base_small_vector> &ti;
     const std::vector<base_small_vector> &Ti;
     bool ref_conf;
-    mutable base_node dxy;
+    mutable base_node dxy, xx;
     mutable base_matrix grad, gradtot;
+
+    // xx = x0 + sum_i a[i] ti[i], the point of the face in the reference
+    // element
+    void set_point(const base_small_vector& a) const {
+      size_type P = gmm::vect_size(x0);
+      scalar_type *p = xx.begin();
+      std::copy(x0.begin(), x0.end(), p);
+      for (size_type i = 0; i < N-1; ++i) {
+        const scalar_type ai = a[i], *t = ti[i].begin();
+        for (size_type k = 0; k < P; ++k) p[k] += ai * t[k];
+      }
+      ctx.set_xref(xx);
+    }
 
     void operator()(const base_small_vector& a,
                     base_small_vector &res) const {
-      base_node xx = x0;
-      for (size_type i = 0; i < N-1; ++i) xx += a[i] * ti[i];
-      ctx.set_xref(xx);
+      set_point(a);
       if (!ref_conf) {
         ctx.pf()->interpolation(ctx, coeff, dxy, dim_type(N));
         dxy += ctx.xreal() - x;
@@ -156,9 +167,7 @@ namespace getfem {
 
     void operator()(const base_small_vector& a,
                     base_matrix &hessa) const {
-      base_node xx = x0;
-      for (size_type i = 0; i < N-1; ++i) xx += a[i] * ti[i];
-      ctx.set_xref(xx);
+      set_point(a);
       // N x P, with P = N-1 for an element of a curve in 2D or a surface
       // in 3D (a shell)
       gmm::resize(gradtot, N, gmm::mat_ncols(ctx.K()));
@@ -184,9 +193,16 @@ namespace getfem {
      bool rc)
       : N(gmm::vect_size(xx)), x0(x00), x(xx),
         ctx(ctxx), coeff(coefff), ti(tii), Ti(Tii), ref_conf(rc),
-        dxy(N), grad(N,N), gradtot(N,N) {}
+        dxy(N), xx(gmm::vect_size(x00)), grad(N,N), gradtot(N,N) {}
 
   };
+
+  static inline scalar_type vect_sp_(size_type N, const scalar_type *a,
+                                     const scalar_type *b) {
+    scalar_type r(0);
+    for (size_type i = 0; i < N; ++i) r += a[i] * b[i];
+    return r;
+  }
 
   // An orthonormal basis t[0..N-2] of the hyperplane orthogonal to the unit
   // vector n: the canonical vectors orthogonalized, the best conditioned
@@ -195,21 +211,31 @@ namespace getfem {
   static void tangent_basis(const base_small_vector &n,
                             std::vector<base_small_vector> &t) {
     size_type N = gmm::vect_size(n);
-    std::vector<bool> used(N, false);
-    base_small_vector v(N);
+    GMM_ASSERT1(N <= 3, "tangent_basis: dimension > 3");
+    scalar_type nn[3], tt[2][3], v[3];
+    std::copy(n.begin(), n.end(), nn);
+    bool used[3] = {false, false, false};
     for (size_type k = 0; k+1 < N; ++k) {
       size_type best = 0;
       scalar_type best_norm(-1);
       for (size_type j = 0; j < N; ++j) {
         if (used[j]) continue;
-        gmm::clear(v); v[j] = scalar_type(1);
-        v -= gmm::vect_sp(v, n) * n;
-        for (size_type l = 0; l < k; ++l) v -= gmm::vect_sp(v, t[l]) * t[l];
-        scalar_type nv = gmm::vect_norm2(v);
-        if (nv > best_norm) { best_norm = nv; best = j; gmm::resize(t[k], N); t[k] = v; }
+        for (size_type i = 0; i < N; ++i) v[i] = scalar_type(i == j);
+        scalar_type s = vect_sp_(N, v, nn);
+        for (size_type i = 0; i < N; ++i) v[i] -= s * nn[i];
+        for (size_type l = 0; l < k; ++l) {
+          s = vect_sp_(N, v, tt[l]);
+          for (size_type i = 0; i < N; ++i) v[i] -= s * tt[l][i];
+        }
+        scalar_type nv = gmm::sqrt(vect_sp_(N, v, v));
+        if (nv > best_norm)
+          { best_norm = nv; best = j; std::copy(v, v+N, tt[k]); }
       }
       used[best] = true;
-      t[k] /= best_norm;
+      scalar_type inv = scalar_type(1) / best_norm; // as small_vector /=
+      for (size_type i = 0; i < N; ++i) tt[k][i] *= inv;
+      gmm::resize(t[k], N);
+      std::copy(tt[k], tt[k]+N, t[k].begin());
     }
   }
 
@@ -327,9 +353,38 @@ namespace getfem {
 
     mutable bgeot::rtree face_boxes;
     mutable std::vector<face_box_info> face_boxes_info;
+    // what the face boxes are computed from: the faces of the master
+    // boundaries, their nodes and the displacement on them (the boxes
+    // are kept from one assembly to the next while it does not change)
+    mutable std::vector<scalar_type> face_boxes_key;
 
+    void face_boxes_data(std::vector<scalar_type> &key) const {
+      base_matrix G;
+      model_real_plain_vector coeff;
+      key.resize(0);
+      for (size_type i = 0; i < contact_boundaries.size(); ++i) {
+        const contact_boundary &cb = contact_boundaries[i];
+        if (cb.slave) continue;
+        const mesh &m = cb.mfu->linked_mesh();
+        for (getfem::mr_visitor v(m.region(cb.region), m); !v.finished();
+             ++v) {
+          key.push_back(scalar_type(i));
+          key.push_back(scalar_type(v.cv())); key.push_back(v.f());
+          m.points_of_convex(v.cv(), G);
+          key.insert(key.end(), G.begin(), G.end());
+          slice_vector_on_basic_dof_of_element(*(cb.mfu), *(cb.U), v.cv(),
+                                               coeff);
+          key.insert(key.end(), coeff.begin(), coeff.end());
+        }
+      }
+    }
 
     void compute_face_boxes() const { // called by init
+      std::vector<scalar_type> key;
+      face_boxes_data(key);
+      if (!face_boxes_info.empty() && key == face_boxes_key) return;
+      face_boxes_key.swap(key);
+
       fem_precomp_pool fppool;
       base_matrix G;
       model_real_plain_vector coeff;
@@ -525,9 +580,7 @@ namespace getfem {
       compute_face_boxes();
     };
 
-    void finalize() const {
-      face_boxes.clear();
-      face_boxes_info = std::vector<face_box_info>();
+    void finalize() const { // the face boxes are kept (face_boxes_key)
       for (const contact_boundary &cb : contact_boundaries)
         cb.U_unred = model_real_plain_vector();
     }
@@ -571,6 +624,8 @@ namespace getfem {
       base_small_vector stored_pt_y(N), stored_n_y(N), stored_pt_y_ref(N);
       base_small_vector n0_x, n_y(N), n0_y, res(N-1), res2(N-1), dir(N-1);
       base_matrix G_x, G_y, grad(N,N), hessa(N-1, N-1);
+      // (I + Grad_u)^{-1} at x and at the stored y, from compute_normal
+      base_matrix F_x_inv, stored_F_y_inv;
       std::vector<base_small_vector> ti(N-1), Ti(N-1);
       scalar_type stored_signed_distance(0);
       std::string stored_dispname;
@@ -589,6 +644,7 @@ namespace getfem {
       pfu_x->interpolation(ctx_x, coeff_x, pt_x, dim_type(N));
       pt_x += ctx_x.xreal();
       compute_normal(ctx_x, face_x, false, coeff_x, n0_x, n_x, grad);
+      F_x_inv = grad;
       n_x /= gmm::vect_norm2(n_x);
 
       //
@@ -665,6 +721,7 @@ namespace getfem {
         { bmin[i] -= release_distance; bmax[i] += release_distance; }
 
       face_boxes.find_line_intersecting_boxes(pt_x, n_x, bmin, bmax, bset);
+      if (!bset.empty()) tangent_basis(n_x, Ti); // the ray's normal plane
 
       //
       // Iteration on potential contact pairs and application
@@ -722,8 +779,6 @@ namespace getfem {
         h = gmm::sqrt(h / scalar_type(N-1));
 
         gmm::clear(a);
-
-        tangent_basis(n_x, Ti);
 
         slice_vector_on_basic_dof_of_element(mfu_y, *(cb_y.U), cv_y, coeff_y);
 
@@ -824,6 +879,7 @@ namespace getfem {
         stored_n_y = n_y;
         stored_ctx_y = ctx_y;
         stored_coeff_y = coeff_y;
+        stored_F_y_inv = grad;
         stored_signed_distance = signed_dist;
         stored_dispname = cb_y.dispname;
         first_pair_found = true;
@@ -860,26 +916,14 @@ namespace getfem {
                                gmm::scaled(stored_n_y,scalar_type(-1)
                                            / gmm::vect_sp(n_x, stored_n_y)));
 
-          // Computation of F_y
-          base_matrix F_y(N,N), F_y_inv(N,N), M1(N, N), M2(N, N);
+          // F_y^{-1} and F_x^{-1}: from compute_normal
+          base_matrix F_y_inv(N,N), M1(N, N), M2(N, N);
           pfem pfu_y = 0;
           if (ret_type == 1) {
             pfu_y = ctx_y.pf();
-            pfu_y->interpolation_grad(ctx_y, stored_coeff_y, F_y, dim_type(N));
-            gmm::add(gmm::identity_matrix(), F_y);
-            gmm::copy(F_y, F_y_inv);
-            bgeot::lu_inverse(&(*(F_y_inv.begin())), N);
-          } else {
-            gmm::copy(gmm::identity_matrix(), F_y);
+            F_y_inv = stored_F_y_inv;
+          } else
             gmm::copy(gmm::identity_matrix(), F_y_inv);
-          }
-
-          // Computation of F_x
-          base_matrix F_x(N,N), F_x_inv(N,N);
-          pfu_x->interpolation_grad(ctx_x, coeff_x, F_x, dim_type(N));
-          gmm::add(gmm::identity_matrix(), F_x);
-          gmm::copy(F_x, F_x_inv);
-          bgeot::lu_inverse(&(*(F_x_inv.begin())), N);
 
 
           base_tensor base_ux;

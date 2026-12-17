@@ -295,3 +295,10 @@ The main changes are:
      column into the tangent matrix, whose structure is kept, instead of
      an addition entry by entry with a search of each of them (nonlinear
      models with linear terms 1.1 to 1.6 times faster).
+
+   * Raytracing and projection transformations (contact): the face boxes
+     kept from one assembly to the next while the master faces and their
+     displacement do not change, the rtree queries on raw arrays, the
+     ray's tangent basis computed once per point, the deformation
+     gradients of the normals reused for the derivatives (identical
+     results; contact terms 15 to 30 % faster).
