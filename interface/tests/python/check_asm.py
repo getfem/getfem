@@ -264,3 +264,9 @@ for order, s1, s2 in ((1, "u*Test_v(2)", "u*(Test_v.[0;1;0])"),
   if order == 2: A = A.full(); B = B.full()
   if (np.abs(A - B).max() > 1e-14 * np.abs(B).max()):
     print("Wrong assembly of %s" % s1); exit(1)
+
+# A tensor product by a factor of size 3 (unrolled contraction)
+A = gf.asm('generic', mim, 2, "v.(Test2_v*(v.Test_v))", -1, md).full()
+B = gf.asm('generic', mim, 2, "(v.Test2_v)*(v.Test_v)", -1, md).full()
+if (np.abs(A - B).max() > 1e-14 * np.abs(B).max()):
+  print("Wrong assembly of a tensor product"); exit(1)

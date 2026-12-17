@@ -3525,7 +3525,7 @@ namespace getfem {
       case(3):
         for (size_type n = 0; n < N; ++n, ++it1) {
           base_tensor::const_iterator it2 = tc2.cbegin();
-          dax__<4>(it, it2, *it1);
+          dax__<3>(it, it2, *it1);
         }
         break;
       case(4):
