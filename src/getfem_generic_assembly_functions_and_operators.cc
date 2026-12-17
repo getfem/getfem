@@ -219,35 +219,6 @@ namespace getfem {
     }
   };
 
-  // Norm_sqr Operator
-  struct norm_sqr_operator : public ga_nonlinear_operator {
-    bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
-      if (args.size() != 1 || args[0]->sizes().size() > 2) return false;
-      ga_init_scalar(sizes);
-      return true;
-    }
-
-    void value(const arg_list &args, base_tensor &result) const
-    { result[0] = gmm::vect_norm2_sqr(args[0]->as_vector()); }
-
-    // Derivative : 2*u
-    void derivative(const arg_list &args, size_type,
-                    base_tensor &result) const {
-      gmm::copy(gmm::scaled(args[0]->as_vector(), scalar_type(2)),
-                result.as_vector());
-    }
-
-    // Second derivative : Id
-    void second_derivative(const arg_list &args, size_type, size_type,
-                           base_tensor &result) const {
-      const base_tensor &t = *args[0];
-      size_type N = t.size();
-      gmm::clear(result.as_vector());
-      for (size_type i = 0; i < N; ++i)
-        result[i*N+i] = scalar_type(2);
-    }
-  };
-
   // Det Operator
   struct det_operator : public ga_nonlinear_operator {
     bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
@@ -590,8 +561,6 @@ namespace getfem {
     ga_predef_operator_tab &PREDEF_OPERATORS = *this;
 
     PREDEF_OPERATORS.add_method("Norm", std::make_shared<norm_operator>());
-    PREDEF_OPERATORS.add_method("Norm_sqr",
-                                std::make_shared<norm_sqr_operator>());
     PREDEF_OPERATORS.add_method("Det", std::make_shared<det_operator>());
     PREDEF_OPERATORS.add_method("Inv", std::make_shared<inverse_operator>());
   }

@@ -1551,8 +1551,8 @@ namespace getfem {
 
   bool ga_macro_dictionary::macro_exists(const std::string &name) const {
     if (macros.find(name) != macros.end()) return true;
-    if (parent && parent->macro_exists(name)) return true;
-    return false;
+    if (parent) return parent->macro_exists(name);
+    return !predefined && ga_predefined_macros().macro_exists(name);
   }
 
   const ga_macro &
@@ -1560,7 +1560,8 @@ namespace getfem {
     auto it = macros.find(name);
     if (it != macros.end()) return it->second;
     if (parent) return parent->get_macro(name);
-    GMM_ASSERT1(false, "Undefined macro");
+    GMM_ASSERT1(!predefined, "Undefined macro");
+    return ga_predefined_macros().get_macro(name);
   }
 
   void ga_macro_dictionary::add_macro(const ga_macro &gam)
@@ -1574,6 +1575,60 @@ namespace getfem {
     auto it = macros.find(name);
     GMM_ASSERT1(it != macros.end(), "Undefined macro (at this level)");
     macros.erase(it);
+  }
+
+  // The definitions are parsed at the first use of the dictionary, the
+  // parser being possibly not initialized during the static initialization.
+  static std::vector<std::pair<std::string, std::string>> &
+  predefined_macro_definitions() {
+    static std::vector<std::pair<std::string, std::string>> defs;
+    return defs;
+  }
+
+  static bool predefined_macros_built = false;
+
+  bool ga_define_predefined_macro(const std::string &name,
+                                  const std::string &expr) {
+    GMM_ASSERT1(!predefined_macros_built, "Too late to predefine a macro");
+    predefined_macro_definitions().emplace_back(name, expr);
+    return true;
+  }
+
+  // Macro name(u) giving name_u, for instance Hess(u) -> Hess_u
+  static ga_macro prefix_macro(const std::string &name) {
+    ga_tree tree;
+    pstring s = std::make_shared<std::string>(name + "_u");
+    tree.add_name(s->c_str(), s->size(), 0, s);
+    tree.root->name = "u";
+    tree.root->op_type = GA_NAME;
+    tree.root->node_type = GA_NODE_MACRO_PARAM;
+    tree.root->nbc1 = 0;
+    tree.root->nbc2 = ga_parse_prefix_operator(*s);
+    tree.root->nbc3 = ga_parse_prefix_test(*s);
+    return ga_macro(name, tree, 1);
+  }
+
+  ga_macro_dictionary ga_macro_dictionary::build_predefined() {
+    ga_macro_dictionary d;
+    d.predefined = true;
+    d.add_macro(prefix_macro("Hess"));
+    d.add_macro(prefix_macro("Div"));
+    d.add_macro("Norm_sqr(v)", "v:v");
+    d.add_macro("Normalized_reg(v, eps)", "v/sqrt(v:v + sqr(eps))");
+    d.add_macro("Normalized(v)", "Normalized_reg(v, 1E-25)");
+    d.add_macro("Matrix_i2(M)", "(sqr(Trace(M)) - Trace(M*M))/2");
+    d.add_macro("Matrix_j1(M)", "Trace(M)*pow(Det(M), -1/3)");
+    d.add_macro("Matrix_j2(M)", "Matrix_i2(M)*pow(Det(M), -2/3)");
+    for (const auto &def : predefined_macro_definitions())
+      d.add_macro(def.first, def.second);
+    predefined_macros_built = true;
+    return d;
+  }
+
+  const ga_macro_dictionary &ga_predefined_macros() {
+    static const ga_macro_dictionary dict
+      = ga_macro_dictionary::build_predefined();
+    return dict;
   }
 
 

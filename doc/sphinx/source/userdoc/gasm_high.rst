@@ -594,6 +594,8 @@ The four operators can be applied to test functions, which means that, for insta
 
 
 
+.. _ud-gasm-high-nonlinear-op:
+
 Nonlinear operators
 -------------------
 
@@ -622,6 +624,8 @@ GWFL provides some predefined nonlinear operators. Each nonlinear operator is av
   - ``Matrix_j1(m)`` gives the modified first invariant of a square matrix defined by ``Trace(m)*pow(Det(m),-1/3)``.
 
   - ``Matrix_j2(m)`` gives the modified second invariant of a square matrix defined by ``Matrix_i2(m)*pow(Det(m),-2/3)``.
+
+``Norm_sqr``, ``Normalized``, ``Normalized_reg``, ``Matrix_i2``, ``Matrix_j1`` and ``Matrix_j2`` are in fact predefined macros (see :ref:`ud-gasm-high_macros`), so that they have derivatives of any order and can also be applied to expressions containing test functions.
 
 .. _ud-gasm-high_macros:
 
@@ -666,6 +670,12 @@ A macro can be deleted from a ga_workspace or model object as follows::
   model.del_macro(name)
 
 Note that a macro defined at the beginning of an assembly string is only defined in this assembly string, and cannot be used later without being added to a model or ga_workspace object.
+
+Some macros are predefined in all model and ga_workspace objects:
+
+  - ``Hess(u)`` and ``Div(u)``, giving ``Hess_u`` and ``Div_u``,
+  - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)`` and ``Matrix_j2(m)`` (see :ref:`ud-gasm-high-nonlinear-op`),
+  - ``Right_Cauchy_Green(F)``, ``Left_Cauchy_Green(F)``, ``Green_Lagrangian(F)`` and ``Cauchy_stress_from_PK2(sigma, Grad_u)`` (see :ref:`ud-model-nonlinear-elasticity`).
 
 The macros are expanded inline in the lexical analysis phase. Note that, in the compilation phase, the repeated expressions are automatically factorized and computed only once.
 

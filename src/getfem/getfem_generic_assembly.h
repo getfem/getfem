@@ -188,6 +188,8 @@ namespace getfem {
   protected:
     const ga_macro_dictionary *parent;
     std::map<std::string, ga_macro> macros;
+    bool predefined = false; // dictionary of the predefined macros
+    static ga_macro_dictionary build_predefined();
 
   public:
     bool macro_exists(const std::string &name) const;
@@ -200,8 +202,15 @@ namespace getfem {
     ga_macro_dictionary() : parent(0) {}
     ga_macro_dictionary(bool, const ga_macro_dictionary& gamd)
       : parent(&gamd) {}
-    
+
+    friend const ga_macro_dictionary &ga_predefined_macros();
   };
+
+  // Macros available in all models and workspaces (searched last).
+  // Definitions are registered during the static initialization.
+  const ga_macro_dictionary &ga_predefined_macros();
+  bool ga_define_predefined_macro(const std::string &name,
+                                  const std::string &expr);
 
   //=========================================================================
   // Structure dealing with predefined operators.

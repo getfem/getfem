@@ -4002,16 +4002,6 @@ namespace getfem {
             pnode_op->accept_child(1);
             ga_node_derivation(tree, workspace, m, pnode_op->children[1],
                                varname, interpolatename, order, any_trans);
-
-            if (pnode2->children[0]->name.compare("Norm_sqr") == 0
-                && pnode2->children[0]->der1 == 1) {
-              pnode2->node_type = GA_NODE_OP;
-              pnode2->op_type = GA_MULT;
-              pnode2->children[0]->node_type = GA_NODE_CONSTANT;
-              pnode2->children[0]->init_scalar_tensor(scalar_type(2));
-            }
-
-
           }
         }
 
@@ -4998,14 +4988,6 @@ namespace getfem {
             tree.copy_node(pnode->children[i], pnode_op->children[1]);
             pnode_op->accept_child(1);
             ga_node_grad(tree, workspace, m, pnode_op->children[1]);
-
-            if (pnode2->children[0]->name.compare("Norm_sqr") == 0
-                && pnode2->children[0]->der1 == 1) {
-              pnode2->node_type = GA_NODE_OP;
-              pnode2->op_type = GA_MULT;
-              pnode2->children[0]->node_type = GA_NODE_CONSTANT;
-              pnode2->children[0]->init_scalar_tensor(scalar_type(2));
-            }
           }
         }
       } else {
