@@ -403,7 +403,7 @@ The second Piola-Kirchhoff stress tensors::
   Plane_Strain_Compressible_Neo_Hookean_Ciarlet_PK2(Grad_u, [lambda;mu])
 
 
-Note that the derivatives with respect to the material parameters have not been implemented, except for the Saint Venant Kirchhoff hyperelastic law. Therefore, it is not possible to make the parameters depend on other variables of a model (derivatives are not necessarily complicated to implement but for the moment, only a wrapper with old implementations has been written).
+These potentials and tensors (``_sigma`` is a synonym of ``_PK2``) are predefined macros of the language (see :ref:`ud-gasm-high_macros`). They thus have derivatives of any order, including with respect to the material parameters, which can depend on other variables of a model. Note that they do not test the sign of ``Det(Id(meshdim)+Grad_u)``: the bricks below add an admissibility condition for that (see :ref:`ud-model-solvers-admissibility`).
 
 Note that the coupling of models has to be done at the weak formulation level. In general, it is recommended not to use the potential to define a problem. Most couplings cannot be obtained at the potential level. Thus the use of the potential should be restricted to the actual computation of the potential.
 

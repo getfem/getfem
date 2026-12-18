@@ -676,6 +676,7 @@ Some macros are predefined in all model and ga_workspace objects:
   - ``Hess(u)`` and ``Div(u)``, giving ``Hess_u`` and ``Div_u``,
   - ``Norm_sqr(v)``, ``Normalized(v)``, ``Normalized_reg(v, eps)``, ``Matrix_i2(m)``, ``Matrix_j1(m)`` and ``Matrix_j2(m)`` (see :ref:`ud-gasm-high-nonlinear-op`),
   - ``Right_Cauchy_Green(F)``, ``Left_Cauchy_Green(F)``, ``Green_Lagrangian(F)`` and ``Cauchy_stress_from_PK2(sigma, Grad_u)`` (see :ref:`ud-model-nonlinear-elasticity`).
+  - the potentials and second Piola-Kirchhoff tensors of the hyperelastic laws, for instance ``Saint_Venant_Kirchhoff_PK2(Grad_u, params)`` (see :ref:`ud-model-nonlinear-elasticity`).
 
 The macros are expanded inline in the lexical analysis phase. Note that, in the compilation phase, the repeated expressions are automatically factorized and computed only once.
 

@@ -1124,15 +1124,9 @@ namespace getfem {
 
   // ----------------------------------------------------------------------
   //
-  // High-level Generic assembly operators
+  // GWFL operator of a hyperelastic law object (PK2 tensor)
   //
   // ----------------------------------------------------------------------
-
-
-  static void ga_init_scalar_(bgeot::multi_index &mi) { mi.resize(0); }
-  static void ga_init_square_matrix_(bgeot::multi_index &mi, size_type N)
-  { mi.resize(2); mi[0] = mi[1] = N; }
-
 
   struct AHL_wrapper_sigma : public ga_nonlinear_operator {
     phyperelastic_law AHL;
@@ -1140,7 +1134,7 @@ namespace getfem {
       if (args.size() != 2 || args[0]->sizes().size() != 2
           || args[1]->size() != AHL->nb_params()
           || args[0]->sizes()[0] != args[0]->sizes()[1]) return false;
-      ga_init_square_matrix_(sizes, args[0]->sizes()[0]);
+      sizes.resize(2); sizes[0] = sizes[1] = args[0]->sizes()[0];
       return true;
     }
 
@@ -1204,192 +1198,53 @@ namespace getfem {
 
   };
 
+  // ----------------------------------------------------------------------
+  //
+  // Hyperelastic laws as predefined macros of the generic assembly language
+  //
+  // ----------------------------------------------------------------------
 
-  struct AHL_wrapper_potential : public ga_nonlinear_operator {
-    phyperelastic_law AHL;
-    bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
-      if (args.size() != 2 || args[0]->sizes().size() != 2
-          || args[1]->size() != AHL->nb_params()
-          || args[0]->sizes()[0] != args[0]->sizes()[1]) return false;
-      ga_init_scalar_(sizes);
-      return true;
+  // Replaces each key of subs in s by its value, in the order of subs.
+  static std::string
+  substitute(std::string s,
+             const std::vector<std::pair<std::string, std::string>> &subs) {
+    for (const auto &sub : subs)
+      for (size_type i = s.find(sub.first); i != std::string::npos;
+           i = s.find(sub.first, i + sub.second.size()))
+        s.replace(i, sub.first.size(), sub.second);
+    return s;
+  }
+
+  // Isotropic law given by its potential W and the derivatives W1, W2, W3 of
+  // W with respect to the invariants {i1}, {i2}, {i3} of C, with the
+  // parameters p. Defines name_potential(G, p), name_PK2(G, p) and its alias
+  // name_sigma(G, p), with PK2 = 2 dW/dC and G the displacement gradient,
+  // and their plane strain versions (C completed by C33 = 1).
+  static void define_isotropic_law(const std::string &name,
+                                   const std::string &W,
+                                   const std::string &W1,
+                                   const std::string &W2,
+                                   const std::string &W3) {
+    std::string PK2 = "2*((" + W1 + ")*Id(meshdim)";
+    if (W2 != "0") PK2 += " + (" + W2 + ")*({i1}*Id(meshdim) - {C})";
+    PK2 += " + (" + W3 + ")*{i3}*Inv({C}))";
+    for (bool plane_strain : {false, true}) {
+      std::vector<std::pair<std::string, std::string>> subs
+        = {{"{i1}", plane_strain ? "(Trace({C})+1)" : "Trace({C})"},
+           {"{i2}", plane_strain ? "(Matrix_i2({C})+Trace({C}))"
+                                 : "Matrix_i2({C})"},
+           {"{i3}", "Det({C})"},
+           {"{C}", "Right_Cauchy_Green(Id(meshdim)+G)"}};
+      std::string prefix = plane_strain ? "Plane_Strain_" : "";
+      ga_define_predefined_macro(prefix + name + "_potential(G, p)",
+                                 substitute(W, subs));
+      for (const std::string suffix : {"_PK2(G, p)", "_sigma(G, p)"})
+        ga_define_predefined_macro(prefix + name + suffix,
+                                   substitute(PK2, subs));
     }
-
-    // Value :
-    void value(const arg_list &args, base_tensor &result) const {
-      size_type N = args[0]->sizes()[0];
-      base_vector params(AHL->nb_params());
-      gmm::copy(args[1]->as_vector(), params);
-      base_matrix Gu(N, N), E(N,N);
-      gmm::copy(args[0]->as_vector(), Gu.as_vector());
-      gmm::mult(gmm::transposed(Gu), Gu, E);
-      gmm::add(Gu, E); gmm::add(gmm::transposed(Gu), E);
-      gmm::scale(E, scalar_type(0.5));
-      gmm::add(gmm::identity_matrix(), Gu);
-      scalar_type det = bgeot::lu_det(&(*(Gu.begin())), N); // not necessary here
-
-      result[0] = AHL->strain_energy(E, params, det);
-    }
-
-    // Derivative :
-    void derivative(const arg_list &args, size_type nder,
-                    base_tensor &result) const {
-      size_type N = args[0]->sizes()[0];
-      base_vector params(AHL->nb_params());
-      gmm::copy(args[1]->as_vector(), params);
-      base_matrix Gu(N, N), E(N,N), sigma(N,N);
-      gmm::copy(args[0]->as_vector(), Gu.as_vector());
-      gmm::mult(gmm::transposed(Gu), Gu, E);
-      gmm::add(Gu, E); gmm::add(gmm::transposed(Gu), E);
-      gmm::scale(E, scalar_type(0.5));
-      gmm::add(gmm::identity_matrix(), Gu);
-      scalar_type det = bgeot::lu_det(&(*(Gu.begin())), N); // not necessary here
-
-      GMM_ASSERT1(nder == 1, "Sorry, Cannot derive the potential with "
-                  "respect to law parameters.");
-
-      AHL->sigma(E, sigma, params, det);
-      gmm::mult(Gu, sigma, E);
-      gmm::copy(E.as_vector(), result.as_vector());
-    }
-
-
-    // Second derivative :
-    void second_derivative(const arg_list &args, size_type nder1,
-                           size_type nder2, base_tensor &result) const {
-
-      size_type N = args[0]->sizes()[0];
-      base_vector params(AHL->nb_params());
-      gmm::copy(args[1]->as_vector(), params);
-      base_tensor grad_sigma(N, N, N, N);
-      base_matrix Gu(N, N), E(N,N), sigma(N,N);
-      gmm::copy(args[0]->as_vector(), Gu.as_vector());
-      gmm::mult(gmm::transposed(Gu), Gu, E);
-      gmm::add(Gu, E); gmm::add(gmm::transposed(Gu), E);
-      gmm::scale(E, scalar_type(0.5));
-      gmm::add(gmm::identity_matrix(), Gu);
-      scalar_type det = bgeot::lu_det(&(*(Gu.begin())), N);
-
-      GMM_ASSERT1(nder1 == 1 && nder2 == 1, "Sorry, Cannot derive the "
-                  "potential with respect to law parameters.");
-
-      AHL->sigma(E, sigma, params, det);
-      AHL->grad_sigma(E, grad_sigma, params, det);
-
-      base_tensor::iterator it = result.begin();
-      for (size_type l = 0; l < N; ++l)
-        for (size_type k = 0; k < N; ++k)
-          for (size_type j = 0; j < N; ++j)
-            for (size_type i = 0; i < N; ++i, ++it) {
-              *it = scalar_type(0);
-              if (i == k) *it += sigma(l,j);
-
-              for (size_type m = 0; m < N; ++m) // to be optimized
-                for (size_type n = 0; n < N; ++n)
-                  *it += grad_sigma(n,j,m,l) * Gu(k, m) * Gu(i, n);
-            }
-      GMM_ASSERT1(it == result.end(), "Internal error");
-
-    }
-
-    AHL_wrapper_potential(const phyperelastic_law &A) : AHL(A) {}
-
-  };
-
-
-  // Saint-Venant Kirchhoff tensor:
-  // lambda Tr(E)Id + 2*mu*E with E = (Grad_u+Grad_u'+Grad_u'Grad_u)/2
-  struct Saint_Venant_Kirchhoff_sigma : public ga_nonlinear_operator {
-    bool result_size(const arg_list &args, bgeot::multi_index &sizes) const {
-      if (args.size() != 2 || args[0]->sizes().size() != 2
-          || args[1]->size() != 2
-          || args[0]->sizes()[0] != args[0]->sizes()[1]) return false;
-      ga_init_square_matrix_(sizes, args[0]->sizes()[0]);
-      return true;
-    }
-
-    // Value : Tr(E) + 2*mu*E
-    void value(const arg_list &args, base_tensor &result) const {
-      size_type N = args[0]->sizes()[0];
-      scalar_type lambda = (*(args[1]))[0], mu = (*(args[1]))[1];
-      base_matrix Gu(N, N), E(N,N);
-      gmm::copy(args[0]->as_vector(), Gu.as_vector());
-      gmm::mult(gmm::transposed(Gu), Gu, E);
-      gmm::add(Gu, E); gmm::add(gmm::transposed(Gu), E);
-      gmm::scale(E, scalar_type(0.5));
-      scalar_type trE = gmm::mat_trace(E);
-
-      base_tensor::iterator it = result.begin();
-      for (size_type j = 0; j < N; ++j)
-        for (size_type i = 0; i < N; ++i, ++it) {
-          *it = 2*mu*E(i,j);
-          if (i == j) *it += lambda*trE;
-        }
-    }
-
-    // Derivative / u: lambda Tr(H + H'*U) Id + mu(H + H' + H'*U + U'*H)
-    //                 with U = Grad_u, H = Grad_Test_u
-    // Implementation: A{ijkl} = lambda(delta{kl}delta{ij} + U{kl}delta{ij})
-    //        + mu(delta{ik}delta{jl} + delta{il}delta{jk} + U{kj}delta{il} +
-    //             U{ki}delta{lj})
-    void derivative(const arg_list &args, size_type nder,
-                    base_tensor &result) const {
-      size_type N = args[0]->sizes()[0];
-      scalar_type lambda = (*(args[1]))[0], mu = (*(args[1]))[1], trE;
-      base_matrix Gu(N, N), E(N,N);
-      gmm::copy(args[0]->as_vector(), Gu.as_vector());
-      if (nder > 1) {
-        gmm::mult(gmm::transposed(Gu), Gu, E);
-        gmm::add(Gu, E); gmm::add(gmm::transposed(Gu), E);
-        gmm::scale(E, scalar_type(0.5));
-      }
-      base_tensor::iterator it = result.begin();
-      switch (nder) {
-      case 1: // Derivative with respect to u
-        for (size_type l = 0; l < N; ++l)
-          for (size_type k = 0; k < N; ++k)
-            for (size_type j = 0; j < N; ++j)
-              for (size_type i = 0; i < N; ++i, ++it) {
-                *it = scalar_type(0);
-                if (i == j && k == l) *it += lambda;
-                if (i == j) *it += lambda*Gu(k,l);
-                if (i == k && j == l) *it += mu;
-                if (i == l && j == k) *it += mu;
-                if (i == l) *it += mu*Gu(k,j);
-                if (l == j) *it += mu*Gu(k,i);
-              }
-        break;
-      case 2:
-        // Derivative with respect to lambda: Tr(E)Id
-        trE = gmm::mat_trace(E);
-        for (size_type j = 0; j < N; ++j)
-          for (size_type i = 0; i < N; ++i, ++it) {
-            *it = scalar_type(0); if (i == j) *it += trE;
-          }
-        // Derivative with respect to mu: 2E
-        for (size_type j = 0; j < N; ++j)
-          for (size_type i = 0; i < N; ++i, ++it) {
-            *it += 2*E(i,j);
-          }
-        break;
-      default: GMM_ASSERT1(false, "Internal error");
-      }
-      GMM_ASSERT1(it == result.end(), "Internal error");
-    }
-
-    // Second derivative : not implemented
-    void second_derivative(const arg_list &, size_type, size_type,
-                           base_tensor &) const {
-      GMM_ASSERT1(false, "Sorry, second derivative not implemented");
-    }
-  };
-
-
+  }
 
   static bool init_predef_operators() {
-
-    ga_predef_operator_tab &PREDEF_OPERATORS
-      = dal::singleton<ga_predef_operator_tab>::instance();
 
     ga_define_predefined_macro("Right_Cauchy_Green(F)", "F'*F");
     ga_define_predefined_macro("Left_Cauchy_Green(F)", "F*F'");
@@ -1397,225 +1252,62 @@ namespace getfem {
     ga_define_predefined_macro("Cauchy_stress_from_PK2(S, G)",
                        "(Id(meshdim)+G)*S*(Id(meshdim)+G')/Det(Id(meshdim)+G)");
 
-    PREDEF_OPERATORS.add_method
-      ("Saint_Venant_Kirchhoff_sigma",
-       std::make_shared<Saint_Venant_Kirchhoff_sigma>());
-    PREDEF_OPERATORS.add_method
-      ("Saint_Venant_Kirchhoff_PK2",
-       std::make_shared<Saint_Venant_Kirchhoff_sigma>());
-    PREDEF_OPERATORS.add_method
-      ("Saint_Venant_Kirchhoff_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<SaintVenant_Kirchhoff_hyperelastic_law>()));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Saint_Venant_Kirchhoff_sigma",
-       std::make_shared<Saint_Venant_Kirchhoff_sigma>());
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Saint_Venant_Kirchhoff_PK2",
-       std::make_shared<Saint_Venant_Kirchhoff_sigma>());
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Saint_Venant_Kirchhoff_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<SaintVenant_Kirchhoff_hyperelastic_law>()));
+    // Saint-Venant Kirchhoff, p = [lambda; mu]
+    for (const std::string prefix : {"", "Plane_Strain_"}) {
+      const std::string name = prefix + "Saint_Venant_Kirchhoff";
+      const std::string E = "Green_Lagrangian(Id(meshdim)+G)";
+      ga_define_predefined_macro(name + "_potential(G, p)",
+                       "p(1)/2*sqr(Trace("+E+")) + p(2)*("+E+":"+E+")");
+      for (const std::string suffix : {"_PK2(G, p)", "_sigma(G, p)"})
+        ga_define_predefined_macro(name + suffix,
+                       "p(1)*Trace("+E+")*Id(meshdim) + 2*p(2)*"+E);
+    }
 
-    phyperelastic_law gbklaw
-      = std::make_shared<generalized_Blatz_Ko_hyperelastic_law>();
-    PREDEF_OPERATORS.add_method
-      ("Generalized_Blatz_Ko_sigma",
-       std::make_shared<AHL_wrapper_sigma>(gbklaw));
-     PREDEF_OPERATORS.add_method
-      ("Generalized_Blatz_Ko_PK2",
-       std::make_shared<AHL_wrapper_sigma>(gbklaw));
-   PREDEF_OPERATORS.add_method
-      ("Generalized_Blatz_Ko_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<generalized_Blatz_Ko_hyperelastic_law>()));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Generalized_Blatz_Ko_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(gbklaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Generalized_Blatz_Ko_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(gbklaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Generalized_Blatz_Ko_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(gbklaw)));
+    // Generalized Blatz-Ko, p = [a; b; c; d; n]
+    const std::string
+      z = "(p(1)*{i1} + p(2)*sqrt({i3}) + p(3)*{i2}/{i3} + p(4))";
+    const std::string nz = "p(5)*pow(" + z + ", p(5)-1)";
+    define_isotropic_law("Generalized_Blatz_Ko", "pow(" + z + ", p(5))",
+                         nz + "*p(1)", nz + "*p(3)/{i3}",
+                         nz + "*(p(2)/(2*sqrt({i3})) - p(3)*{i2}/sqr({i3}))");
 
-    phyperelastic_law cigelaw
-      = std::make_shared<Ciarlet_Geymonat_hyperelastic_law>();
-    PREDEF_OPERATORS.add_method
-      ("Ciarlet_Geymonat_PK2", std::make_shared<AHL_wrapper_sigma>(cigelaw));
-    PREDEF_OPERATORS.add_method
-      ("Ciarlet_Geymonat_sigma", std::make_shared<AHL_wrapper_sigma>(cigelaw));
-    PREDEF_OPERATORS.add_method
-      ("Ciarlet_Geymonat_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Ciarlet_Geymonat_hyperelastic_law>()));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Ciarlet_Geymonat_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cigelaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Ciarlet_Geymonat_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cigelaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Ciarlet_Geymonat_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(cigelaw)));
+    // Ciarlet-Geymonat, p = [lambda; mu; a]
+    const std::string a = "p(3)", b = "(p(2)/2-p(3))",
+      c = "(p(1)/4-p(2)/2+p(3))", d = "(p(1)/2+p(2))";
+    define_isotropic_law("Ciarlet_Geymonat",
+                         a+"*{i1} + "+b+"*{i2} + "+c+"*{i3} - "+d
+                         +"/2*log({i3}) - 3*("+a+"+"+b+") - "+c,
+                         a, b, c+" - "+d+"/(2*{i3})");
 
-    phyperelastic_law morilaw
-      = std::make_shared<Mooney_Rivlin_hyperelastic_law>();
-    PREDEF_OPERATORS.add_method
-      ("Incompressible_Mooney_Rivlin_sigma",
-       std::make_shared<AHL_wrapper_sigma>(morilaw));
-    PREDEF_OPERATORS.add_method
-      ("Incompressible_Mooney_Rivlin_PK2",
-       std::make_shared<AHL_wrapper_sigma>(morilaw));
-    PREDEF_OPERATORS.add_method
-      ("Incompressible_Mooney_Rivlin_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Mooney_Rivlin_hyperelastic_law>()));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Incompressible_Mooney_Rivlin_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(morilaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Incompressible_Mooney_Rivlin_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(morilaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Incompressible_Mooney_Rivlin_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(morilaw)));
+    // Mooney-Rivlin, p = [C1; C2] or [C1; C2; D1] (compressible)
+    const std::string j1 = "({i1}*pow({i3},-1/3)-3)",
+      j2 = "({i2}*pow({i3},-2/3)-3)";
+    const std::string MR_W = "p(1)*" + j1 + " + p(2)*" + j2,
+      MR_W3 = "-p(1)/3*{i1}*pow({i3},-4/3) - 2*p(2)/3*{i2}*pow({i3},-5/3)";
+    define_isotropic_law("Incompressible_Mooney_Rivlin", MR_W,
+                         "p(1)*pow({i3},-1/3)", "p(2)*pow({i3},-2/3)", MR_W3);
+    define_isotropic_law("Compressible_Mooney_Rivlin",
+                         MR_W + " + p(3)*sqr(sqrt({i3})-1)",
+                         "p(1)*pow({i3},-1/3)", "p(2)*pow({i3},-2/3)",
+                         MR_W3 + " + p(3)*(1-1/sqrt({i3}))");
 
-    phyperelastic_law cmorilaw
-      = std::make_shared<Mooney_Rivlin_hyperelastic_law>(true);
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Mooney_Rivlin_sigma",
-       std::make_shared<AHL_wrapper_sigma>(cmorilaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Mooney_Rivlin_PK2",
-       std::make_shared<AHL_wrapper_sigma>(cmorilaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Mooney_Rivlin_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Mooney_Rivlin_hyperelastic_law>(true)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Mooney_Rivlin_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cmorilaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Mooney_Rivlin_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cmorilaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Mooney_Rivlin_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(cmorilaw)));
+    // Neo-Hookean, p = C1 or [C1; D1] (compressible)
+    define_isotropic_law("Incompressible_Neo_Hookean", "p*" + j1,
+                         "p*pow({i3},-1/3)", "0",
+                         "-p/3*{i1}*pow({i3},-4/3)");
+    define_isotropic_law("Compressible_Neo_Hookean",
+                         "p(1)*" + j1 + " + p(2)*sqr(sqrt({i3})-1)",
+                         "p(1)*pow({i3},-1/3)", "0",
+                         "-p(1)/3*{i1}*pow({i3},-4/3) + p(2)*(1-1/sqrt({i3}))");
 
-    phyperelastic_law ineolaw
-      = std::make_shared<Mooney_Rivlin_hyperelastic_law>(false, true);
-    PREDEF_OPERATORS.add_method
-      ("Incompressible_Neo_Hookean_sigma",
-       std::make_shared<AHL_wrapper_sigma>(ineolaw));
-    PREDEF_OPERATORS.add_method
-      ("Incompressible_Neo_Hookean_PK2",
-       std::make_shared<AHL_wrapper_sigma>(ineolaw));
-    PREDEF_OPERATORS.add_method
-      ("Incompressible_Neo_Hookean_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Mooney_Rivlin_hyperelastic_law>(false,true)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Incompressible_Neo_Hookean_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(ineolaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Incompressible_Neo_Hookean_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(ineolaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Incompressible_Neo_Hookean_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(ineolaw)));
-
-    phyperelastic_law cneolaw
-      = std::make_shared<Mooney_Rivlin_hyperelastic_law>(true, true);
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_sigma",
-       std::make_shared<AHL_wrapper_sigma>(cneolaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_PK2",
-       std::make_shared<AHL_wrapper_sigma>(cneolaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Mooney_Rivlin_hyperelastic_law>(true,true)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneolaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneolaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneolaw)));
-
-    phyperelastic_law cneobolaw
-      = std::make_shared<Neo_Hookean_hyperelastic_law>(true);
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_Bonet_sigma",
-       std::make_shared<AHL_wrapper_sigma>(cneobolaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_Bonet_PK2",
-       std::make_shared<AHL_wrapper_sigma>(cneobolaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_Bonet_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Neo_Hookean_hyperelastic_law>(true)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_Bonet_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneobolaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_Bonet_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneobolaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_Bonet_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneobolaw)));
-
-    phyperelastic_law cneocilaw
-      = std::make_shared<Neo_Hookean_hyperelastic_law>(false);
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_Ciarlet_sigma",
-       std::make_shared<AHL_wrapper_sigma>(cneocilaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_Ciarlet_PK2",
-       std::make_shared<AHL_wrapper_sigma>(cneocilaw));
-    PREDEF_OPERATORS.add_method
-      ("Compressible_Neo_Hookean_Ciarlet_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<Neo_Hookean_hyperelastic_law>(false)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_Ciarlet_sigma",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneocilaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_Ciarlet_PK2",
-       std::make_shared<AHL_wrapper_sigma>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneocilaw)));
-    PREDEF_OPERATORS.add_method
-      ("Plane_Strain_Compressible_Neo_Hookean_Ciarlet_potential",
-       std::make_shared<AHL_wrapper_potential>
-       (std::make_shared<plane_strain_hyperelastic_law>(cneocilaw)));
-
+    // Compressible Neo-Hookean of Bonet and of Ciarlet, p = [lambda; mu]
+    const std::string NH_W = "p(2)/2*({i1}-3-log({i3}))";
+    define_isotropic_law("Compressible_Neo_Hookean_Bonet",
+                         NH_W + " + p(1)/8*sqr(log({i3}))", "p(2)/2", "0",
+                         "(p(1)/4*log({i3}) - p(2)/2)/{i3}");
+    define_isotropic_law("Compressible_Neo_Hookean_Ciarlet",
+                         NH_W + " + p(1)/4*({i3}-1-log({i3}))", "p(2)/2", "0",
+                         "p(1)/4*(1-1/{i3}) - p(2)/(2*{i3})");
     return true;
   }
 

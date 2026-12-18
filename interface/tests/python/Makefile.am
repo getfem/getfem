@@ -44,6 +44,7 @@ EXTRA_DIST=                                       \
     check_scaled_newton.py                        \
     check_newton_history.py                       \
     check_admissibility.py                        \
+    check_hyperelastic_laws.py                    \
     check_bspline_mesh_fem.py                     \
     check_import_gmsh_high_order.py               \
     check_secondary_domain.py                     \
@@ -102,6 +103,7 @@ TESTS =                         \
     check_scaled_newton.py      \
     check_newton_history.py     \
     check_admissibility.py      \
+    check_hyperelastic_laws.py  \
     demo_truss.py               \
     demo_wave.py                \
     demo_wave_equation.py       \
