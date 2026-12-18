@@ -14,7 +14,7 @@ jobs:
         echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_sync
         chmod 600 ~/.ssh/id_sync
         ssh-keyscan github.com >> ~/.ssh/known_hosts
-        git clone --bare https://git.savannah.gnu.org/git/getfem.git getfem.git
+        git clone --bare git://git.savannah.gnu.org/getfem.git getfem.git
         cd getfem.git
         export GIT_SSH_COMMAND="ssh -i ~/.ssh/id_sync -o IdentitiesOnly=yes"
         git push --force git@github.com:getfem/getfem.git refs/heads/master:refs/heads/master
