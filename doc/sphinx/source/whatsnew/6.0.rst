@@ -302,3 +302,7 @@ The main changes are:
      ray's tangent basis computed once per point, the deformation
      gradients of the normals reused for the derivatives (identical
      results; contact terms 15 to 30 % faster).
+
+   * Interpolate transformations: a single call per integration point when
+     some terms need the derivatives of the transformation and others not
+     (it was called a second time, with the derivatives).

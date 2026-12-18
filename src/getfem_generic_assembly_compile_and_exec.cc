@@ -9429,10 +9429,13 @@ namespace getfem {
   }
 
 
+  // trans_der: the transformations whose derivatives are needed by a tree
+  // of the same region and mim (computed at the first call, which is then
+  // the only one)
   static void ga_compile_interpolate_trans
   (const pga_tree_node pnode, const ga_workspace &workspace,
    ga_instruction_set &gis, ga_instruction_set::region_mim_instructions &rmi,
-   const mesh &m) {
+   const mesh &m, const std::set<std::string> &trans_der = {}) {
 
     std::set<std::string> interpolates_der;
     std::map<std::string, std::set<std::string> > transformations;
@@ -9441,7 +9444,8 @@ namespace getfem {
 
     for (const auto &transformation : transformations) {
       const std::string &transname = transformation.first;
-      bool compute_der = (interpolates_der.count(transname) != 0);
+      bool compute_der = (interpolates_der.count(transname) != 0
+                          || trans_der.count(transname) != 0);
       if (rmi.transformations.count(transname) == 0 ||
           (compute_der && rmi.transformations_der.count(transname) == 0)) {
         rmi.transformations[transname].size();
@@ -10665,6 +10669,24 @@ namespace getfem {
       }
     } // if (condensation && order == 2)
 
+    // Transformations whose derivatives are needed, by region and mim
+    std::map<ga_instruction_set::region_mim, std::set<std::string>> trans_der;
+    for (size_type i = 0; i < workspace.nb_trees(); ++i) {
+      const ga_workspace::tree_description &td = workspace.tree_info(i);
+      if ((td.order == order || td.order == size_type(-1)) && td.ptree
+          && td.ptree->root) {
+        std::set<std::string> ider;
+        std::map<std::string, std::set<std::string> > trans;
+        ga_node_used_interpolates(td.ptree->root, workspace, trans, ider);
+        if (ider.empty()) continue;
+        psecondary_domain psd(0);
+        if (td.ptree->secondary_domain.size())
+          psd = workspace.secondary_domain(td.ptree->secondary_domain);
+        trans_der[ga_instruction_set::region_mim(td.mim, td.rg, psd)]
+          .insert(ider.begin(), ider.end());
+      }
+    }
+
     std::array<ga_workspace::operation_type,3>
       phases{ga_workspace::PRE_ASSIGNMENT,
              ga_workspace::ASSEMBLY,
@@ -10707,7 +10729,8 @@ namespace getfem {
             rmi.m = td.m;
             rmi.im = td.mim;
             // rmi.interpolate_infos.clear();
-            ga_compile_interpolate_trans(root, workspace, gis, rmi, *(td.m));
+            ga_compile_interpolate_trans(root, workspace, gis, rmi, *(td.m),
+                                         trans_der[rm]);
             size_type n0 = rmi.instructions.size();
             size_type ne0 = rmi.elt_instructions.size();
             ga_compile_node(root, workspace, gis, rmi, *(td.m), false,
