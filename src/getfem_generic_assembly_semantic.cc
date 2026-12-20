@@ -1634,14 +1634,16 @@ namespace getfem {
             }
           }
         }
-        int to_add = int(pnode->nb_test_functions() + pnode->nbc1)
-                   - int(pnode->tensor().sizes().size());
-        GMM_ASSERT1(to_add >= 0 && to_add <= 2, "Internal error");
-        if (to_add) {
-          mi = pnode->tensor().sizes();
-          mi.resize(pnode->nbc1+pnode->nb_test_functions());
-          for (int i = int(mi.size()-1); i >= to_add; --i)
-            mi[i] = mi[i-to_add];
+        // The sizes may contain test function dimensions of a previous
+        // analysis (removed by a derivative in a direction): only the nbc1
+        // last ones are kept
+        size_type nbs = pnode->tensor().sizes().size();
+        GMM_ASSERT1(nbs >= pnode->nbc1, "Internal error");
+        int to_add = int(pnode->nb_test_functions());
+        if (to_add || nbs > pnode->nbc1) {
+          mi.resize(pnode->nbc1 + to_add);
+          for (size_type i = 0; i < pnode->nbc1; ++i)
+            mi[to_add + i] = pnode->tensor().sizes()[nbs - pnode->nbc1 + i];
           for (int i = 0; i < to_add; ++i)
             mi[i] = 2;
 

@@ -253,6 +253,14 @@ res = gf.asm_expression_analysis(str, mim, 0, md)
 if (res != "((-([[1,0],[0,1]]*Norm(v))):Grad_w)"):
   print("Wrong Diff result"); exit(1)
 
+# Directional derivative of a constant vector/matrix of expressions
+for e1, e2 in (("Diff([v(1)*v(2); v(3)], v, [0, 1, 3])", "[v(1); 3]"),
+               ("Diff([v(1), sqr(v(2)); 1, v(3)], v, [1, 1, 0])",
+                "[1, 2*v(2); 0, 0]")):
+  d = gf.asm('generic', mim, 0, "Norm_sqr(%s - %s)" % (e1, e2), -1, md)
+  if abs(d) > 1e-20:
+    print("Wrong directional derivative of %s" % e1); exit(1)
+
 # A component of a test function, assembled as its contraction with a unit
 # vector or matrix (the fused assembly)
 for order, s1, s2 in ((1, "u*Test_v(2)", "u*(Test_v.[0;1;0])"),
