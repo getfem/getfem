@@ -261,6 +261,21 @@ for e1, e2 in (("Diff([v(1)*v(2); v(3)], v, [0, 1, 3])", "[v(1); 3]"),
   if abs(d) > 1e-20:
     print("Wrong directional derivative of %s" % e1); exit(1)
 
+# Derivatives of Interpolate(X, ...) and Interpolate(u, ...) with respect
+# to a global variable of the transformation, in the same expression
+mt = gf.Mesh('regular simplices', np.linspace(1, 2, 3), np.linspace(0, 1, 3))
+mimt = gf.MeshIm(mt, 2); mdt = gf.Model('real')
+mft = gf.MeshFem(mt, 2); mft.set_classical_fem(1); mdt.add_fem_variable('u', mft)
+mdt.set_variable('u', np.arange(mft.nbdof()) / 10.)
+mdt.add_variable('s', 1); mdt.set_variable('s', [0.3])
+mdt.add_interpolate_transformation_from_expression('t', mt, mt, 'X + [0.1*s*X(2); 0.05*s*X(1)]')
+e = 'Interpolate(u, t)(1) + Interpolate(X, t)(2)'
+J = lambda s: (mdt.set_variable('s', [s]), gf.asm('generic', mimt, 0, e, -1, mdt))[1]
+fd = (J(0.3 + 1e-6) - J(0.3 - 1e-6)) / 2e-6; mdt.set_variable('s', [0.3])
+der = gf.asm('generic', mimt, 1, e, -1, mdt)[mdt.interval_of_variable('s')[0]]
+if abs(der - fd) > 1e-7 * abs(fd):
+  print("Wrong derivative with respect to a variable of a transformation"); exit(1)
+
 # A component of a test function, assembled as its contraction with a unit
 # vector or matrix (the fused assembly)
 for order, s1, s2 in ((1, "u*Test_v(2)", "u*(Test_v.[0;1;0])"),

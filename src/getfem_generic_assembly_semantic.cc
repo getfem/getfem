@@ -3596,10 +3596,11 @@ namespace getfem {
         size_type n = m.dim();
         pga_tree_node pnode_der = pnode;
         pnode_der->node_type = GA_NODE_INTERPOLATE_DERIVATIVE;
+        size_type qv = workspace.qdim(varname); // as for Interpolate(u, ...)
         if (n == 1)
-          pnode_der->init_vector_tensor(2);
+          pnode_der->init_vector_tensor(qv);
         else
-          pnode_der->init_matrix_tensor(2, n);
+          pnode_der->init_matrix_tensor(qv, n);
         pnode_der->test_function_type = order;
         pnode_der->name = varname;
         pnode_der->interpolate_name_der = pnode_der->interpolate_name;
