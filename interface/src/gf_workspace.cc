@@ -97,7 +97,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
 
   /*@FUNC ('stat')
-     Print informations about variables in current workspace.@*/
+     Print information about variables in current workspace.@*/
   sub_command
     ("stat", 0, 0, 0, 0,
      workspace().do_stats(infomsg(), workspace().get_current_workspace());
@@ -106,7 +106,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
 
   /*@FUNC ('stats')
-     Print informations about all getfem variables.@*/
+     Print information about all getfem variables.@*/
   sub_command
     ("stats", 0, 0, 0, 0,
      workspace().do_stats(infomsg());

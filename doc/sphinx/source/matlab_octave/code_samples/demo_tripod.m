@@ -19,7 +19,7 @@ mim=gfMeshIm(m,gf_integ('IM_TETRAHEDRON(5)'));
 gf_mesh_fem_set(mfu,'fem',gf_fem('FEM_PK(3,2)'));
 % the material is homogeneous, hence we use a P0 fem for the data
 gf_mesh_fem_set(mfd,'fem',gf_fem('FEM_PK(3,0)'));
-% display some informations about the mesh
+% display some information about the mesh
 disp(sprintf('nbcvs=%d, nbpts=%d, nbdof=%d',gf_mesh_get(m,'nbcvs'),...
              gf_mesh_get(m,'nbpts'),gf_mesh_fem_get(mfu,'nbdof')));
 P=gf_mesh_get(m,'pts'); % get list of mesh points coordinates

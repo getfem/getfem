@@ -231,7 +231,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@SET ('add fem data', @str name, @tmf mf[, sizes])
     Add a data to the model linked to a @tmf. `name` is the data name,
     `sizes` an optional parameter which is either an
-    integer  or a vector of suplementary dimensions with respect to `mf`.@*/
+    integer  or a vector of supplementary dimensions with respect to `mf`.@*/
   sub_command
     ("add fem data", 2, 3, 0, 0,
      std::string name = in.pop().to_string();
@@ -256,7 +256,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     Add a data to the model linked to a @tmf. `name` is the data name.
     The data is initiakized with `V`. The data can be a scalar or vector
     field. `sizes` an optional parameter which is either an
-    integer or a vector of suplementary dimensions with respect to `mf`.@*/
+    integer or a vector of supplementary dimensions with respect to `mf`.@*/
   sub_command
     ("add initialized fem data", 3, 4, 0, 0,
      std::string name = in.pop().to_string();
@@ -549,7 +549,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     variable of the model. CAUTION: the derivative of the
     transformation with used variable is taken into account in the
     computation of the tangen system. However, order two derivative is not
-    implemented, so such tranformation is not allowed in the definition
+    implemented, so such transformation is not allowed in the definition
     of a potential.@*/
   sub_command
     ("add interpolate transformation from expression", 4, 4, 0, 0,
@@ -771,7 +771,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@SET ind = ('add linear twodomain term', @tmim mim, @str expression, @int region, @str secondary_domain[, @int is_symmetric[, @int is_coercive]])
     Adds a linear term given by a weak form language expression like
     MODEL:SET('add linear term') but for an integration on a direct
-    product of two domains, a first specfied by ``mim`` and ``region``
+    product of two domains, a first specified by ``mim`` and ``region``
     and a second one by ``secondary_domain`` which has to be declared
     first into the model.@*/
   sub_command
@@ -875,7 +875,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@SET ind = ('add nonlinear twodomain term', @tmim mim, @str expression, @int region, @str secondary_domain[, @int is_symmetric[, @int is_coercive]])
     Adds a nonlinear term given by a weak form language expression like
     MODEL:SET('add nonlinear term') but for an integration on a direct
-    product of two domains, a first specfied by ``mim`` and ``region``
+    product of two domains, a first specified by ``mim`` and ``region``
     and a second one by ``secondary_domain`` which has to be declared
     first into the model.@*/
   sub_command
@@ -946,7 +946,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@SET ind = ('add twodomain source term', @tmim mim, @str expression, @int region, @str secondary_domain)
     Adds a source term given by a weak form language expression like
     MODEL:SET('add source term') but for an integration on a direct
-    product of two domains, a first specfied by ``mim`` and ``region``
+    product of two domains, a first specified by ``mim`` and ``region``
     and a second one by ``secondary_domain`` which has to be declared
     first into the model.@*/
   sub_command
@@ -987,15 +987,15 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     This allows for instance to store a sub-expression of an assembly
     computation to be used on an other assembly. It can be used for instance
     to store the plastic strain in plasticity models.
-    `order` represents the order of assembly where this assignement has to be
+    `order` represents the order of assembly where this assignment has to be
     done (potential(0), weak form(1) or tangent system(2) or at each
     order(-1)). The default value is 1.
-    If before = 1, the the assignement is perfromed before the computation
+    If before = 1, the assignment is performed before the computation
     of the other assembly terms, such that the data can be used in the
     remaining of the assembly as an intermediary result (be careful that it is
     still considered as a data, no derivation of the expression is performed
     for the tangent system).
-    If before = 0 (default), the assignement is done after the assembly
+    If before = 0 (default), the assignment is done after the assembly
     terms.@*/
   sub_command
     ("add assembly assignment", 2, 5, 0, 0,
@@ -1052,7 +1052,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     not. If the data is a scalar or a matrix and the variable is vector
     valued then the term is added componentwise. An order four tensor data
     is allowed for vector valued variable only. The data can be constant or
-    describbed on a fem. Of course, when the data is a tensor describe on a
+    described on a fem. Of course, when the data is a tensor described on a
     finite element method (a tensor field) the data can be a huge vector.
     The components of the matrix/tensor have to be stored with the fortran
     order (columnwise) in the data vector (compatibility with blas). The
@@ -1243,7 +1243,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     positive or negative. `theta = 1` corresponds to the standard symmetric
     method which is conditionally coercive for  `gamma0` small.
     `theta = -1` corresponds to the skew-symmetric method which is
-    inconditionally coercive. `theta = 0` (default) is the simplest method
+    unconditionally coercive. `theta = 0` (default) is the simplest method
     for which the second derivative of the Neumann term is not necessary
     even for nonlinear problems. Return the brick index in the model.@*/
   sub_command
@@ -1413,7 +1413,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     positive or negative. `theta = 1` corresponds to the standard symmetric
     method which is conditionally coercive for  `gamma0` small.
     `theta = -1` corresponds to the skew-symmetric method which is
-    inconditionally coercive. `theta = 0` is the simplest method
+    unconditionally coercive. `theta = 0` is the simplest method
     for which the second derivative of the Neumann term is not necessary
     even for nonlinear problems.
     Returns the brick index in the model.
@@ -1513,7 +1513,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     where `H` is a matrix field.
     The region should be a boundary. The Dirichlet
     condition is prescribed with penalization. The penalization coefficient
-    is intially `coeff` and will be added to the data of the model.
+    is initially `coeff` and will be added to the data of the model.
     `dataname` is the right hand side of the Dirichlet condition.
     It could be constant or described on a fem; scalar or vector valued,
     depending on the variable on which the Dirichlet condition is prescribed.
@@ -1561,7 +1561,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     positive or negative. `theta = 1` corresponds to the standard symmetric
     method which is conditionally coercive for  `gamma0` small.
     `theta = -1` corresponds to the skew-symmetric method which is
-    inconditionally coercive. `theta = 0` is the simplest method
+    unconditionally coercive. `theta = 0` is the simplest method
     for which the second derivative of the Neumann term is not necessary
     even for nonlinear problems. `Hname` is the data
     corresponding to the matrix field `H`. It has to be a constant matrix
@@ -2046,7 +2046,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     `region` is an optional mesh region on which the term is added.
     If it is not specified, it is added
     on the whole mesh.
-    On two-dimensional meshes, the term will correpsond to a plain strain
+    On two-dimensional meshes, the term will correspond to a plane strain
     approximation. On three-dimensional meshes, it will correspond to the
     standard model.
     Return the brick index in the model.@*/
@@ -2074,7 +2074,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     `region` is an optional mesh region on which the term is added.
     If it is not specified, it is added
     on the whole mesh.
-    On two-dimensional meshes, the term will correpsond to a plain stress
+    On two-dimensional meshes, the term will correspond to a plane stress
     approximation. On three-dimensional meshes, it will correspond to the
     standard model.
     Return the brick index in the model.@*/
@@ -2171,7 +2171,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     variable `varname`. `lawname` is the constitutive law which
     could be 'SaintVenant Kirchhoff', 'Mooney Rivlin', 'Neo Hookean',
     'Ciarlet Geymonat' or 'Generalized Blatz Ko'.
-    'Mooney Rivlin' and 'Neo Hookean' law names have to be preceeded with
+    'Mooney Rivlin' and 'Neo Hookean' law names have to be preceded with
     the word 'Compressible' or 'Incompressible' to force using the
     corresponding version.
     The compressible version of these laws requires one additional material
@@ -2392,7 +2392,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
     - an expression for the initial bulk modulus K,
     - an expression for the initial shear modulus G,
-    - the name of a user predefined function that decribes
+    - the name of a user predefined function that describes
       the yield limit as a function of the hardening variable
       (both the yield limit and the hardening variable values are
       assumed to be Frobenius norms of appropriate stress and strain
@@ -2865,7 +2865,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
   /*@SET ('shift variables for time integration')
     Function used to shift the variables of a model to the data
-    corresponding of ther value on the previous time step for time
+    corresponding of their value on the previous time step for time
     integration schemes. For each variable for which a time integration
     scheme has been declared, the scheme is called to perform the shift.
     This function has to be called between two time steps.@*/
@@ -2877,7 +2877,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
   /*@SET ('perform init time derivative', @scalar ddt)
     By calling this function, indicates that the next solve will compute
-    the solution for a (very) small time step `ddt` in order to initalize
+    the solution for a (very) small time step `ddt` in order to initialize
     the data corresponding to the derivatives needed by time integration
     schemes (mainly the initial time derivative for order one in time
     problems  and the second order time derivative for second order in time
@@ -3310,7 +3310,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     be described with the data `dataname_obstacle` being a signed distance to
     the obstacle (interpolated on a finite element method).
     `multname` should be a fem variable representing the contact stress.
-    An inf-sup condition beetween `multname` and `varname_u` is required.
+    An inf-sup condition between `multname` and `varname_u` is required.
     The augmentation parameter `dataname_r` should be chosen in a
     range of acceptabe values.
     The optional parameter `dataname_friction_coeff` is the friction
@@ -3434,7 +3434,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      positive or negative. `theta = 1` corresponds to the standard symmetric
      method which is conditionally coercive for  `gamma0` small.
      `theta = -1` corresponds to the skew-symmetric method which is
-     inconditionally coercive. `theta = 0` is the simplest method
+     unconditionally coercive. `theta = 0` is the simplest method
      for which the second derivative of the Neumann term is not necessary.
      The optional parameter `dataname_friction_coeff` is the friction
      coefficient which could be constant or defined on a finite element
@@ -3490,7 +3490,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     positive or negative. `theta = 1` corresponds to the standard symmetric
     method which is conditionally coercive for  `gamma0` small.
     `theta = -1` corresponds to the skew-symmetric method which is
-    inconditionally coercive. `theta = 0` is the simplest method
+    unconditionally coercive. `theta = 0` is the simplest method
     for which the second derivative of the Neumann term is not necessary.
     The optional parameter `dataname_friction_coeff` is the friction
     coefficient which could be constant or defined on a finite element
@@ -3544,7 +3544,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     `theta` is a scalar value which can be positive or negative.
     `theta = 1` corresponds to the standard symmetric method which is
     conditionally coercive for  `gamma0` small.
-    `theta = -1` corresponds to the skew-symmetric method which is inconditionally coercive.
+    `theta = -1` corresponds to the skew-symmetric method which is unconditionally coercive.
     `theta = 0` is the simplest method for which the second derivative of
     the Neumann term is not necessary. The optional parameter `dataname_friction_coeff`
     is the friction coefficient which could be constant or defined on a finite element method.
@@ -3616,7 +3616,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     parameters `slave1` and `slave2` declare if the regions defined in `rg1`
     and `rg2` are correspondingly considered as "slaves". By default
     `slave1` is true and `slave2` is false, i.e. `rg1` contains the slave
-    surfaces, while 'rg2' the master surfaces. Preferrably only one of
+    surfaces, while 'rg2' the master surfaces. Preferably only one of
     `slave1` and `slave2` is set to true.  The parameter `augmented_version`
     indicates the augmentation strategy : 1 for the non-symmetric
     Alart-Curnier augmented Lagrangian, 2 for the symmetric one (except for

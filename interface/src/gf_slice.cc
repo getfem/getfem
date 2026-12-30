@@ -298,7 +298,7 @@ build_slicers(const getfem::mesh& m, std::vector<std::unique_ptr<getfem::slicer_
     sl = SLICE:INIT(@CELL{'planar',+1,@MATLAB{[0;0],[1;0]}@SCILAB{[0;0],[1;0]}@PYTHON{[[0],[0]],[[0],[1]]}}, m, 5)@MATLAB{;}@SCILAB{;}
 
   cuts the original mesh with the half space {y>0}. Each convex of the
-  original @tmesh `m` is simplexified (for example a quadrangle is splitted
+  original @tmesh `m` is simplexified (for example a quadrangle is split
   into 2 triangles), and each simplex is refined 5 times.
 
   Slicing operations can be:
@@ -354,7 +354,7 @@ build_slicers(const getfem::mesh& m, std::vector<std::unique_ptr<getfem::slicer_
     considered (i.e. it is equivalent to @CELL{'boundary',{'none'}}).
 
   * @CELL{'explode', @mat Coef} :
-    Build an 'exploded' view of the mesh: each convex is shrinked (:math:`0 <
+    Build an 'exploded' view of the mesh: each convex is shrunk (:math:`0 <
     \text{Coef} \leq 1`). In the case of 3D convexes, only their faces are kept.
 
   * @CELL{'union', SLICEOP1, SLICEOP2} :
@@ -374,7 +374,7 @@ build_slicers(const getfem::mesh& m, std::vector<std::unique_ptr<getfem::slicer_
 
   * @CELL{'mesh', @tmesh m} :
     Build a slice which is the intersection of the sliced mesh with another
-    mesh. The slice is such that all of its simplexes are stricly contained
+    mesh. The slice is such that all of its simplexes are strictly contained
     into a convex of each mesh.
 @*/
 

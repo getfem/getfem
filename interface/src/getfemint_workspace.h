@@ -98,7 +98,7 @@ namespace getfemint {
 
     dal::pstatic_stored_object hidden_object(id_type user, const void *p);
 
-    /** At least mark the objet for future deletion (object becomes anonymous)
+    /** At least mark the object for future deletion (object becomes anonymous)
         and if possible, destroy the object (and all the objects which use
         this one if they are all anonymous).
     */

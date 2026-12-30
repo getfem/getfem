@@ -131,7 +131,7 @@ void asm_stabilization_patch_matrix
   /****************************************************/
 
 
-  // assemby patch vector
+  // assembly patch vector
   const getfem::mesh_fem &mf_P0 = getfem::classical_mesh_fem(mesh, 0);
   bgeot::size_type nbe = mf_P0.nb_dof();
   int ne = 0;
@@ -179,7 +179,7 @@ void asm_stabilization_patch_matrix
   //std::cout<<"adjncy="<<adjncy<<std::endl;
   //std::cout<<"vwgt="<<vwgt<<std::endl;
 
-  std::cout << "ratio size beween mesh and coarse mesh= " << ratio_size
+  std::cout << "ratio size between mesh and coarse mesh= " << ratio_size
             << std::endl;
 
   int nparts = 1;
@@ -805,7 +805,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     Assembly of a boundary source term.
 
     `G` should be a [Qdim x N] matrix, where N is the number of dof
-    of `mf_d`, and Qdim is the dimension of the unkown u (that is set
+    of `mf_d`, and Qdim is the dimension of the unknown u (that is set
     when creating the @tmf).
 
     Return a @dcvec object.@*/
@@ -820,7 +820,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     Assembly of Dirichlet conditions of type `h.u = r`.
 
     Handle `h.u = r` where h is a square matrix (of any rank) whose
-    size is equal to the dimension of the unkown u. This matrix is
+    size is equal to the dimension of the unknown u. This matrix is
     stored in `H`, one column per dof in `mf_d`, each column containing
     the values of the matrix h stored in fortran order:
 
@@ -863,8 +863,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@FUNC Q = ('boundary qu term',@int boundary_num, @tmim mim, @tmf mf_u, @tmf mf_d, @dmat q)
     Assembly of a boundary qu term.
 
-    `q` should be be a [Qdim x Qdim x N] array, where N is the number
-    of dof of `mf_d`, and Qdim is the dimension of the unkown u (that
+    `q` should be a [Qdim x Qdim x N] array, where N is the number
+    of dof of `mf_d`, and Qdim is the dimension of the unknown u (that
     is set when creating the @tmf).
 
     Return a @tsp object.@*/
@@ -1191,7 +1191,7 @@ void gf_asm(getfemint::mexargs_in& in, getfemint::mexargs_out& out) {
   Assembly of pdetool boundary conditions.
 
   `B` is the boundary matrix exported by pdetool, and `E` is the
-  edges array. `f_expr` is an optionnal expression (or vector) for
+  edges array. `f_expr` is an optional expression (or vector) for
   the volumic term. On return `Q, G, H, R, F` contain the assembled
   boundary conditions (`Q` and `H` are matrices), similar to the
   ones returned by the function ASSEMB from PDETOOL.

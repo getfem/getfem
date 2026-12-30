@@ -57,7 +57,7 @@ int remote_socket = -1;
 void sigint_callback(int sig) {
   fprintf(stderr, "*** CTRL-C hit during execution of a getfem_matlab function...\n" \
 	  "You will gain control as soon as the current operation is finished ***\n" \
-	  "If you want to abort immediatly the current operation, hit CTRL-C again\n" \
+	  "If you want to abort immediately the current operation, hit CTRL-C again\n" \
 	  "(in that case, the getfem_matlab server will have to be restarted)");
 }
 
@@ -137,7 +137,7 @@ gfmrpc_1(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
   tv.tv_sec = 1000000; tv.tv_usec = 0;
   clnt_control(clnt, CLSET_TIMEOUT, (char*)&tv);
   in = build_gfi_array_list(nrhs-1, prhs+1);
-  if (!in) mexErrMsgTxt("a problem occured while reading arguments");
+  if (!in) mexErrMsgTxt("a problem occurred while reading arguments");
 
   install_custom_sigint(sigint_callback);
   out = gfmrpc_call_1(MATLAB_INTERFACE, function, *in, nlhs, clnt);

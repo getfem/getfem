@@ -180,7 +180,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     Create an ILDLTT (Cholesky with filling) preconditioner for the
     (symmetric) sparse matrix `m`. The preconditioner may add at most
     `fillin` additional non-zero entries on each line. The default value
-    for `fillin` is 10, and the default threshold is1e-7.@*/
+    for `fillin` is 10, and the default threshold is 1e-7.@*/
   sub_command
     ("ildltt", 1, 3, 0, 1,
      std::shared_ptr<gsparse> M = in.pop().to_sparse(); M->to_csc();
@@ -228,7 +228,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
 
   /*@INIT PC = ('spmat', @tsp m)
-    Preconditioner given explicitely by a sparse matrix.@*/
+    Preconditioner given explicitly by a sparse matrix.@*/
   sub_command
     ("spmat", 1, 1, 0, 1,
      gsparse *ggsp = 0;

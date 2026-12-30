@@ -159,7 +159,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
 
   /*@GET s = ('char')
-    Ouput a (unique) string representation of the integration method.
+    Output a (unique) string representation of the integration method.
 
     This can be used to  comparisons between two different @tinteg
     objects.@*/

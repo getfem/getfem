@@ -439,12 +439,12 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
        method is considered to diverge (default is 1e200; Newton's method
        with a line search).
     - 'lsolver', @str SOLVER_NAME
-       select explicitely the solver used for the linear systems (the
+       select explicitly the solver used for the linear systems (the
        default value is 'auto', which lets getfem choose itself).
        Possible values are 'superlu', 'mumps' (if supported),
        'cg/ildlt', 'gmres/ilu' and 'gmres/ilut'.
     - 'lsearch', @str LINE_SEARCH_NAME
-       select explicitely the line search method used for the linear systems (the
+       select explicitly the line search method used for the linear systems (the
        default value is 'default').
        Possible values are 'simplest', 'systematic', 'quadratic' or 'basic'.
     - 'rtol', @scalar RTOL
@@ -1006,7 +1006,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     so see the documentation of this function for the explanations.
     Basically, this brick computes the plastic strain
     and the plastic multiplier and stores them for the next step.
-    Additionaly, it copies the computed displacement to the data
+    Additionally, it copies the computed displacement to the data
     that stores the displacement of the previous time step (typically
     'u' to 'Previous_u'). It has to be called before any use of
     `compute_small_strain_elastoplasticity_Von_Mises`.@*/

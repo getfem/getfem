@@ -397,7 +397,7 @@ namespace getfemint {
       .       /  \
       . pt[2]/____\pt[1]
 
-      refinment:
+      refinement:
 
       .         0     <- layer 0
       .        111    <- layer 1 etc..
@@ -512,7 +512,7 @@ namespace getfemint {
    interpolate a field U defined on mf onto a P1 discontiuous mesh should work
    for planar segment/triangle/quadrangle meshes, and faces of volumic meshes
    which are a segment/triangle/quadrangle. In order to be able to represent
-   accurately high order FEMs, a refinment factor can be specified.
+   accurately high order FEMs, a refinement factor can be specified.
 
    the aim is to be fast (the matlab graphic routines don't need any additional
    slowness...)

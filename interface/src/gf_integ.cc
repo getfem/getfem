@@ -55,7 +55,7 @@ void gf_integ(getfemint::mexargs_in& in, getfemint::mexargs_out& out) {
        Gauss methods on triangles `k=1,3,5,6,7,8,9,10,13,17,19`.
      - IM_QUAD(k) :
        Gauss methods on quadrilaterons `k=2,3,5, ...,17`. Note that
-       IM_GAUSS_PARALLELEPIPED should be prefered for QK @tfem's.
+       IM_GAUSS_PARALLELEPIPED should be preferred for QK @tfem's.
      - IM_TETRAHEDRON(k) :
        Gauss methods on tetrahedrons `k=1,2,3,5,6 or 8`.
      - IM_SIMPLEX4D(3) :

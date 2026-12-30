@@ -86,7 +86,7 @@ function [hsurf, hcontour, hquiver, hmesh, hdefmesh]=gf_plot_aux(mf,U,varargin)
   end;
   is_scalarplot = (ison(opt.norm) + ~isempty(opt.dir));
   if (is_scalarplot > 1),
-    error('only one occurence of the options ''norm'' and ''dir'' is allowed');
+    error('only one occurrence of the options ''norm'' and ''dir'' is allowed');
   end;
   if (ischar(opt.dir)),
     v = zeros(1,qdim);

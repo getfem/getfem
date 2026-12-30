@@ -118,7 +118,7 @@ gfmrpc_1(struct svc_req *rqstp, register SVCXPRT *transp)
 }
 
 void sigint(int sig) {
-  fprintf(stderr, "shuting down getfem_interface ...\n");
+  fprintf(stderr, "shutting down getfem_interface ...\n");
   exit(0);
 }
 
@@ -141,7 +141,7 @@ main (int argc, char **argv)
             fprintf (stderr, "unable to register (GFMRPC, GFMRPC_VERS_1, tcp).");
             exit(1);
           }
-	  printf("getfem interface server is up and listenning on port %d\n", transp->xp_port);
+	  printf("getfem interface server is up and listening on port %d\n", transp->xp_port);
 	  printf("You can now establish the connection from the matlab prompt with:\n");
 	  printf("      gf_workspace('connect','localhost'); gf_workspace('stats')\n");
 	  printf("This requires that you have the portmap service running\n");
@@ -183,7 +183,7 @@ main (int argc, char **argv)
             fprintf (stderr, "cannot create tcp service.\n");
             exit(1);
           }
-	  printf("getfem interface server is up and listenning on port %d - %d\n", transp->xp_port, addr.sin_port);
+	  printf("getfem interface server is up and listening on port %d - %d\n", transp->xp_port, addr.sin_port);
 
         } else {
           fprintf(stderr,"arguments:\n  %s -tcp : register a tcp service\n  %s -slave : register a local (unix socket) service\n", argv[0], argv[0]);

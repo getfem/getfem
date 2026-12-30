@@ -422,7 +422,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     Utility function designed for 2D triangular meshes : returns a list
     of triangles coordinates with interpolated U values. This can be
     used for the accurate visualization of data defined on a
-    discontinous high order element. On output, the six first rows of UP
+    discontinuous high order element. On output, the six first rows of UP
     contains the triangle coordinates, and the others rows contain the
     interpolated values of U (one for each triangle vertex) CVLIST may
     indicate the list of convex number that should be consider, if not
@@ -468,8 +468,8 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
   /*@FUNC Ue = ('extrapolate on', @tmf mfe)
     Extrapolate a field on another @tmf.
 
-    If the mesh of `mfe` is stricly included in the mesh of `mf`, this
-    function does stricly the same job as ::COMPUTE('interpolate_on').
+    If the mesh of `mfe` is strictly included in the mesh of `mf`, this
+    function does strictly the same job as ::COMPUTE('interpolate_on').
     However, if the mesh of `mfe` is not exactly included in `mf`
     (imagine interpolation between a curved refined mesh and a coarse
     mesh), then values which are outside `mf` will be
@@ -549,7 +549,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     in-place in `U`.
     This method is restricted to pure Lagrange fems for U. `mf_v` should
     represent a continuous finite element method. `dt` is the integration time
-    and `nt` is the number of integration step on the caracteristics. `option`
+    and `nt` is the number of integration step on the characteristics. `option`
     is an option for the part of the boundary where there is a re-entrant
     convection.
     `option = 'extrapolation'` for an extrapolation on the nearest element,

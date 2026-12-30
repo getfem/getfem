@@ -36,7 +36,7 @@ points of GetFEM can be summarized as follows:
   Computation of terms between two meshes with an arbitrary transformation:
   this is a very powerful tool of the generic assembly that allows to use a
   parameterized transformation. The derivative of the transformation with
-  respect to the potential dependance in the variables is taken into account.
+  respect to the potential dependence in the variables is taken into account.
   Possible use : contact problems, fluid-structure interaction, special
   boundary conditions ...
 

@@ -511,7 +511,7 @@ PyObject_to_gfi_array(gcollect *gc, PyObject *o)
     }
   } else if (PyObject_is_GetfemObject(o, &id)) {
     //printf("Object\n");
-    /* getfem objects are refered to with a couple (classid, objectid) */
+    /* getfem objects are referred to with a couple (classid, objectid) */
     t->storage.type = GFI_OBJID;
     t->dim.dim_len = 1;
     t->dim.dim_val = &TGFISTORE(cell,len);

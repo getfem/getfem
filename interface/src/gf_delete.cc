@@ -66,7 +66,7 @@ void gf_delete(getfemint::mexargs_in& in, getfemint::mexargs_out& out)
       id = in.pop().to_integer();
     }
     if (getfemint::workspace().object(id)) {
-      /* throw an exeption if object not found */
+      /* throw an exception if object not found */
       getfemint::workspace().delete_object(id);
     } else {
       GFI_WARNING("ouuups strange");

@@ -221,7 +221,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
 
 
   /*@GET @str = ('char')
-    Ouput a (unique) string representation of the @tfem.
+    Output a (unique) string representation of the @tfem.
 
     This can be used to perform comparisons between two different @tfem
     objects.@*/

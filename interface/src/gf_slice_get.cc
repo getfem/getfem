@@ -278,7 +278,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      getfem::slicer_build_edges_mesh action(m,slice_edges);
      slicer.push_back_action(action); slicer.exec(*sl);
 
-     /* return a point list, a connectivity array, and optionnaly a list of edges with are part of the slice */
+     /* return a point list, a connectivity array, and optionally a list of edges with are part of the slice */
      double nan = ::nan("");
      dal::bit_vector bv = m.points().index();
      darray P = out.pop().create_darray(m.dim(), unsigned(bv.last_true()+1));

@@ -186,7 +186,7 @@ namespace getfemint {
     typedef const value_type* const_iterator;
   protected:
     std::shared_array_ptr<T> data; // Should be replaced by std::shared_ptr<T[]>
-                                   // when it will be suported.
+                                   // when it will be supported.
   public:
     value_type& operator[](size_type i)
     { if (i >= size()) THROW_INTERNAL_ERROR; return (data.get())[unsigned(i)]; }
@@ -206,7 +206,7 @@ namespace getfemint {
     const_iterator begin() const { return data.get(); }
     const_iterator end() const { return data.get()+size(); }
 
-    /* with this contructor, the data is refcounted */
+    /* with this constructor, the data is refcounted */
     garray(value_type *v, int sz_) : array_dimensions(sz_), data(v) {}
 
     /* copies the array vector into a new VECT object */
@@ -225,7 +225,7 @@ namespace getfemint {
   public:
     darray() {}
     /* set data point to the given gfi_array.
-       Freeing data is still the responsability of the gfi_array owner */
+       Freeing data is still the responsibility of the gfi_array owner */
     void assign(const gfi_array *mx) {
       if (gfi_array_get_class(mx) == GFI_DOUBLE) {
         /* creation from an array of doubles : just store a ref to the array */
@@ -267,7 +267,7 @@ namespace getfemint {
   public:
     carray() {}
     /* set data point to the given gfi_array.
-       Freeing data is still the responsability of the gfi_array owner */
+       Freeing data is still the responsibility of the gfi_array owner */
     void assign(const gfi_array *mx) {
       if (gfi_array_get_class(mx) == GFI_DOUBLE && gfi_array_is_complex(mx)) {
         /* creation from an array of complexes: just store a ref to the array */
@@ -462,7 +462,7 @@ namespace getfemint {
        as a row vector when expected_n is -1 or equal to its size.      */
     darray               to_darray(int expected_m, int expected_n,
                                    int expected_k=1, int expected_q=1);
-    /* convertion to a real or complex array */
+    /* conversion to a real or complex array */
     rcarray              to_rcarray();
     rcarray              to_rcarray(int expected_dim);
     rcarray              to_rcarray(int expected_m, int expected_n,

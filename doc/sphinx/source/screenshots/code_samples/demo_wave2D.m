@@ -6,7 +6,7 @@ disp(' - the second one is to use the old getfem "model bricks"')
 disp(' - the third one is to use the "low level" approach, i.e. to assemble')
 disp('   and solve the linear systems.')
 
-disp('The result is the wave scattered by a disc, the incoming wave beeing a plane wave coming from the top');
+disp('The result is the wave scattered by a disc, the incoming wave being a plane wave coming from the top');
 disp(' \delta u + k^2 = 0');
 disp(' u = -uinc              on the interior boundary');
 disp(' \partial_n u + iku = 0 on the exterior boundary');
@@ -144,7 +144,7 @@ Ud=gf_compute(mfu,U,'interpolate on',mfd);
 %figure(2); gf_plot(mfd,abs(Ud(:)'),'mesh','on','refine',24,'contour',0.5); colorbar;
 
 
-% compute the "exact" solution from its developpement 
+% compute the "exact" solution from its expansion
 % of bessel functions:
 % by \Sum_n c_n H^(1)_n(kr)exp(i n \theta)
 N=1000; theta=2*pi*(0:N-1)/N; y=sin(theta); 

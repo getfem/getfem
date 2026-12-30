@@ -85,7 +85,7 @@ void sigint_callback(int sig) {
   char *s = current_matlab_function; if (!s) s = "doh!!";
   fprintf(stderr, "*** CTRL-C hit during execution of the getfem_matlab function: gf_%s...\n" \
 	  "You will gain control as soon as the current operation is finished ***\n" \
-	  "If you want to abort immediatly the current operation, hit CTRL-C again\n" \
+	  "If you want to abort immediately the current operation, hit CTRL-C again\n" \
 	  "In that case, you will have to restart getfem_matlab, using 'clear functions' for example:\n", s);
   set_cancel_flag(1);
   // assert(handle_getfem_callback() == 1);
@@ -105,7 +105,7 @@ void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
   if (mxGetString(prhs[0], current_matlab_function, mxGetNumberOfElements(prhs[0])+1))
     mexErrMsgTxt("mxGetString failure");
   in = build_gfi_array_list(nrhs-1, prhs+1);
-  if (!in) mexErrMsgTxt("a problem occured while reading arguments");
+  if (!in) mexErrMsgTxt("a problem occurred while reading arguments");
 
 
   install_custom_sigint(sigint_callback);

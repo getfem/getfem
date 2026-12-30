@@ -151,7 +151,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
     The first levelset is always referred to with "a", the second
     with "b", and so on.
 
-     for intance INSIDE(a*b*c)
+     for instance INSIDE(a*b*c)
 
     CAUTION: this integration method will be defined only on elements
     cut by the level-set. For the 'ALL', 'INSIDE' and 'OUTSIDE' options

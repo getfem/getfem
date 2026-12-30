@@ -304,7 +304,7 @@ gfi_array_to_mxarray(gfi_array *t) {
     } break;
     case GFI_SPARSE: {
         
-     /****************** Ir treatement */
+     /****************** Ir treatment */
       int i;
       mwIndex d1,d2,nnz;
       mwIndex *pr2;
@@ -321,15 +321,15 @@ gfi_array_to_mxarray(gfi_array *t) {
           *pr2 = t->storage.gfi_storage_u.sp.ir.ir_val[i];
           pr2++;
       }      
-     /****************** end Ir treatement */
-     /****************** Jc treatement */      
+     /****************** end Ir treatment */
+     /****************** Jc treatment */
       pr2=mxGetJc(m);
       
         for (i=0; i <  t->storage.gfi_storage_u.sp.jc.jc_len; i++) {
           *pr2 =  t->storage.gfi_storage_u.sp.jc.jc_val[i];
           pr2++;
         }      
-     /****************** end Jc treatement */
+     /****************** end Jc treatment */
       
       if (!gfi_array_is_complex(t)) {
         memcpy(mxGetPr(m), t->storage.gfi_storage_u.sp.pr.pr_val, t->storage.gfi_storage_u.sp.pr.pr_len * sizeof(double));

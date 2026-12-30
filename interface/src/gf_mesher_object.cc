@@ -144,7 +144,7 @@ build_sub_command_table(std::map<std::string, psub_command> &subc_tab) {
      darray rmax = in.pop().to_darray();
      size_type N = gmm::vect_size(rmin);
      GMM_ASSERT1(N == gmm::vect_size(rmax),
-                 "Extreme points should be the same lenght");
+                 "Extreme points should be the same length");
      getfem::base_node rrmin(N); getfem::base_node rrmax(N);
      gmm::copy(rmin, rrmin); gmm::copy(rmax, rrmax);
      psd = getfem::new_mesher_rectangle(rrmin, rrmax);

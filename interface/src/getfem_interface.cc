@@ -217,7 +217,7 @@ char* getfem_interface_main(int config_id, const char *function,
     return strdup(e.what());
   }
   catch (const getfemint_interrupted &) {
-    cerr << "Ctrl-C catched!\n";
+    cerr << "Ctrl-C caught!\n";
     return strdup("Interrupted (Ctrl-C)");
   }
   catch (const getfemint_error &e) {
