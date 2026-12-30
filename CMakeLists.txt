@@ -799,6 +799,74 @@ if(ENABLE_PYTHON)
           DESTINATION ${PYTHON_SITE_PACKAGES}/getfem)
 endif()
 
+# Tests of the python interface, run by ctest from the build tree
+if(ENABLE_PYTHON)
+  enable_testing()
+
+  # same list as in interface/tests/python/Makefile.am
+  set(PYTHON_TESTS
+      check_export
+      check_export_vtu
+      check_global_functions
+      check_asm
+      check_bspline_mesh_fem
+      check_import_gmsh_high_order
+      check_secondary_domain
+      check_mixed_mesh
+      check_shell_normal
+      check_plot
+      check_mumps_ctx
+      check_eigsh
+      check_scaled_newton
+      check_newton_history
+      check_admissibility
+      check_hyperelastic_laws
+      demo_truss
+      demo_wave
+      demo_wave_equation
+      demo_laplacian
+      demo_laplacian_HHO
+      demo_elasticity_HHO)
+  if(ENABLE_QHULL)
+    list(APPEND PYTHON_TESTS
+         check_levelset
+         check_mesher
+         check_mesher_objects
+         check_mesh_from_mesh
+         check_timestep
+         check_disabled_variable
+         demo_thermo_elasticity_electrical_coupling)
+  endif()
+
+  # getfem package as it is installed
+  set(PYTHON_TESTS_DIR ${CMAKE_BINARY_DIR}/python_tests)
+  file(MAKE_DIRECTORY ${PYTHON_TESTS_DIR}/getfem)
+  add_custom_target(
+    python_tests_package ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:_getfem>
+            ${PYTHON_MODULE_PATH}/getfem.py
+            ${CMAKE_SOURCE_DIR}/interface/src/python/__init__.py
+            ${CMAKE_SOURCE_DIR}/interface/src/python/getfem_plot.py
+            ${PYTHON_TESTS_DIR}/getfem
+    COMMENT "Copying the getfem package for the tests")
+  add_dependencies(python_tests_package _getfem getfem.py)
+
+  # one directory per test for its output files
+  foreach(test ${PYTHON_TESTS})
+    file(MAKE_DIRECTORY ${PYTHON_TESTS_DIR}/${test})
+    add_test(NAME ${test}
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/interface/tests/python/${test}.py
+             WORKING_DIRECTORY ${PYTHON_TESTS_DIR}/${test})
+    set_tests_properties(${test} PROPERTIES
+                         # srcdir (as automake): path of the meshes, no graphics
+                         ENVIRONMENT "srcdir=${CMAKE_SOURCE_DIR}/interface/tests/python;MPLBACKEND=Agg"
+                         ENVIRONMENT_MODIFICATION "PYTHONPATH=path_list_prepend:${PYTHON_TESTS_DIR}"
+                         SKIP_RETURN_CODE 77 # as for automake
+                         TIMEOUT 600)
+  endforeach()
+endif()
+
 #get_cmake_property(_variableNames VARIABLES)
 #list (SORT _variableNames)
 #foreach (_variableName ${_variableNames})

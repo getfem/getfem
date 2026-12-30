@@ -61,10 +61,12 @@ Building with CMake
 
 CMake (3.23 or later) is an alternative to the configure script. It builds
 the library and the Python interface, but neither the Octave, Matlab and
-Scilab interfaces nor the C++ tests.
+Scilab interfaces nor the C++ tests. ctest runs the tests of the Python
+interface.
 
   cmake -B build -DENABLE_PYTHON=ON -DCMAKE_INSTALL_PREFIX=/usr/local
   cmake --build build --parallel
+  ctest --test-dir build --output-on-failure   (optional tests)
   cmake --install build
 
 At least one of the linear solvers MUMPS and SuperLU is required. Qhull,

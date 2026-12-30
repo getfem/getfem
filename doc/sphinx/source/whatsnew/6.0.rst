@@ -105,6 +105,9 @@ The main changes are:
      elements). BLAS is only used, when available, for the large products. The default optimization level
      of the cmake build is now ``-O3`` (as for the autotools build).
 
+   * The tests of the Python interface can be run with ``ctest`` in the cmake
+     build. The Linux build on GitHub runs them, also for the pull requests.
+
    * The GWFL operators ``Expm`` and ``Logm`` and their derivatives are
      computed with a spectral decomposition for the symmetric matrices of
      size at most 3 (Daleckii-Krein formula for the derivatives), which is

@@ -3,6 +3,8 @@ name: Linux Build
 on:
   push:
     branches: [ master ]
+  pull_request:
+    branches: [ master ]
   workflow_dispatch:
 
 env:
@@ -31,7 +33,7 @@ jobs:
         echo "VIRTUAL_ENV=/opt/venv" >> "$GITHUB_ENV"
         echo "/opt/venv/bin" >> "$GITHUB_PATH"
         /opt/venv/bin/python -m pip install --upgrade pip
-        /opt/venv/bin/python -m pip install numpy build
+        /opt/venv/bin/python -m pip install numpy matplotlib build
         dnf install -y openblas-devel
 
     - name: Build MUMPS
@@ -71,7 +73,7 @@ jobs:
     - name: Checkout GetFEM code
       uses: actions/checkout@v7
 
-    - name: Build and install GetFEM
+    - name: Build, test and install GetFEM
       run: |
         echo Building GetFEM...
         cmake -B build \
@@ -87,6 +89,7 @@ jobs:
           -DCMAKE_CXX_STANDARD_LIBRARIES="-lgfortran" \
           -DBLA_VENDOR=OpenBLAS
         cmake --build build --parallel $(nproc)
+        ctest --test-dir build --output-on-failure --parallel $(nproc)
         cmake --install build
         mkdir -p /opt/wheel
         cp -r "$(python -c "import sysconfig; print(sysconfig.get_path('purelib', 'posix_prefix', vars={'base': '${{ env.INSTALL_PREFIX }}'}))")/getfem" /opt/wheel/

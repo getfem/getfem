@@ -166,7 +166,7 @@ def parallelepipeds_and_quadrangles():
     md.add_linear_term(mim, 'Grad(u).Grad(Test_u)')
     md.add_initialized_fem_data('g', mf, mf.eval('np.sin(x)*np.exp(y)', globals()))
     md.add_Dirichlet_condition_with_multipliers(mim, 'u', mf, 1, 'g')
-    md.solve('lsolver', 'superlu')
+    md.solve()
     errors.append(np.sqrt(gf.asm('generic', mim, 0,
                                  'sqr(u - sin(X(1))*exp(X(2)))', -1, md)))
   print('Poisson, Q2: L2 errors %.3e, %.3e (ratio %.1f)'
@@ -236,7 +236,7 @@ def parallelepipeds_and_quadrangles():
     md.add_linear_term(mim, 'Grad(u).Grad(Test_u)')
     md.add_initialized_fem_data('g', mf, mf.eval('np.sin(x)*np.exp(y)', globals()))
     md.add_Dirichlet_condition_with_multipliers(mim, 'u', mf, 1, 'g')
-    md.solve('lsolver', 'superlu')
+    md.solve()
     errors.append(np.sqrt(gf.asm('generic', mim, 0,
                                  'sqr(u - sin(X(1))*exp(X(2)))', -1, md)))
   print('Poisson, Q2, recombined: L2 errors %.3e, %.3e (ratio %.1f)'
