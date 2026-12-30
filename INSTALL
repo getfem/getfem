@@ -27,7 +27,7 @@ without warranty of any kind.
 Short Installation procedure
 ============================
 
-Basically, in order to install GetFEM++ you need to:
+Basically, in order to install GetFEM you need to:
 
 1. Optionally set the CXX environment variable to your compiler.
   csh:
@@ -47,13 +47,33 @@ Basically, in order to install GetFEM++ you need to:
 
 gmake
 
-5. Optionally test the compilation
+4. Optionally test the compilation
 
 gmake check
 
-4. Install the package
+5. Install the package
 
 gmake install
+
+
+Building with CMake
+===================
+
+CMake (3.23 or later) is an alternative to the configure script. It builds
+the library and the Python interface, but neither the Octave, Matlab and
+Scilab interfaces nor the C++ tests.
+
+  cmake -B build -DENABLE_PYTHON=ON -DCMAKE_INSTALL_PREFIX=/usr/local
+  cmake --build build --parallel
+  cmake --install build
+
+At least one of the linear solvers MUMPS and SuperLU is required. Qhull,
+BLAS and Lapack are used by default (-DENABLE_QHULL=OFF and
+-DENABLE_BLAS=OFF to build without them).
+
+If a library is not in a standard location, use for instance
+-DMUMPS_LIB_DIR=... and -DMUMPS_INC_DIR=... (the same for SUPERLU).
+`cmake -LH build' lists all the options.
 
 
 Basic Installation
@@ -79,8 +99,8 @@ diffs or instructions to the address given in the `README' so they can
 be considered for the next release.  If at some point `config.cache'
 contains results you don't want to keep, you may remove or edit it.
 
-   The file `configure.in' is used to create `configure' by a program
-called `autoconf'.  You only need `configure.in' if you want to change
+   The file `configure.ac' is used to create `configure' by a program
+called `autoconf'.  You only need `configure.ac' if you want to change
 it or regenerate `configure' using a newer version of `autoconf'.
 
 The simplest way to compile this package is:

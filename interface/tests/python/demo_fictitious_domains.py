@@ -63,9 +63,9 @@ if True:
       ULS = np.minimum(ULS, ((x - xc)**2 + (y - yc)**2) - R**2);
 else:
   for i in range(8):
-    xc = rand() - 0.5
-    yc = rand() - 0.5
-    R = rand() * 0.09 + 0.02
+    xc = random.rand() - 0.5
+    yc = random.rand() - 0.5
+    R = random.rand() * 0.09 + 0.02
     ULS = np.minimum(ULS, ((x - xc)**2 + (y - yc)**2) - R**2);
 ls.set_values(ULS)
 
