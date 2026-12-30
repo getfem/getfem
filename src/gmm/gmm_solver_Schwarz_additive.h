@@ -40,7 +40,7 @@
 #include "gmm_kernel.h"
 #if defined(GMM_USES_SUPERLU)
 #include "gmm_superlu_interface.h"
-#else
+#elif defined(GMM_USES_MUMPS)
 #include "gmm_MUMPS_interface.h"
 #endif
 #include "gmm_solver_cg.h"
@@ -574,11 +574,14 @@ namespace gmm {
 #if defined(GMM_USES_SUPERLU)
       double rcond;
       gmm::SuperLU_solve(M.vMloc[i], x, w, rcond);
-#else
+#elif defined(GMM_USES_MUMPS)
       gmm::MUMPS_solve(M.vMloc[i], x, w);
+#else // no direct solver available
+      gmm::iteration iter(1E-12, 0, 100000);
+      gmm::clear(x);
+      gmm::gmres(M.vMloc[i], x, w, gmm::identity_matrix(), 50, iter);
+      GMM_ASSERT1(iter.converged(), "GMRES did not converge");
 #endif
-      // gmm::iteration iter(1E-10, 0, 100000);
-      //gmm::gmres(M.vMloc[i], x, w, gmm::identity_matrix(), 50, iter);
       gmm::mult_add(M.vB[i], x, q);
     }
   }

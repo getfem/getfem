@@ -53,7 +53,8 @@ dnl -----------------------------------------------
 
 USER_CXXFLAGS="$CXXFLAGS"
 USER_CFLAGS="$CFLAGS"
-AX_PROG_CXX_MPI(  [test $paralevel -ge 1],[usempi=yes],[usempi=no])
+paralevel=0 # no parallel version of the standalone gmm
+AX_PROG_CXX_MPI(  [test "$paralevel" -ge 1],[usempi=yes],[usempi=no])
 AX_PROG_CC_MPI([test "x$usempi" = "xyes"],[usempi=yes],[usempi=no])
 AX_PROG_FC_MPI([test "x$usempi" = "xyes"],[usempi=yes],[usempi=no])
 
@@ -521,7 +522,7 @@ AC_ARG_ENABLE(mumps,
 
 MUMPS_LIBS=""
 # the user can override these defaults using --with-mumps=
-if test $paralevel -le 1; then # default to the typical naming of the sequential libraries
+if test "$paralevel" -le 1; then # default to the typical naming of the sequential libraries
   MUMPS_LIBS="-lsmumps_seq -ldmumps_seq -lcmumps_seq -lzmumps_seq"
 else # default to the common name for the parallel libraries (the user can override this using --with-mumps=)
   MUMPS_LIBS="-lsmumps -ldmumps -lcmumps -lzmumps"
